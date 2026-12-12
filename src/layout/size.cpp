@@ -40,7 +40,16 @@ void size_owner_holes(Chart const &c,
                       PodVector<FrameDar> &hole);
 SCAV_INTERNAL_END
 
+#ifdef SCAV_TESTING
+// Test switch: off, every sizing pass recomputes what it would reuse.
+void size_test_cache(bool on);
+#endif
+
 namespace {
+
+#ifdef SCAV_TESTING
+bool test_size_cache{ true };
+#endif
 
 // Clamps `v` to COORD_MAX + 1, which the box formula still rejects.
 int32_t saturate(Wide v) { return static_cast<int32_t>(imin(v, Wide{ COORD_MAX } + 1)); }
@@ -207,6 +216,7 @@ struct SizeScratch {
   PodVector<scav_extent> loop_label, loop_room;  // `loop_rooms`
   PodVector<uint8_t> looped;  // per state, 1 where an outer self-loop leaves it
   PodVector<uint32_t> ends;   // `size_route_ends`
+  uint32_t graph{ 0 };  // the nonzero `SplitGraph::serial` `looped` and `ends` are of
   // What an `OwnerHole` sizing's first pass sized.
   SizedLayout first;
   PodVector<FrameDar> hole;  // `size_owner_holes` of `first`
@@ -2369,14 +2379,20 @@ bool size_pass(Chart const &c,
     x.seg_label_w[at] = imax(x.seg_label_w[at], down ? box.h : box.w);
   }
   loop_rooms(c, s, p, out.loop_place, x.loop_label, x.loop_room);
-  size_route_ends(c, g, x.ends);
-  x.looped.assign(c.states.size(), 0);
-  for (uint32_t t = 0; t < c.transitions.size(); ++t) {
-    Transition const &tr{ c.transitions[t] };
-    if ((t < g.trans_segments.size()) && (g.trans_segments[t].len != 0) &&
-        (tr.src == tr.dst) && !inner_loop(c, t)) {
-      x.looped[tr.src.v] = 1;
+#ifdef SCAV_TESTING
+  if (!test_size_cache) { x.sc.graph = 0; }
+#endif
+  if ((g.serial == 0) || (g.serial != x.sc.graph)) {
+    size_route_ends(c, g, x.ends);
+    x.looped.assign(c.states.size(), 0);
+    for (uint32_t t = 0; t < c.transitions.size(); ++t) {
+      Transition const &tr{ c.transitions[t] };
+      if ((t < g.trans_segments.size()) && (g.trans_segments[t].len != 0) &&
+          (tr.src == tr.dst) && !inner_loop(c, t)) {
+        x.looped[tr.src.v] = 1;
+      }
     }
+    x.sc.graph = g.serial;
   }
   x.port_seg.assign(g.ports.size(), INVALID);
   for (uint32_t seg = 0; seg < o.seg_port.size(); ++seg) {
@@ -2862,5 +2878,9 @@ bool size_layout(Chart const &c,
   size_owner_holes(c, first, p.sub_sep, hole);
   return size_pass(c, g, o, s, p, hole, compaction, fold, out, diags);
 }
+
+#ifdef SCAV_TESTING
+void size_test_cache(bool on) { test_size_cache = on; }
+#endif
 
 }  // namespace scav

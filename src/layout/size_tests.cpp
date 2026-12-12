@@ -17,6 +17,7 @@
 #include "scav_pod_vector.h"
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -2374,6 +2375,138 @@ TEST_CASE("size: a sizing is the same whatever its thread sized before") {
     CHECK(same(small_first, small_fresh));
     CHECK(same(large_after, large_fresh));
     CHECK(same(small_after, small_fresh));
+  }
+}
+
+namespace scav { void size_test_cache(bool on); }  // namespace scav
+
+namespace {
+
+// Pin sets over `x`: none, then one move kind each (ranks, end faces, loop rooms, folds,
+// grows, orientation), then all of them.
+std::vector<SearchPins> moves_of(Sample const &x) {
+  Chart const &c{ x.c };
+  std::vector<SearchPins> out(7);
+  for (uint32_t i = 0; i < c.states.size(); ++i) {
+    if ((c.states[i].live == 0) || (c.states[i].kind != StateKind::Normal)) { continue; }
+    if ((i % 3) == 0) { out[1].ranks.push_back({ .state = { i }, .rank = i % 4 }); }
+    if ((i % 2) == 0) {
+      out[5].grows.push_back({ .state = { i }, .w = 1 + (i % 4), .h = 1 + (i % 3) });
+    }
+  }
+  for (uint32_t t = 0; t < c.transitions.size(); ++t) {
+    if (x.g.trans_segments[t].len == 0) { continue; }
+    if (inner_loop(c, t)) {
+      out[3].loops.push_back(
+          { .state = c.transitions[t].src, .face = t % 4, .end = (t / 4) % 2 });
+      continue;
+    }
+    out[2].ends.push_back({ .trans = { t }, .leg = 0, .end = t % 2, .face = (t / 2) % 4 });
+  }
+  for (uint32_t m = 0; m < c.submachines.size(); ++m) {
+    if (c.submachines[m].live == 0) { continue; }
+    out[4].folds.push_back(
+        { .frame = { m }, .mode = ((m % 2) == 0) ? FOLD_ALWAYS : FOLD_NEVER });
+    if ((m % 2) == 1) { out[6].orients.push_back({ .frame = { m } }); }
+  }
+  SearchPins all;
+  for (SearchPins const &one : out) {
+    all.ranks.insert(all.ranks.end(), one.ranks.begin(), one.ranks.end());
+    all.ends.insert(all.ends.end(), one.ends.begin(), one.ends.end());
+    all.loops.insert(all.loops.end(), one.loops.begin(), one.loops.end());
+    all.folds.insert(all.folds.end(), one.folds.begin(), one.folds.end());
+    all.grows.insert(all.grows.end(), one.grows.begin(), one.grows.end());
+    all.orients.insert(all.orients.end(), one.orients.begin(), one.orients.end());
+  }
+  out.push_back(all);
+  return out;
+}
+
+template <typename T>
+bool same_rows(PodVector<T> const &a, PodVector<T> const &b) {
+  return (a.size() == b.size()) &&
+         (a.empty() || (std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0));
+}
+
+// Every column of two sizings is equal.
+bool same_sized(SizedLayout const &a, SizedLayout const &b) {
+  return same_rows(a.state, b.state) && same_rows(a.before, b.before) &&
+         same_rows(a.after, b.after) && same_rows(a.lead, b.lead) &&
+         same_rows(a.trail, b.trail) && same_rows(a.loop, b.loop) &&
+         same_rows(a.natural, b.natural) && same_rows(a.loop_place, b.loop_place) &&
+         same_rows(a.sub, b.sub) && same_rows(a.node, b.node) &&
+         same_rows(a.lean, b.lean) && same_rows(a.folded, b.folded) &&
+         (a.chart == b.chart);
+}
+
+// One sizing of `x` and its trace, or no trace where `traced` is false.
+Traced size_of(Sample const &x,
+               SubmachineOrders const &o,
+               scav_profile const &p,
+               DarSource dar,
+               Fold fold,
+               bool traced) {
+  Traced out;
+  TraceRecord t{ x.c };
+  if (traced) { trace_sink_set(&t); }
+  std::vector<Diagnostic> diags;
+  out.ok =
+      size_layout(x.c, x.g, o, x.spaces(), p, out.z, diags, dar, Compaction::On, fold);
+  trace_sink_set(nullptr);
+  out.trace = t.json();
+  return out;
+}
+
+}  // namespace
+
+// Sizings in sequence on one thread reuse what earlier passes computed; each must match a
+// pass that recomputes everything.
+TEST_CASE("size: a pass that reuses earlier passes' setup sizes as one that recomputes") {
+  struct Guard {
+    Guard() = default;
+    Guard(Guard const &) = delete;
+    Guard &operator=(Guard const &) = delete;
+    ~Guard() { size_test_cache(true); }
+  } const guard;
+  scav_profile const p{ profile() };
+  scav_profile wide{ p };
+  wide.pad += 3;
+  wide.node_sep += 5;
+  for (char const *name : { "bottler.scav",
+                            "kiln.scav",
+                            "elevator.scav",
+                            "gauntlet/rooms.scav",
+                            "gauntlet/inloop.scav",
+                            "gauntlet/loop.scav" }) {
+    CAPTURE(name);
+    Sample const x{ sample(name, p) };
+    std::vector<SubmachineOrders> orders;
+    for (SearchPins const &pins : moves_of(x)) {
+      orders.push_back(order_submachines(x.c, x.g, x.spaces(), p, 1, pins));
+    }
+    for (bool const traced : { false, true }) {
+      std::vector<Traced> runs[2];
+      for (bool const cached : { true, false }) {
+        size_test_cache(cached);
+        for (SubmachineOrders const &o : orders) {
+          for (scav_profile const &q : { p, wide }) {
+            for (DarSource const dar : { DarSource::Profile, DarSource::OwnerHole }) {
+              for (Fold const fold : { Fold::Scale, Fold::Always }) {
+                runs[cached ? 0 : 1].push_back(size_of(x, o, q, dar, fold, traced));
+              }
+            }
+          }
+        }
+      }
+      REQUIRE(runs[0].size() == runs[1].size());
+      for (size_t k = 0; k < runs[0].size(); ++k) {
+        CAPTURE(traced);
+        CAPTURE(k);
+        CHECK(runs[0][k].ok == runs[1][k].ok);
+        CHECK(same_sized(runs[0][k].z, runs[1][k].z));
+        CHECK(runs[0][k].trace == runs[1][k].trace);
+      }
+    }
   }
 }
 
