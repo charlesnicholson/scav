@@ -64,6 +64,8 @@ DEFECTS = {"segment not axis-aligned": "route segments",
            "sprawl": "charts"}
 
 SPRAWL = 0.10  # sprawl: content covers less than this share of the chart rect
+SPRAWL_ASPECT = 2.5  # a chart rect whose long side exceeds this many short sides is elongated
+SPRAWL_ELONGATED = 0.13  # sprawl in an elongated chart rect: content under this share
 
 
 def points(text):
@@ -245,6 +247,11 @@ def sprawl(doc):
     return max(w, h) / max(min(w, h), 1), content_area(doc) / max(w * h, 1)
 
 
+def sprawl_limit(aspect):
+    """The content share below which a chart rect of this aspect is sprawled."""
+    return SPRAWL_ELONGATED if aspect > SPRAWL_ASPECT else SPRAWL
+
+
 def geometry(chart, scav_bin, row=None):
     """Live non-empty state boxes, chart rect and layout dump of one candidate.
     `row` pins a portfolio row and must match the row the SVG was rendered at.
@@ -274,8 +281,9 @@ def audit(svg, every, chart, doc, verbose):
 
     found["charts"] = 1
     aspect, density = sprawl(doc)
-    if density < SPRAWL:
-        note("sprawl", f"content covers {density:.3f} of the chart rect, aspect {aspect:.2f}")
+    if density < sprawl_limit(aspect):
+        note("sprawl", f"content covers {density:.3f} of the chart rect, under "
+             f"{sprawl_limit(aspect):.2f} at aspect {aspect:.2f}")
 
     cx, cy, cw, ch = chart
     # A route keeps `border_band`, one pad, from a state border it runs along.

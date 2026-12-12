@@ -62,6 +62,16 @@ class TestSprawl(unittest.TestCase):
         self.assertAlmostEqual(983040 / (12000 * 2000), density)
         self.assertEqual(1, flagged(doc))
 
+    def test_a_middling_density_is_flagged_when_elongated(self) -> None:
+        doc = dump((0, 0, 6000, 2000), [(0, 0, 1320, 1000)])
+        self.assertEqual((3.0, 0.11), audit.sprawl(doc))
+        self.assertEqual(1, flagged(doc))
+
+    def test_a_middling_density_passes_when_not_elongated(self) -> None:
+        doc = dump((0, 0, 2400, 2000), [(0, 0, 528, 1000)])
+        self.assertEqual((1.2, 0.11), audit.sprawl(doc))
+        self.assertEqual(0, flagged(doc))
+
     def test_a_dense_row_passes_whatever_its_aspect(self) -> None:
         row = [(128 + (768 * i), 128, 640, 384) for i in range(10)]
         doc = dump((0, 0, 7808, 640), row)
