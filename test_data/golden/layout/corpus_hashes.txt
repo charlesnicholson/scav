@@ -4,11 +4,11 @@ brew.scav 40238a1b 54721448 1b6bd83d
 dock.scav 40238a1b 18d53c7b 818d4e1e
 elevator.scav 40238a1b 74dfa21e 5c72c051
 estop.scav 40238a1b 54fe3996 ad0c589b
-kiln.scav 40238a1b 01802be9 4e50aa10
+kiln.scav 40238a1b ccf46712 633df332
 led.scav 40238a1b c5553683 ad0c589b
-mill.scav 40238a1b 822aeac3 22c9443a
+mill.scav 40238a1b 9c18cb51 4e202d63
 ota.scav 40238a1b a4bf81ac 839b2c75
-printer.scav 40238a1b 7f347bb3 53aafd58
-tcp.scav 40238a1b 88d8b447 ed5bd2ed
+printer.scav 40238a1b dcbad111 bd16ddfa
+tcp.scav 40238a1b e53d2ad1 cc15f308
 toolchanger.scav 40238a1b f2478a49 dadd9883
 vac.scav 40238a1b 8da1122d 4ec6db8a
