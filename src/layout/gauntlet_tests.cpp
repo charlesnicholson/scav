@@ -2480,6 +2480,24 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("gauntlet: asking for charges changes no cost term") {
+  for (char const *name : { "corner.scav", "transit.scav" }) {
+    CAPTURE(name);
+    scav_profile const p{ readable() };
+    Laid l;
+    lay(name, p, l, {}, nullptr);
+    CostContext const ctx{ cost_context(l.c, l.g) };
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    CostTerms const plain{ cost_terms(ctx, l.c, l.g, l.z, l.r, {}, p) };
+    CostTerms const charged{ cost_terms(ctx, l.c, l.g, l.z, l.r, {}, p, &party, &charge) };
+    CHECK(tier0_terms(plain) == tier0_terms(charged));
+    CHECK(cost_shares(plain, p) == cost_shares(charged, p));
+    CHECK(cost_of(plain, p).t2 == cost_of(charged, p).t2);
+    CHECK(std::ranges::any_of(charge, [](Wide w) { return w > 0; }));
+  }
+}
+
 namespace {
 
 // The Chebyshev gap from `box` to the nearest leg of route `t`.
