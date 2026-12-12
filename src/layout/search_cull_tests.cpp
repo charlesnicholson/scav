@@ -539,7 +539,7 @@ TEST_CASE("search: kicks stacked after a round's pick rank by cost plus jitter")
 
 TEST_CASE("search: a jitter seed draws one drawing at every thread count") {
   // A seed breaks near-ties the same way on any thread; seed 1 moves estop and kiln.
-  char const *const chart{ scav::test::corpus_light() ? "estop.scav" : "kiln.scav" };
+  char const *const chart{ scav::test::corpus_exhaustive() ? "kiln.scav" : "estop.scav" };
   for (bool const cull : { false, true }) {
     CAPTURE(cull);
     scav_profile p{ cull ? culled() : readable() };

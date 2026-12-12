@@ -114,9 +114,11 @@ if(SCAV_BUILD_TESTS)
     # The last shard excludes the others' filters; every case runs once.
     SHARDS
       gauntlet "-tc=gauntlet:*"
-      search "-tc=search*,label*"
+      search_a "-tc=search: a*"
+      search_e "-tc=search: e*,search: t*"
+      search_f "-tc=search: f*"
       layout "-tc=layout:*"
-      rest "-tce=gauntlet:*,search*,label*,layout:*"
+      rest "-tce=gauntlet:*,search: a*,search: e*,search: t*,search: f*,layout:*"
   )
   target_link_libraries(scav_layout_tests PRIVATE scavlayout_testable)
   # Perf floors are asserted only with SCAV_PERF_FLOORS on, in non-Debug builds with no
