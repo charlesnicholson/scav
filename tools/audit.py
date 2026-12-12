@@ -40,6 +40,28 @@ TEXT = re.compile(
 CIRCLE = re.compile(
     r'<circle cx="(-?\d+)" cy="(-?\d+)" r="(\d+)"[^>]*class="scav-state scav-id-(\d+)"')
 
+# Each defect class and the count it is a share of.
+DEFECTS = {"segment not axis-aligned": "route segments",
+           "lanes closer than one line of text": "route segments",
+           "label sliced by its own route": "transition labels",
+           "label sliced by a region divider": "transition labels",
+           "attachment on a drawn corner": "state attachments",
+           "label not anchored to its own polyline": "placed label boxes",
+           "label outside its enclosing state": "transition labels",
+           "segment flush along a box": "route segments",
+           "segment nearer than pad to a border it runs along": "route segments",
+           "route start not on any border": "route starts",
+           "arrowhead not on any border": "arrowheads",
+           "an arrowhead over another route's end": "arrowheads",
+           "divider not axis-aligned": "region dividers",
+           "drawn outside the chart rect": "route segments",
+           "routes share a run": "route segments",
+           "label over a state box": "transition labels",
+           "label over another route": "transition labels",
+           "a foreign line inside a label's leader": "transition labels",
+           "texts overprint each other": "texts",
+           "mark outside its glyph": "marks in a glyph"}
+
 
 def points(text):
     return [tuple(int(v) for v in p.split(",")) for p in text.split()]
@@ -194,6 +216,13 @@ def inner_loop(doc, trans):
     return edge["src"]
 
 
+def boxes_of(doc):
+    """Live non-empty state boxes of a layout dump."""
+    rects = doc["geometry"]["state"]
+    return [tuple(rects[i]) for i, st in enumerate(doc["states"])
+            if st["live"] and rects[i][2] and rects[i][3]]
+
+
 def geometry(chart, scav_bin, row=None):
     """Live non-empty state boxes, chart rect and layout dump of one candidate.
     `row` pins a portfolio row and must match the row the SVG was rendered at.
@@ -204,10 +233,7 @@ def geometry(chart, scav_bin, row=None):
     out = subprocess.run(cmd + [str(chart)],
                          capture_output=True, text=True, check=True).stdout
     doc = json.loads(out)
-    live = [i for i, st in enumerate(doc["states"]) if st["live"]]
-    rects = doc["geometry"]["state"]
-    boxes = [tuple(rects[i]) for i in live if rects[i][2] and rects[i][3]]
-    return boxes, tuple(doc["geometry"]["chart"]), doc
+    return boxes_of(doc), tuple(doc["geometry"]["chart"]), doc
 
 
 def audit(svg, every, chart, doc, verbose):
@@ -542,26 +568,6 @@ def main():
             return 1
 
     # Counts first, then the findings, so the ratio is visible.
-    scale = {"segment not axis-aligned": "route segments",
-             "lanes closer than one line of text": "route segments",
-             "label sliced by its own route": "transition labels",
-             "label sliced by a region divider": "transition labels",
-             "attachment on a drawn corner": "state attachments",
-             "label not anchored to its own polyline": "placed label boxes",
-             "label outside its enclosing state": "transition labels",
-             "segment flush along a box": "route segments",
-             "segment nearer than pad to a border it runs along": "route segments",
-             "route start not on any border": "route starts",
-             "arrowhead not on any border": "arrowheads",
-             "an arrowhead over another route's end": "arrowheads",
-             "divider not axis-aligned": "region dividers",
-             "drawn outside the chart rect": "route segments",
-             "routes share a run": "route segments",
-             "label over a state box": "transition labels",
-             "label over another route": "transition labels",
-             "a foreign line inside a label's leader": "transition labels",
-             "texts overprint each other": "texts",
-             "mark outside its glyph": "marks in a glyph"}
     for key in ("route segments", "route starts", "arrowheads", "state attachments",
                 "region dividers", "transition labels", "placed label boxes", "texts",
                 "marks in a glyph"):
@@ -572,7 +578,7 @@ def main():
     print(f"  {'merged trunks':<40} {total.get('merged trunks', 0)}")
     print(f"  {'merged trunk, grid units':<40} {total.get('merged trunk units', 0)}")
     clean = True
-    for key, over in scale.items():
+    for key, over in DEFECTS.items():
         count = total.get(key, 0)
         if count:
             clean = False
