@@ -341,22 +341,23 @@ declares `scav_stable_sort` — so a call site names its header without a grep.
     counted;
   - `taken`: those taken;
   - `culled`: moves never offered because they change nothing;
-  - `skipped`: moves the culled search's don't-look bits left unscored in a round that
-    took a move.
+  - `skipped`: moves the culled search's don't-look bits, or a candidate list, left
+    unscored in a round that took a move.
 
 `tools/trace.py --stats [chart...]` tabulates these over the corpus, or the charts given,
 at both text scales, with `scored` as offered less deduped and pruned. `deduped` and
 `relaid` vary by a few tenths of a percent between runs; the drawing does not.
 
-`--search full` runs the full search (PRD §11.10c) in place of the culled default, and
+`--search NAME` sets the search schedule: `culled`, the default; `full`, the full search
+(PRD §11.10c); or `fast`, one row with a candidate list and capped kicks (PRD §11.10f).
 `--jitter-seed N` breaks near-equal moves and kicks by a hash of `N`.
 `-j N` lays out on at most `N` threads, `0` being every core; the drawing does not
 change, and `-j 1` gives stable instruction counts for size and speed comparisons.
 
-- `tools/jitter.py --runs DIR` runs the corpus at both scales for two searches
-  (`--searches full,culled` by default), unperturbed and under three seeds, keeps each run
-  in DIR, and reports per chart whether one search is worse: every one of its runs more
-  than 2% above every run of the other.
+- `tools/jitter.py --runs DIR` runs the corpus and gauntlet at both scales for two
+  configurations (`--search full` against `--search culled` by default; `--config` names
+  others), unperturbed and under three seeds, keeps each run in DIR, and reports per chart
+  whether one is worse: every one of its runs more than 2% above every run of the other.
 - `tools/shootout.py --runs DIR --out FILE --shots PNGDIR` draws every chart by the same
   two searches side by side from those runs, each panel with its Tier 2, Tier 0, bends,
   crossings, candidates evaluated and search CPU; `--prefix` names the PNGs.
