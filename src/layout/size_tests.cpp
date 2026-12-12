@@ -16,6 +16,7 @@
 #include "doctest.h"
 #include "scav_pod_vector.h"
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -2494,7 +2495,7 @@ TEST_CASE("size: a pass that reuses earlier passes' setup sizes as one that reco
     scav_spaces grown{ given };
     grown.path_box = larger.data();
     for (bool const traced : { false, true }) {
-      std::vector<Traced> runs[2];
+      std::array<std::vector<Traced>, 2> runs;
       for (bool const cached : { true, false }) {
         size_test_cache(cached);
         for (size_t k = 0; k < orders.size(); ++k) {
