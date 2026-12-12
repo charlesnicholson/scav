@@ -149,7 +149,7 @@ def run_one(c: dict, chart: str, scale: str, seed: int, runs: Path, wrap: list[s
                                 str(CHARTS / chart)], capture_output=True, text=True, env=env)
         if drawn.returncode:
             return f"{what}: render failed, exit {drawn.returncode}: {drawn.stderr.strip()[-300:]}"
-    Path(at + ".json").write_text(json.dumps(rec))  # written last: the run is complete
+    Path(at + ".json").write_text(json.dumps(rec))  # the run's completion marker, written last
     return (f"{what}: t2 {rec['t2']} offered {rec['offered']} "
             f"{rec['instructions'] / 1e9:.1f} G instructions")
 
