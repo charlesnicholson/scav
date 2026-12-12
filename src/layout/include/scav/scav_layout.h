@@ -32,6 +32,10 @@ uint32_t spaces_digest(scav_spaces const &s);
 // unknown name, writing nothing.
 bool profile_named(char const *name, scav_profile &out);
 
+// Sets `out`'s search fields from a named schedule: "culled", which both shipped profiles
+// carry, "full" or "fast". False for an unknown name, writing nothing.
+bool profile_search(char const *name, scav_profile &out);
+
 // True when every field is within the bound its `scav_profile` comment gives.
 bool profile_validate(scav_profile const &p);
 

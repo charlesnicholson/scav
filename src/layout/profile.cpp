@@ -2,6 +2,7 @@
 
 #include "scav/scav_layout.h"
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 
@@ -13,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 19,
+  .profile_version = 20,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -64,6 +65,11 @@ constexpr scav_profile READABLE{
   .portfolio_m = 16,  // every row of the search table
   .search_cull = 1,
   .kick_rows = 4,
+  .refold_pass = 1,
+  .candidate_list = 0,
+  .kick_outward = 1,
+  .kick_rounds = 0,
+  .kicks_per_round = 0,
   .jitter_seed = 0,
   .sweep_count = 8,
   .spacing_inflation_cap = 8,
@@ -73,7 +79,7 @@ constexpr scav_profile READABLE{
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 19,
+  .profile_version = 20,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,
@@ -122,6 +128,11 @@ constexpr scav_profile COMPACT{
   .portfolio_m = 16,  // every row of the search table
   .search_cull = 1,
   .kick_rows = 4,
+  .refold_pass = 1,
+  .candidate_list = 0,
+  .kick_outward = 1,
+  .kick_rounds = 0,
+  .kicks_per_round = 0,
   .jitter_seed = 0,
   .sweep_count = 8,
   .spacing_inflation_cap = 8,
@@ -129,6 +140,45 @@ constexpr scav_profile COMPACT{
 };
 
 bool in_range(int32_t v, int32_t lo, int32_t hi) { return (v >= lo) && (v <= hi); }
+
+// The search fields a named schedule sets.
+struct Schedule {
+  char const *name;
+  int32_t search_cull;
+  int32_t portfolio_m;
+  int32_t refold_pass;
+  int32_t candidate_list;
+  int32_t kick_outward;
+  int32_t kick_rounds;
+  int32_t kicks_per_round;
+};
+
+constexpr std::array<Schedule, 3> SCHEDULES{ {
+    { .name = "culled",
+      .search_cull = 1,
+      .portfolio_m = 16,
+      .refold_pass = 1,
+      .candidate_list = 0,
+      .kick_outward = 1,
+      .kick_rounds = 0,
+      .kicks_per_round = 0 },
+    { .name = "full",
+      .search_cull = 0,
+      .portfolio_m = 16,
+      .refold_pass = 1,
+      .candidate_list = 0,
+      .kick_outward = 1,
+      .kick_rounds = 0,
+      .kicks_per_round = 0 },
+    { .name = "fast",
+      .search_cull = 1,
+      .portfolio_m = 1,
+      .refold_pass = 0,
+      .candidate_list = 100,
+      .kick_outward = 0,
+      .kick_rounds = 8,
+      .kicks_per_round = 16 },
+} };
 
 }  // namespace
 
@@ -140,6 +190,22 @@ bool profile_named(char const *name, scav_profile &out) {
   }
   if (std::strcmp(name, "compact") == 0) {
     out = COMPACT;
+    return true;
+  }
+  return false;
+}
+
+bool profile_search(char const *name, scav_profile &out) {
+  if (name == nullptr) { return false; }
+  for (Schedule const &k : SCHEDULES) {
+    if (std::strcmp(name, k.name) != 0) { continue; }
+    out.search_cull = k.search_cull;
+    out.portfolio_m = k.portfolio_m;
+    out.refold_pass = k.refold_pass;
+    out.candidate_list = k.candidate_list;
+    out.kick_outward = k.kick_outward;
+    out.kick_rounds = k.kick_rounds;
+    out.kicks_per_round = k.kicks_per_round;
     return true;
   }
   return false;
@@ -166,6 +232,9 @@ bool profile_validate(scav_profile const &p) {
            in_range(p.portfolio_m, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
            in_range(p.search_cull, 0, 1) &&
            in_range(p.kick_rows, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
+           in_range(p.refold_pass, 0, 1) && in_range(p.candidate_list, 0, 1000) &&
+           in_range(p.kick_outward, 0, 1) && in_range(p.kick_rounds, 0, 1 << 20) &&
+           in_range(p.kicks_per_round, 0, 1 << 20) &&
            in_range(p.jitter_seed, 0, I32_MAX) && in_range(p.sweep_count, 0, 1024) &&
            in_range(p.spacing_inflation_cap, 0, 1024) &&
            in_range(p.spacing_inflation_increment, 0, SPACE_MAX) };

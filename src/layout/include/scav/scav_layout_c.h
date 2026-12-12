@@ -111,6 +111,11 @@ typedef struct {
   int32_t portfolio_m;                 /* chart-global phase-2 tuples; [1, 16] */
   int32_t search_cull;                 /* 0 the full search, 1 culled (shipped); [0, 1] */
   int32_t kick_rows;                   /* rows the culled search kicks; [1, 16] */
+  int32_t refold_pass;                 /* 1 searches each row again with folds; [0, 1] */
+  int32_t candidate_list;              /* most charged per mille first; 0 off; [0, 1000] */
+  int32_t kick_outward;                /* 1 kicks also search outward; [0, 1] */
+  int32_t kick_rounds;                 /* kick rounds per row; 0 no limit; [0, 2^20] */
+  int32_t kicks_per_round;             /* most charged kicks per round; 0 all; [0, 2^20] */
   int32_t jitter_seed;                 /* nonzero breaks near-ties; [0, INT32_MAX] */
   int32_t sweep_count;                 /* [0, 1024] */
   int32_t spacing_inflation_cap;       /* [0, 1024] */
@@ -137,6 +142,12 @@ typedef struct {
 /* Fills `out` from a shipped profile, "compact" or "readable". An unknown name is
  * SCAV_E_INVALID_ARG, a wrong `out_size` SCAV_E_ABI; neither writes anything. */
 scav_result scav_profile_named(char const *name, scav_profile *out, uint32_t out_size);
+
+/* Sets the search fields from a named schedule: "culled", "full" or "fast". An unknown
+ * name is SCAV_E_INVALID_ARG, a wrong `profile_size` SCAV_E_ABI; neither writes. */
+scav_result scav_profile_search(char const *name,
+                                scav_profile *profile,
+                                uint32_t profile_size);
 
 /* SCAV_E_INVALID_ARG when a field is outside its bound above. */
 scav_result scav_profile_validate(scav_profile const *profile, uint32_t profile_size);

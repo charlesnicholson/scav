@@ -16,7 +16,7 @@
 static_assert(sizeof(scav_box_space) == 24);
 static_assert(sizeof(scav_path_clear) == 8);
 static_assert(sizeof(scav_path_box) == 16);
-static_assert(sizeof(scav_profile) == 54 * sizeof(int32_t));
+static_assert(sizeof(scav_profile) == 59 * sizeof(int32_t));
 // `scav_spaces` is four {pointer, count, stride} triples with no padding.
 static_assert(sizeof(scav_spaces) ==
               (4 * (sizeof(scav_box_space const *) + (2 * sizeof(uint32_t)))));
@@ -27,6 +27,14 @@ scav_result scav_profile_named(char const *name, scav_profile *out, uint32_t out
   if (out_size != sizeof(scav_profile)) { return SCAV_E_ABI; }
   if ((name == nullptr) || (out == nullptr)) { return SCAV_E_INVALID_ARG; }
   return scav::profile_named(name, *out) ? SCAV_OK : SCAV_E_INVALID_ARG;
+}
+
+scav_result scav_profile_search(char const *name,
+                                scav_profile *profile,
+                                uint32_t profile_size) {
+  if (profile_size != sizeof(scav_profile)) { return SCAV_E_ABI; }
+  if ((name == nullptr) || (profile == nullptr)) { return SCAV_E_INVALID_ARG; }
+  return scav::profile_search(name, *profile) ? SCAV_OK : SCAV_E_INVALID_ARG;
 }
 
 scav_result scav_profile_validate(scav_profile const *profile, uint32_t profile_size) {

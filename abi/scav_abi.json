@@ -1664,7 +1664,7 @@
               "size": 4
             },
             {
-              "name": "jitter_seed",
+              "name": "refold_pass",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1674,7 +1674,7 @@
               "size": 4
             },
             {
-              "name": "sweep_count",
+              "name": "candidate_list",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1684,7 +1684,7 @@
               "size": 4
             },
             {
-              "name": "spacing_inflation_cap",
+              "name": "kick_outward",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1694,7 +1694,7 @@
               "size": 4
             },
             {
-              "name": "spacing_inflation_increment",
+              "name": "kick_rounds",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1702,9 +1702,59 @@
               },
               "offset": 212,
               "size": 4
+            },
+            {
+              "name": "kicks_per_round",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 216,
+              "size": 4
+            },
+            {
+              "name": "jitter_seed",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 220,
+              "size": 4
+            },
+            {
+              "name": "sweep_count",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 224,
+              "size": 4
+            },
+            {
+              "name": "spacing_inflation_cap",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 228,
+              "size": 4
+            },
+            {
+              "name": "spacing_inflation_increment",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 232,
+              "size": 4
             }
           ],
-          "size": 216,
+          "size": 236,
           "align": 4,
           "padding": 0
         },
@@ -1767,7 +1817,7 @@
                 "const": false
               },
               "offset": 0,
-              "size": 216
+              "size": 236
             },
             {
               "name": "router",
@@ -1776,7 +1826,7 @@
                 "pointer": 0,
                 "const": false
               },
-              "offset": 216,
+              "offset": 236,
               "size": 4
             },
             {
@@ -1786,11 +1836,11 @@
                 "pointer": 0,
                 "const": false
               },
-              "offset": 220,
+              "offset": 240,
               "size": 4
             }
           ],
-          "size": 224,
+          "size": 244,
           "align": 4,
           "padding": 0
         }
@@ -1843,6 +1893,40 @@
             },
             {
               "name": "out_size",
+              "type": {
+                "name": "uint32_t",
+                "pointer": 0,
+                "const": false
+              }
+            }
+          ]
+        },
+        {
+          "name": "scav_profile_search",
+          "returns": {
+            "name": "scav_result",
+            "pointer": 0,
+            "const": false
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": {
+                "name": "char",
+                "pointer": 1,
+                "const": true
+              }
+            },
+            {
+              "name": "profile",
+              "type": {
+                "name": "scav_profile",
+                "pointer": 1,
+                "const": false
+              }
+            },
+            {
+              "name": "profile_size",
               "type": {
                 "name": "uint32_t",
                 "pointer": 0,
