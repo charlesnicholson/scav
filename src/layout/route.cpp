@@ -231,12 +231,12 @@ struct OnDivider {
   int32_t line, along;
 };
 
-// The room an end on a divider keeps: `clear` inside the gap's ends and from the other
-// ends on that divider, and `bumper` from each state within `bumper` of its route's reach,
-// `band` either side of the divider or across the gap; level with a state it meets there,
-// `clear` inside that state's face.
+// The room an end on a divider keeps.
 struct DividerRoom {
-  int32_t clear, band, bumper;
+  int32_t clear;  // inside the gap's ends, and inside the face of a state it meets level
+  int32_t pitch;  // from the divider's other ends where it holds them, else `clear`
+  int32_t band;  // either side of the divider, the reach in which states are kept clear of
+  int32_t bumper;  // from each state within `band` of the divider or across the gap
 };
 
 // A side of a divider an end's route runs on: the region there, and the state the route
@@ -263,12 +263,7 @@ SCAV_COLD int32_t on_divider(Chart const &c,
   int32_t const inset{ imin(room.clear, len / 2) };
   int32_t const first{ lo + inset };
   int32_t const last{ (lo + len) - inset };
-  blocks.clear();  // open intervals along the divider
-  for (OnDivider const &had : taken) {
-    if ((had.vertical == gap.vertical) && (had.line == gap.line)) {
-      blocks.push_back({ had.along - room.clear, had.along + room.clear });
-    }
-  }
+  blocks.clear();                                  // open intervals along the divider
   std::array<std::array<int32_t, 2>, 4> beside{};  // off the face of a met state in reach
   uint32_t besides{ 0 };
   for (DividerSide const &side : sides) {
@@ -301,30 +296,54 @@ SCAV_COLD int32_t on_divider(Chart const &c,
   int32_t const base{ held(want[0]) };
   int32_t at{ base };
   bool found{ false };
-  // Every block, then without the met states' faces where those leave no room.
+  // True for an end on this divider.
+  auto const ours = [&gap](OnDivider const &had) {
+    return (had.vertical == gap.vertical) && (had.line == gap.line);
+  };
+  // Every block, then without the met states' faces where those leave no room; each with
+  // the other ends `pitch` apart, then `clear`.
   for (size_t const limit : { blocks.size(), loose }) {
-    auto const roomy = [&](int32_t v) {
-      if ((v < first) || (v > last)) { return false; }
-      for (size_t k = 0; k < limit; ++k) {
-        if ((v > blocks[k][0]) && (v < blocks[k][1])) { return false; }
+    for (int32_t const apart : { room.pitch, room.clear }) {
+      auto const roomy = [&](int32_t v) {
+        if ((v < first) || (v > last)) { return false; }
+        for (size_t k = 0; k < limit; ++k) {
+          if ((v > blocks[k][0]) && (v < blocks[k][1])) { return false; }
+        }
+        for (OnDivider const &had : taken) {
+          if (ours(had) && (v > (had.along - apart)) && (v < (had.along + apart))) {
+            return false;
+          }
+        }
+        return true;
+      };
+      for (uint32_t k = 0; !found && (k < imin(wanted, 3U)); ++k) {
+        found = roomy(held(want[k]));
+        if (found) { at = held(want[k]); }
       }
-      return true;
-    };
-    for (uint32_t k = 0; !found && (k < imin(wanted, 3U)); ++k) {
-      found = roomy(held(want[k]));
-      if (found) { at = held(want[k]); }
-    }
-    Wide nearest{ -1 };
-    for (size_t k = 0; !found && (k < limit); ++k) {
-      for (int32_t const v : { blocks[k][0], blocks[k][1], first, last }) {
+      Wide nearest{ -1 };
+      auto const consider = [&](int32_t v) {
         Wide const off{ (v > base) ? (Wide{ v } - base) : (Wide{ base } - v) };
         if (roomy(v) && ((nearest < 0) || (off < nearest))) {
           nearest = off;
           at = v;
         }
+      };
+      if (!found) {
+        consider(first);
+        consider(last);
+        for (size_t k = 0; k < limit; ++k) {
+          consider(blocks[k][0]);
+          consider(blocks[k][1]);
+        }
+        for (OnDivider const &had : taken) {
+          if (!ours(had)) { continue; }
+          consider(had.along - apart);
+          consider(had.along + apart);
+        }
       }
+      found = found || (nearest >= 0);
+      if (found) { break; }
     }
-    found = found || (nearest >= 0);
     if (found) { break; }
   }
   taken.push_back({ .vertical = gap.vertical, .line = gap.line, .along = at });
@@ -932,6 +951,7 @@ void route_transitions(Routes &out,
   region_gaps(c, z, gaps);
   cs.on_dividers.clear();
   DividerRoom const room{ .clear = clear,
+                          .pitch = seat_pitch(p),
                           .band = border_band(p),
                           .bumper = box_clearance(p) };
 

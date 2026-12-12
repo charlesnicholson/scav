@@ -3486,13 +3486,13 @@ void crossed_both_ways(char const *name, bool side_by_side) {
       if (row_zero) { REQUIRE(d.vertical == side_by_side); }
       std::map<uint32_t, int32_t> const heights{ check_crossings(l, p) };
       CHECK(heights.size() == 4);
-      // Crossings of one divider keep a route clearance apart.
+      // Crossings of one divider keep a line of text apart.
       for (auto const &[t, at] : heights) {
         for (auto const &[u, other] : heights) {
           if (u <= t) { continue; }
           CAPTURE(t);
           CAPTURE(u);
-          CHECK((imax(at, other) - imin(at, other)) >= route_clearance(p));
+          CHECK((imax(at, other) - imin(at, other)) >= seat_pitch(p));
         }
       }
       CHECK(gap_runs(l) == 0);
@@ -3509,6 +3509,22 @@ TEST_CASE(
 
 TEST_CASE("gauntlet: regions one above the other are crossed square, both ways") {
   crossed_both_ways("stacked.scav", false);
+}
+
+TEST_CASE("gauntlet: two routes out of one state cross a divider a line of text apart") {
+  // `parted` at row 0: both routes leave `Spinning` downward and cross the divider below.
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("parted.scav", one_row(p), l);
+    std::map<uint32_t, int32_t> const heights{ check_crossings(l, p) };
+    std::vector<int32_t> at;
+    at.reserve(heights.size());
+    for (auto const &[t, h] : heights) { at.push_back(h); }
+    REQUIRE(at.size() == 2);
+    CHECK((imax(at[0], at[1]) - imin(at[0], at[1])) >= seat_pitch(p));
+    CHECK(cost_terms(l.c, l.g, l.z, l.r, {}, one_row(p)).crowding == 0);
+  }
 }
 
 TEST_CASE("gauntlet: every crossing between two regions is square and on its slot" *
