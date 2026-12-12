@@ -60,7 +60,10 @@ DEFECTS = {"segment not axis-aligned": "route segments",
            "label over another route": "transition labels",
            "a foreign line inside a label's leader": "transition labels",
            "texts overprint each other": "texts",
-           "mark outside its glyph": "marks in a glyph"}
+           "mark outside its glyph": "marks in a glyph",
+           "sprawl": "charts"}
+
+SPRAWL = 0.10  # sprawl: content covers less than this share of the chart rect
 
 
 def points(text):
@@ -223,6 +226,25 @@ def boxes_of(doc):
             if st["live"] and rects[i][2] and rects[i][3]]
 
 
+def content_area(doc):
+    """Area of live leaf state boxes, composite states' text bands and placed label boxes."""
+    g = doc["geometry"]
+    total = 0
+    for i, st in enumerate(doc["states"]):
+        if not st["live"]:
+            continue
+        rects = ([g[k][i] for k in ("state_before", "state_after", "state_lead", "state_trail")]
+                 if st["submachines"] else [g["state"][i]])
+        total += sum(w * h for _, _, w, h in rects)
+    return total + sum(w * h for _, _, w, h in g.get("placed") or [])
+
+
+def sprawl(doc):
+    """The chart rect's aspect, long side over short, and the share of it content covers."""
+    _, _, w, h = doc["geometry"]["chart"]
+    return max(w, h) / max(min(w, h), 1), content_area(doc) / max(w * h, 1)
+
+
 def geometry(chart, scav_bin, row=None):
     """Live non-empty state boxes, chart rect and layout dump of one candidate.
     `row` pins a portfolio row and must match the row the SVG was rendered at.
@@ -249,6 +271,11 @@ def audit(svg, every, chart, doc, verbose):
             marks.append((kind, tuple(at), detail))
         if verbose:
             notes.append(f"    {kind}: {detail}")
+
+    found["charts"] = 1
+    aspect, density = sprawl(doc)
+    if density < SPRAWL:
+        note("sprawl", f"content covers {density:.3f} of the chart rect, aspect {aspect:.2f}")
 
     cx, cy, cw, ch = chart
     # A route keeps `border_band`, one pad, from a state border it runs along.
@@ -568,7 +595,7 @@ def main():
             return 1
 
     # Counts first, then the findings, so the ratio is visible.
-    for key in ("route segments", "route starts", "arrowheads", "state attachments",
+    for key in ("charts", "route segments", "route starts", "arrowheads", "state attachments",
                 "region dividers", "transition labels", "placed label boxes", "texts",
                 "marks in a glyph"):
         print(f"{key:<40} {total.get(key, 0)}")

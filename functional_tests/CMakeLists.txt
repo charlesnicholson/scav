@@ -195,6 +195,9 @@ scav_add_functional_test(jitter
   DEPENDS "${PROJECT_SOURCE_DIR}/tools/jitter.py"
           "${PROJECT_SOURCE_DIR}/tools/audit.py"
 )
+scav_add_functional_test(audit
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/audit.py"
+)
 scav_add_functional_test(ci_anchor
   DEPENDS "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml"
 )
