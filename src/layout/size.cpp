@@ -368,7 +368,6 @@ struct Sizer {
     return room.h + ((packed_h > 0) ? p.sub_sep : 0);
   }
   [[nodiscard]] int32_t attach_at(uint32_t seg, uint32_t state, bool down) const;
-  [[nodiscard]] bool port_at(uint32_t seg, uint32_t state, bool down, int32_t &at) const;
   // Whether `seg` meets `state` at a port on its border, on any face.
   [[nodiscard]] bool ported(uint32_t seg, uint32_t state) const {
     if (seg >= g.segments.size()) { return false; }
@@ -377,6 +376,17 @@ struct Sizer {
     }
     return false;
   }
+  // Sets `at` as `attach_at` returns it; true when `seg` meets `state` at a port on the
+  // faces this frame's edges arrive at.
+  [[nodiscard]] bool port_at(uint32_t seg, uint32_t state, bool down, int32_t &at) const {
+    at = 0;
+    return ported(seg, state) && port_offset(seg, state, down, at);
+  }
+  // `port_at` for a `seg` `ported` to `state`; `at` is untouched where it returns false.
+  [[nodiscard]] bool port_offset(uint32_t seg,
+                                 uint32_t state,
+                                 bool down,
+                                 int32_t &at) const;
   void trace_ports(uint32_t m, bool down) const;
   [[nodiscard]] uint32_t connected_components(Span span, Span espan);
   void count_turns(ChunkView const &v);
@@ -423,11 +433,7 @@ int32_t Sizer::attach_at(uint32_t seg, uint32_t state, bool down) const {
   return at;
 }
 
-// Sets `at` as `attach_at` returns it; true when `seg` meets `state` at a port on the
-// faces this frame's edges arrive at.
-bool Sizer::port_at(uint32_t seg, uint32_t state, bool down, int32_t &at) const {
-  at = 0;
-  if (seg >= g.segments.size()) { return false; }  // a hand-built frame
+bool Sizer::port_offset(uint32_t seg, uint32_t state, bool down, int32_t &at) const {
   SplitSegment const &sg{ g.segments[seg] };
   for (uint32_t const port : { sg.src_port, sg.dst_port }) {
     if ((port >= g.ports.size()) || (g.ports[port].state.v != state)) { continue; }
@@ -2146,13 +2152,13 @@ void Sizer::size_sub(uint32_t m) {
     put(has ? seg_label_w[e.segment] : 0);
     for (uint32_t const end : { e.src, e.dst }) {
       OrderNode const &nd{ o.nodes[end] };
-      bool const state{ nd.kind == OrderKind::State };
+      bool const at_port{ (nd.kind == OrderKind::State) && ported(e.segment, nd.subject) };
       int32_t at{ 0 };
       int32_t across_at{ 0 };
-      bool const faced{ state && port_at(e.segment, nd.subject, down, at) };
-      bool const flat_faced{ state && port_at(e.segment, nd.subject, !down, across_at) };
-      key.push_back(((state && ported(e.segment, nd.subject)) ? 1U : 0U) |
-                    (faced ? 2U : 0U) | (flat_faced ? 4U : 0U));
+      bool const faced{ at_port && port_offset(e.segment, nd.subject, down, at) };
+      bool const flat_faced{ at_port &&
+                             port_offset(e.segment, nd.subject, !down, across_at) };
+      key.push_back((at_port ? 1U : 0U) | (faced ? 2U : 0U) | (flat_faced ? 4U : 0U));
       put(at);
       put(across_at);
     }
