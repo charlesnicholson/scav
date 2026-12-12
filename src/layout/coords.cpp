@@ -61,7 +61,7 @@ Scratch &scratch() {
 
 // Per-thread memo of placed graphs, keyed by the whole graph; holds up to 2^20 words.
 Memo &memo() {
-  thread_local Memo m{ size_t{ 1 } << 20 };
+  thread_local Memo m{ "coordinates", size_t{ 1 } << 20 };
   return m;
 }
 

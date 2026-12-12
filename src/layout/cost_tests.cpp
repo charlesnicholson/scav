@@ -42,6 +42,7 @@ int32_t cost_through_boxes(Chart const &c,
 int64_t cost_crossings(PodVector<Piece> const &pieces, PodVector<uint32_t> &per_trans);
 Wide cost_corridor(Routes const &r, PodVector<Piece> const &pieces);
 Wide cost_crowding(PodVector<Piece> const &pieces, int32_t em);
+void cost_sort_keys(PodVector<uint64_t> &key, PodVector<uint64_t> &spare);
 int32_t cost_path_turns(scav_rect const &s,
                         uint32_t s_face,
                         PodVector<scav_point> const &via,
@@ -2179,6 +2180,35 @@ TEST_CASE("cost: the carve-out excuses a box over an endpoint, not what it holds
   CHECK(cost_terms(c, decompose(c), z, route, {}, profile()).through_box == 1);
 }
 
+TEST_CASE("cost: the lane key sort is ascending order at every length") {
+  // Lane-shaped keys, keys sharing their low bytes, and keys with repeats, from empty to
+  // past the radix sort's cutoff.
+  uint64_t s{ 29 };
+  auto const next = [&s]() {
+    s = (s * 6364136223846793005ULL) + 1442695040888963407ULL;
+    return s >> 32U;
+  };
+  PodVector<uint64_t> spare;
+  for (uint32_t n = 0; n <= 700; n += (n < 80) ? 1U : 13U) {
+    for (uint32_t shape = 0; shape < 3; ++shape) {
+      CAPTURE(n);
+      CAPTURE(shape);
+      PodVector<uint64_t> got;
+      for (uint32_t i = 0; i < n; ++i) {
+        uint64_t const line{ (next() % (1U + (n / 4U))) * 40U };
+        uint64_t const lane{ ((next() & 1U) << 63U) | ((line ^ 0x8000'0000U) << 31U) | i };
+        uint64_t const shared{ (next() << 40U) | 0xAB'CDEFU };
+        uint64_t const repeat{ next() % 9U };
+        got.push_back(std::array<uint64_t, 3>{ lane, shared, repeat }[shape]);
+      }
+      std::vector<uint64_t> want(got.begin(), got.end());
+      std::ranges::sort(want);
+      cost_sort_keys(got, spare);
+      CHECK(std::vector<uint64_t>(got.begin(), got.end()) == want);
+    }
+  }
+}
+
 TEST_CASE("cost: a degraded diagonal crosses what the axis-aligned sweep cannot") {
   // The band sweep pairs each vertical with the horizontals in its span; a diagonal
   // is tested against every piece.
@@ -2886,7 +2916,14 @@ CostTerms terms(Chart const &c,
         return (st < v.size()) && (v[st].w > 0) && (v[st].h > 0) &&
                overlaps(r.placed[i], v[st]);
       };
-      bool const bands{ wall(z.before) || wall(z.after) || wall(z.lead) || wall(z.trail) };
+      PodVector<scav_rect> lines;
+      state_dividers(c, z, st, lines);
+      bool divided{ false };
+      for (scav_rect const &line : lines) {
+        divided = divided || overlaps(r.placed[i], line);
+      }
+      bool const bands{ wall(z.before) || wall(z.after) || wall(z.lead) || wall(z.trail) ||
+                        divided };
       if (st == host) {
         if (bands) { ++t.label_over_box; }
       } else if (encloses[st] == 2) {

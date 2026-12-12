@@ -11,8 +11,8 @@ no network access, and it is committed, so reading it needs no build. Each push 
 `main` that changes it publishes it to <https://charlesnicholson.github.io/scav/>
 (`.github/workflows/pages.yml`).
 
-[PRD.md](../../PRD.md) is the source of truth. Where the page and the PRD
-disagree, the page is wrong. The content spec the sections were first written from
+[PRD.md](../../PRD.md) and the code are the references. Where the page
+disagrees with them, the page is wrong. The content spec the sections were first written from
 was a research note derived from the PRD and the code, and is not kept.
 
 ## Rebuilding

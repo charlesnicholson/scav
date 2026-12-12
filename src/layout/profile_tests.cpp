@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <ostream>
 
 namespace {
@@ -28,14 +29,71 @@ TEST_CASE("profile: both shipped profiles load and pass their own validation") {
     CAPTURE(name);
     scav_profile const p{ named(name) };
     CHECK(profile_validate(p));
-    CHECK(p.profile_version == 19);
+    CHECK(p.profile_version == 20);
     // Both run the culled search over every row of the Level 2 table.
     CHECK(p.portfolio_m == 16);
     CHECK(p.search_cull == 1);
     CHECK(p.kick_rows == 4);
+    CHECK(p.refold_pass == 1);
+    CHECK(p.candidate_list == 0);
+    CHECK(p.kick_outward == 1);
+    CHECK(p.kick_rounds == 0);
+    CHECK(p.kicks_per_round == 0);
     CHECK(p.jitter_seed == 0);
   }
   CHECK(named("compact").profile_id != named("readable").profile_id);
+}
+
+TEST_CASE(
+    "profile: the culled schedule is the shipped one, and each schedule sets the same "
+    "fields") {
+  for (char const *name : { "compact", "readable" }) {
+    CAPTURE(name);
+    scav_profile const shipped{ named(name) };
+    scav_profile culled{ shipped };
+    REQUIRE(profile_search("culled", culled));
+    CHECK(std::memcmp(&culled, &shipped, sizeof(scav_profile)) == 0);
+
+    // Full differs from culled in `search_cull` alone.
+    scav_profile full{ shipped };
+    REQUIRE(profile_search("full", full));
+    CHECK(profile_validate(full));
+    CHECK(full.search_cull == 0);
+    full.search_cull = shipped.search_cull;
+    CHECK(std::memcmp(&full, &shipped, sizeof(scav_profile)) == 0);
+
+    // Fast differs from culled in its schedule fields alone.
+    scav_profile fast{ shipped };
+    REQUIRE(profile_search("fast", fast));
+    CHECK(profile_validate(fast));
+    CHECK(fast.search_cull == 1);
+    CHECK(fast.portfolio_m == 1);
+    CHECK(fast.refold_pass == 0);
+    CHECK(fast.candidate_list == 100);
+    CHECK(fast.kick_outward == 0);
+    CHECK(fast.kick_rounds == 8);
+    CHECK(fast.kicks_per_round == 16);
+    scav_profile undone{ fast };
+    undone.portfolio_m = shipped.portfolio_m;
+    undone.refold_pass = shipped.refold_pass;
+    undone.candidate_list = shipped.candidate_list;
+    undone.kick_outward = shipped.kick_outward;
+    undone.kick_rounds = shipped.kick_rounds;
+    undone.kicks_per_round = shipped.kicks_per_round;
+    CHECK(std::memcmp(&undone, &shipped, sizeof(scav_profile)) == 0);
+
+    // A schedule overwrites another's fields whole.
+    REQUIRE(profile_search("culled", fast));
+    CHECK(std::memcmp(&fast, &shipped, sizeof(scav_profile)) == 0);
+  }
+}
+
+TEST_CASE("profile: an unknown schedule is refused and writes nothing") {
+  scav_profile p{ named("readable") };
+  scav_profile const was{ p };
+  CHECK(!profile_search("deep", p));
+  CHECK(!profile_search(nullptr, p));
+  CHECK(std::memcmp(&p, &was, sizeof(scav_profile)) == 0);
 }
 
 TEST_CASE("profile: an unknown name is refused and writes nothing") {
@@ -142,6 +200,26 @@ TEST_CASE("profile: every bound rejects out of range") {
           .field = &scav_profile::kick_rows,
           .bad_low = 0,
           .bad_high = 17 },
+    Poke{ .what = "refold_pass",
+          .field = &scav_profile::refold_pass,
+          .bad_low = -1,
+          .bad_high = 2 },
+    Poke{ .what = "candidate_list",
+          .field = &scav_profile::candidate_list,
+          .bad_low = -1,
+          .bad_high = 1001 },
+    Poke{ .what = "kick_outward",
+          .field = &scav_profile::kick_outward,
+          .bad_low = -1,
+          .bad_high = 2 },
+    Poke{ .what = "kick_rounds",
+          .field = &scav_profile::kick_rounds,
+          .bad_low = -1,
+          .bad_high = (1 << 20) + 1 },
+    Poke{ .what = "kicks_per_round",
+          .field = &scav_profile::kicks_per_round,
+          .bad_low = -1,
+          .bad_high = (1 << 20) + 1 },
     // Any nonnegative seed.
     Poke{ .what = "jitter_seed",
           .field = &scav_profile::jitter_seed,
@@ -189,4 +267,14 @@ TEST_CASE("profile: the C surface round-trips named, validate, and null args") {
   CHECK(scav_profile_named(nullptr, &p, PROFILE_SIZE) == SCAV_E_INVALID_ARG);
   CHECK(scav_profile_named("compact", nullptr, PROFILE_SIZE) == SCAV_E_INVALID_ARG);
   CHECK(scav_profile_validate(nullptr, PROFILE_SIZE) == SCAV_E_INVALID_ARG);
+
+  REQUIRE(scav_profile_named("compact", &p, PROFILE_SIZE) == SCAV_OK);
+  REQUIRE(scav_profile_search("fast", &p, PROFILE_SIZE) == SCAV_OK);
+  CHECK(p.portfolio_m == 1);
+  CHECK(p.kicks_per_round == 16);
+  CHECK(scav_profile_search("deep", &p, PROFILE_SIZE) == SCAV_E_INVALID_ARG);
+  CHECK(scav_profile_search(nullptr, &p, PROFILE_SIZE) == SCAV_E_INVALID_ARG);
+  CHECK(scav_profile_search("fast", nullptr, PROFILE_SIZE) == SCAV_E_INVALID_ARG);
+  CHECK(scav_profile_search("fast", &p, PROFILE_SIZE - 1) == SCAV_E_ABI);
+  CHECK(p.portfolio_m == 1);
 }

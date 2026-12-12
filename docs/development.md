@@ -1,7 +1,7 @@
 # Developing scav
 
-Statechart authoring, layout, rendering. [PRD.md](../PRD.md) is the normative design
-document; everything below describes what is built. [How scav lays out a
+Statechart authoring, layout, rendering. [PRD.md](../PRD.md) describes what we want to
+build; everything below describes what is built. [How scav lays out a
 statechart](https://charlesnicholson.github.io/scav/) walks through the layout with
 interactive figures; its source is [docs/explainer](explainer/README.md).
 
@@ -15,7 +15,7 @@ Canonical form is a property of *running* the printer, not of the format, so
 `scav fmt` is what makes it something a repo can rely on. Printing reconstructs
 gofmt-style rather than echoing the source: two documents that differ only in
 formatting print the same bytes, which is what the format hash and a three-way
-merge rest on. The seven rules are PRD §15's — long keyword spellings, a
+merge rest on. The rules are PRD §6's — long keyword spellings, a
 repeated key as a list, `"true"` as a flag, a shared namespace as a block,
 attributes sorted by key bytes while structure keeps document order, a trailing
 comma iff the block broke, and line breaking by a column budget. Comments carry
@@ -341,22 +341,23 @@ declares `scav_stable_sort` — so a call site names its header without a grep.
     counted;
   - `taken`: those taken;
   - `culled`: moves never offered because they change nothing;
-  - `skipped`: moves the culled search's don't-look bits left unscored in a round that
-    took a move.
+  - `skipped`: moves the culled search's don't-look bits, or a candidate list, left
+    unscored in a round that took a move.
 
 `tools/trace.py --stats [chart...]` tabulates these over the corpus, or the charts given,
 at both text scales, with `scored` as offered less deduped and pruned. `deduped` and
 `relaid` vary by a few tenths of a percent between runs; the drawing does not.
 
-`--search full` runs the full search (PRD §11.10c) in place of the culled default, and
+`--search NAME` sets the search schedule: `culled`, the default; `full`, the full search
+(PRD §8.11); or `fast`, one row with a candidate list and capped kicks.
 `--jitter-seed N` breaks near-equal moves and kicks by a hash of `N`.
-`-j N` lays out on `N` threads, `0` being the host's concurrency; the drawing does not
+`-j N` lays out on at most `N` threads, `0` being every core; the drawing does not
 change, and `-j 1` gives stable instruction counts for size and speed comparisons.
 
-- `tools/jitter.py --runs DIR` runs the corpus at both scales for two searches
-  (`--searches full,culled` by default), unperturbed and under three seeds, keeps each run
-  in DIR, and reports per chart whether one search is worse: every one of its runs more
-  than 2% above every run of the other.
+- `tools/jitter.py --runs DIR` runs the corpus and gauntlet at both scales for two
+  configurations (`--search full` against `--search culled` by default; `--config` names
+  others), unperturbed and under three seeds, keeps each run in DIR, and reports per chart
+  whether one is worse: every one of its runs more than 2% above every run of the other.
 - `tools/shootout.py --runs DIR --out FILE --shots PNGDIR` draws every chart by the same
   two searches side by side from those runs, each panel with its Tier 2, Tier 0, bends,
   crossings, candidates evaluated and search CPU; `--prefix` names the PNGs.
@@ -364,7 +365,7 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
 ## Tracing a layout
 
 `scav dump --layout --trace <chart>` prints the decisions behind the shipped drawing
-ahead of the model: a JSON array, one event per line (PRD §11.16). `--trace-search`
+ahead of the model: a JSON array, one event per line (PRD §8.13). `--trace-search`
 traces every candidate of the whole search, `--trace-outline` only its row and kick
 events. A traced run streams in bounded memory: each event is encoded as it happens
 and a writer thread prints it, so `bottler`'s whole-search trace, 10.8 GB of JSON,

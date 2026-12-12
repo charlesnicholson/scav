@@ -45,6 +45,7 @@ int32_t cost_through_boxes(Chart const &c,
 int64_t cost_crossings(PodVector<Piece> const &pieces, PodVector<uint32_t> &per_trans);
 Wide cost_corridor(Routes const &r, PodVector<Piece> const &pieces);
 Wide cost_crowding(PodVector<Piece> const &pieces, int32_t em);
+void cost_sort_keys(PodVector<uint64_t> &key, PodVector<uint64_t> &spare);
 // The fewest axis changes from box `s` through `via` in order to box `t`; a face below 4
 // is left square outward at `s` or entered square inward at `t`.
 int32_t cost_path_turns(scav_rect const &s,
@@ -202,14 +203,13 @@ struct Lane {
   uint32_t piece;
 };
 
-// Ascending LSD radix sort of distinct keys, one counting scatter per byte via `spare`; a
-// byte every key shares skips its pass.
+// Ascending sort of distinct keys via `spare`: a merge sort below RADIX_MIN keys, else an
+// LSD radix sort, one counting scatter per byte; a byte every key shares skips its pass.
 void sort_keys(PodVector<uint64_t> &key, PodVector<uint64_t> &spare) {
+  constexpr size_t RADIX_MIN{ 128 };
   size_t const n{ key.size() };
-  if (n <= SCAV_SORT_SMALL) {
-    scav_insertion_sort(key.data(), key.data() + n, [](uint64_t x, uint64_t y) {
-      return x < y;
-    });
+  if (n < RADIX_MIN) {
+    scav_stable_sort(key, spare, [](uint64_t x, uint64_t y) { return x < y; });
     return;
   }
   constexpr uint32_t DIGITS{ 8 };
@@ -865,7 +865,8 @@ struct Scratch {
   PodVector<uint32_t> cursor;  // every grid build's placing pass
   PodVector<uint8_t> encloses;
   PodVector<uint32_t> common;
-  ChildGrid grid;  // `CostContext::grid`, filled for the candidate
+  PodVector<scav_rect> dividers;  // one state's region dividers
+  ChildGrid grid;                 // `CostContext::grid`, filled for the candidate
   PodVector<scav_rect> kid;
   Descent descent;
 };
@@ -1311,6 +1312,11 @@ void cost_grid_query(ChildGrid const &g,
   return crowding_over(pieces, lanes_of(pieces), em, {});
 }
 
+[[maybe_unused]] void cost_sort_keys(PodVector<uint64_t> &key,
+                                     PodVector<uint64_t> &spare) {
+  sort_keys(key, spare);
+}
+
 [[maybe_unused]] int32_t cost_path_turns(scav_rect const &s,
                                          uint32_t s_face,
                                          PodVector<scav_point> const &via,
@@ -1497,7 +1503,7 @@ CostTerms cost_terms(CostContext const &ctx,
   grid_over(states, state_box, sc.cursor);
 
   // Placed boxes against each other, the states and foreign routes; a state enclosing both
-  // endpoints charges only its bands.
+  // endpoints charges only its bands and region dividers.
   if (!r.placed.empty()) {
     PodVector<scav_rect> &seg_box{ sc.seg_box };
     seg_box.clear();
@@ -1555,11 +1561,17 @@ CostTerms cost_terms(CostContext const &ctx,
         }
         return false;
       });
+      // True where `box` overlaps a text band or a region divider of `st`.
       auto const banded = [&](uint32_t st) {
         std::array<scav_rect, 5> const walls{ state_walls(z, st) };
         for (uint32_t k = 0; k < 4; ++k) {
           scav_rect const &w{ walls[k] };
           if ((w.w > 0) && (w.h > 0) && overlaps(box, w)) { return true; }
+        }
+        sc.dividers.clear();
+        state_dividers(c, z, st, sc.dividers);
+        for (scav_rect const &line : sc.dividers) {
+          if (overlaps(box, line)) { return true; }
         }
         return false;
       };

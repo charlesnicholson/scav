@@ -29,7 +29,7 @@ namespace {
 
 // Per-thread memo of ordered frames, keyed by every input the ordering reads.
 Memo &frame_memo() {
-  thread_local Memo m{ size_t{ 1 } << 20 };
+  thread_local Memo m{ "order frame", size_t{ 1 } << 20 };
   return m;
 }
 

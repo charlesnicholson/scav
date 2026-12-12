@@ -282,13 +282,18 @@ class scav_profile(ctypes.Structure):
         ("portfolio_m", ctypes.c_int32),
         ("search_cull", ctypes.c_int32),
         ("kick_rows", ctypes.c_int32),
+        ("refold_pass", ctypes.c_int32),
+        ("candidate_list", ctypes.c_int32),
+        ("kick_outward", ctypes.c_int32),
+        ("kick_rounds", ctypes.c_int32),
+        ("kicks_per_round", ctypes.c_int32),
         ("jitter_seed", ctypes.c_int32),
         ("sweep_count", ctypes.c_int32),
         ("spacing_inflation_cap", ctypes.c_int32),
         ("spacing_inflation_increment", ctypes.c_int32),
     ]
 
-assert ctypes.sizeof(scav_profile) == 216, "scav_profile is not 216 bytes"
+assert ctypes.sizeof(scav_profile) == 236, "scav_profile is not 236 bytes"
 assert ctypes.alignment(scav_profile) == 4
 assert getattr(scav_profile, "profile_id").offset == 0
 assert getattr(scav_profile, "profile_version").offset == 4
@@ -324,10 +329,15 @@ assert getattr(scav_profile, "portfolio_k").offset == 184
 assert getattr(scav_profile, "portfolio_m").offset == 188
 assert getattr(scav_profile, "search_cull").offset == 192
 assert getattr(scav_profile, "kick_rows").offset == 196
-assert getattr(scav_profile, "jitter_seed").offset == 200
-assert getattr(scav_profile, "sweep_count").offset == 204
-assert getattr(scav_profile, "spacing_inflation_cap").offset == 208
-assert getattr(scav_profile, "spacing_inflation_increment").offset == 212
+assert getattr(scav_profile, "refold_pass").offset == 200
+assert getattr(scav_profile, "candidate_list").offset == 204
+assert getattr(scav_profile, "kick_outward").offset == 208
+assert getattr(scav_profile, "kick_rounds").offset == 212
+assert getattr(scav_profile, "kicks_per_round").offset == 216
+assert getattr(scav_profile, "jitter_seed").offset == 220
+assert getattr(scav_profile, "sweep_count").offset == 224
+assert getattr(scav_profile, "spacing_inflation_cap").offset == 228
+assert getattr(scav_profile, "spacing_inflation_increment").offset == 232
 
 class scav_port_slot(ctypes.Structure):
     _fields_ = [
@@ -351,11 +361,11 @@ class scav_layout_opts(ctypes.Structure):
         ("threads", ctypes.c_uint32),
     ]
 
-assert ctypes.sizeof(scav_layout_opts) == 224, "scav_layout_opts is not 224 bytes"
+assert ctypes.sizeof(scav_layout_opts) == 244, "scav_layout_opts is not 244 bytes"
 assert ctypes.alignment(scav_layout_opts) == 4
 assert getattr(scav_layout_opts, "profile").offset == 0
-assert getattr(scav_layout_opts, "router").offset == 216
-assert getattr(scav_layout_opts, "threads").offset == 220
+assert getattr(scav_layout_opts, "router").offset == 236
+assert getattr(scav_layout_opts, "threads").offset == 240
 
 class scav_style(ctypes.Structure):
     _fields_ = [
@@ -461,6 +471,8 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.scav_str.restype = scav_result
     lib.scav_profile_named.argtypes = [ctypes.c_char_p, ctypes.POINTER(scav_profile), ctypes.c_uint32]
     lib.scav_profile_named.restype = scav_result
+    lib.scav_profile_search.argtypes = [ctypes.c_char_p, ctypes.POINTER(scav_profile), ctypes.c_uint32]
+    lib.scav_profile_search.restype = scav_result
     lib.scav_profile_validate.argtypes = [ctypes.POINTER(scav_profile), ctypes.c_uint32]
     lib.scav_profile_validate.restype = scav_result
     lib.scav_layout_run.argtypes = [ctypes.POINTER(scav_chart), ctypes.POINTER(scav_spaces), ctypes.c_uint32, ctypes.POINTER(scav_layout_opts), ctypes.c_uint32, ctypes.POINTER(scav_placed), ctypes.c_uint32, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]

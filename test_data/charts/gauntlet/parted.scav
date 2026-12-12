@@ -1,0 +1,13 @@
+// Two routes out of one state cross the divider below it into the other region. Each
+// takes its own point on the divider, a line of text from the other, so the two legs
+// down to it are not crowded.
+chart parted "two routes out of one state cross a divider a line of text apart" {
+  state Running {
+    submachine motor { state Spinning, trans * -> Spinning },
+    submachine light { state Dark, state Lit, trans * -> Dark, trans Dark -> Lit },
+  },
+
+  trans * -> Running,
+  trans Running:motor/Spinning -> Running:light/Lit,
+  trans Running:motor/Spinning -> Running:light/Dark,
+}

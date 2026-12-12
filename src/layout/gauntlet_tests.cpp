@@ -33,6 +33,16 @@ namespace scav {
 
 // Portfolio row `index` as a delta from `p`; defined in `layout.cpp` under SCAV_INTERNAL.
 Row search_row(scav_profile const &p, uint32_t index);
+// Phase 1, sizing and the facing pass from `pins`; a `layout.cpp` test hook.
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned);
 
 }  // namespace scav
 
@@ -64,6 +74,7 @@ struct Laid {
   SizedLayout z;
   Routes r;
   SearchPins pins;            // the kept drawing's pins
+  SearchPins turned;          // `pins` with the facing pass's turns
   uint32_t tuple{ INVALID };  // the portfolio row the run kept
   uint32_t lane_moves{ 0 };   // segments nudging moved onto a lane
   uint32_t unplaced{ 0 };     // path boxes that took the centred placement
@@ -137,11 +148,13 @@ void lay(char const *name,
                      seed));
   CHECK(diags.empty());  // RouteDegraded included
 
-  auto const [knobs, dar, pack, fold]{ search_row(p, out.tuple) };
+  Row const row{ search_row(p, out.tuple) };
+  scav_profile const &knobs{ row.knobs };
   out.g = decompose(out.c);
-  // Re-derives the kept drawing from its row and pins; order and route both read the pins.
-  out.o = order_submachines(out.c, out.g, s, knobs, 0, pins);
-  REQUIRE(size_layout(out.c, out.g, out.o, s, knobs, out.z, diags, dar, pack, fold));
+  // Re-derives the kept drawing from its row and pins: phases 1 and 2 with the facing
+  // pass, then routing, which reads the pins too.
+  REQUIRE(
+      layout_test_laid_ordering(out.c, out.g, s, p, row, pins, out.o, out.z, out.turned));
   TraceRecord routed;
   trace_sink_set(&routed);
   out.r = route_transitions(out.c,
@@ -940,11 +953,11 @@ TEST_CASE(
       if (l.c.transitions[t].src.v == source) { drop = t; }
     }
     REQUIRE(drop != INVALID);
-    REQUIRE(l.pins.ends.size() == 1);
-    CHECK(l.pins.ends[0].trans.v == drop);
-    CHECK(l.pins.ends[0].leg == 1);
-    CHECK(l.pins.ends[0].end == 0);
-    CHECK(l.pins.ends[0].face == 2);
+    REQUIRE(l.turned.ends.size() == 1);
+    CHECK(l.turned.ends[0].trans.v == drop);
+    CHECK(l.turned.ends[0].leg == 1);
+    CHECK(l.turned.ends[0].end == 0);
+    CHECK(l.turned.ends[0].face == 2);
     REQUIRE(l.r.port[drop].len == 1);
     CHECK(l.r.slots[l.r.port[drop].off].side == 2);
 
@@ -2210,6 +2223,54 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
+  // `fanwide` under the CLI's real-text spaces. The orient kick's second move takes `S0`
+  // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot under `S0`.
+  scav_profile const p{ readable() };
+  Chart const probe{ loaded("fanwide.scav") };
+  std::vector<scav_box_space> rows(probe.states.size());
+  for (uint32_t st = 0; st < probe.states.size(); ++st) {
+    if (probe.states[st].kind == StateKind::Normal) { rows[st].h_before = 397; }  // title
+  }
+  uint32_t const fault{ state_named(probe, "Fault") };
+  uint32_t const s0{ state_named(probe, "S0") };
+  uint32_t const s1{ state_named(probe, "S1") };
+  REQUIRE(fault != INVALID);
+  REQUIRE(s0 != INVALID);
+  REQUIRE(s1 != INVALID);
+  rows[fault].min_w = 832;  // `Fault`'s title
+  std::vector<scav_path_clear> clear(probe.transitions.size(),
+                                     { .src = 0, .dst = 96 });  // arrowheads
+  scav_spaces s{ spaces_of(rows) };
+  s.path_clear = clear.data();
+  s.n_path_clear = static_cast<uint32_t>(clear.size());
+  s.path_clear_stride = static_cast<uint32_t>(sizeof(scav_path_clear));
+
+  SearchPins const runner_up{ .ranks = { { .state = StateId{ fault }, .rank = 5 },
+                                         { .state = StateId{ s1 }, .rank = 3 } },
+                              .orients = { { .frame = SubmachineId{ 0 } } } };
+  Laid opened;
+  lay("fanwide.scav", p, opened, s, &runner_up);
+  Cost const want{ cost_of(cost_terms(opened.c, opened.g, opened.z, opened.r, s, p), p) };
+  REQUIRE(want.t0_violations == 0);
+
+  Laid l;
+  lay("fanwide.scav", p, l, s, nullptr);
+  Cost const got{ cost_of(cost_terms(l.c, l.g, l.z, l.r, s, p), p) };
+  CAPTURE(want.t2);
+  CAPTURE(got.t2);
+  CHECK_FALSE(cost_less(want, got));
+  uint32_t dot{ INVALID };
+  for (uint32_t st = 0; st < l.c.states.size(); ++st) {
+    if (l.c.states[st].kind == StateKind::Initial) { dot = st; }
+  }
+  REQUIRE(dot != INVALID);
+  scav_rect const at{ l.z.state[dot] };
+  scav_rect const into{ l.z.state[s0] };
+  CHECK(at.y == (into.y + into.h + p.rank_sep));
+  CHECK((at.x + (at.w / 2)) == (into.x + (into.w / 2)));
+}
+
 namespace {
 
 // The seats a face `len` long holds a line of text apart, inside its corner insets.
@@ -2295,9 +2356,9 @@ TEST_CASE("gauntlet: a hub over its seats is offered every shape up to four time
     uint32_t const hub{ state_named(c, "Hub") };
     std::erase_if(kicks, [hub](TraceEvent const &e) { return e.search.state != hub; });
     auto const five{ static_cast<int32_t>(face_length(5, p.pad, p)) };
-    int32_t const arc{
-      state_corner_radius(StateKind::Normal, { 0, 0, five, five }, p.pad)
-    };
+    int32_t const arc{ state_corner_radius(StateKind::Normal,
+                                           { .x = 0, .y = 0, .w = five, .h = five },
+                                           p.pad) };
     std::vector<std::pair<uint32_t, uint32_t>> want;
     for (uint32_t const w : { 5U, 10U, 15U, 20U }) {
       for (uint32_t const h : { 5U, 10U, 15U, 20U }) {
@@ -3473,13 +3534,13 @@ void crossed_both_ways(char const *name, bool side_by_side) {
       if (row_zero) { REQUIRE(d.vertical == side_by_side); }
       std::map<uint32_t, int32_t> const heights{ check_crossings(l, p) };
       CHECK(heights.size() == 4);
-      // Crossings of one divider keep a route clearance apart.
+      // Crossings of one divider keep a line of text apart.
       for (auto const &[t, at] : heights) {
         for (auto const &[u, other] : heights) {
           if (u <= t) { continue; }
           CAPTURE(t);
           CAPTURE(u);
-          CHECK((imax(at, other) - imin(at, other)) >= route_clearance(p));
+          CHECK((imax(at, other) - imin(at, other)) >= seat_pitch(p));
         }
       }
       CHECK(gap_runs(l) == 0);
@@ -3496,6 +3557,126 @@ TEST_CASE(
 
 TEST_CASE("gauntlet: regions one above the other are crossed square, both ways") {
   crossed_both_ways("stacked.scav", false);
+}
+
+TEST_CASE("gauntlet: two routes out of one state cross a divider a line of text apart") {
+  // `parted` at row 0: both routes leave `Spinning` downward and cross the divider below.
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("parted.scav", one_row(p), l);
+    std::map<uint32_t, int32_t> const heights{ check_crossings(l, p) };
+    std::vector<int32_t> at;
+    at.reserve(heights.size());
+    for (auto const &[t, h] : heights) { at.push_back(h); }
+    REQUIRE(at.size() == 2);
+    CHECK((imax(at[0], at[1]) - imin(at[0], at[1])) >= seat_pitch(p));
+    CHECK(cost_terms(l.c, l.g, l.z, l.r, {}, one_row(p)).crowding == 0);
+  }
+}
+
+TEST_CASE("gauntlet: a label beside a route across a divider sits clear of the divider") {
+  // `sliced` at row 0 and searched, with a box sized for the label's text.
+  for (scav_profile const &p : { readable(), compact() }) {
+    Chart const probe{ loaded("sliced.scav") };
+    std::vector<scav_path_box> boxes;
+    for (uint32_t t = 0; t < probe.transitions.size(); ++t) {
+      int32_t const chars{ static_cast<int32_t>(probe.transitions[t].label.len) };
+      if (chars == 0) { continue; }
+      boxes.push_back({ .subject = t,
+                        .w = ((chars * p.font_size_grid * 11) / 20) + p.pad,
+                        .h = label_line_height(p),
+                        .order = 0 });
+    }
+    REQUIRE(boxes.size() == 1);
+    scav_spaces const s{ .path_box = boxes.data(),
+                         .n_path_box = static_cast<uint32_t>(boxes.size()),
+                         .path_box_stride = static_cast<uint32_t>(sizeof(scav_path_box)) };
+    for (bool const row_zero : { true, false }) {
+      CAPTURE(p.profile_id);
+      CAPTURE(row_zero);
+      Laid l;
+      lay("sliced.scav", row_zero ? one_row(p) : p, l, s, nullptr);
+      REQUIRE(l.r.placed.size() == 1);
+      std::vector<Divider> const lines{ dividers_of(l) };
+      REQUIRE(lines.size() == 1);
+      Divider const &d{ lines[0] };
+      scav_rect const line{ d.vertical ? scav_rect{ .x = d.line,
+                                                    .y = d.along_lo,
+                                                    .w = 0,
+                                                    .h = d.along_hi - d.along_lo }
+                                       : scav_rect{ .x = d.along_lo,
+                                                    .y = d.line,
+                                                    .w = d.along_hi - d.along_lo,
+                                                    .h = 0 } };
+      CAPTURE(l.r.placed[0].x);
+      CAPTURE(l.r.placed[0].y);
+      CHECK_FALSE(overlaps(l.r.placed[0], line));
+    }
+  }
+}
+
+TEST_CASE(
+    "gauntlet: a state's region divider runs down the middle of the gap, across both") {
+  Laid l;
+  lay("sliced.scav", one_row(readable()), l);
+  uint32_t const running{ state_named(l.c, "Running") };
+  REQUIRE(running != INVALID);
+  Span const subs{ l.c.states[running].submachines };
+  REQUIRE(subs.len == 2);
+  scav_rect const a{ l.z.sub[l.c.submachine_ids[subs.off].v] };
+  scav_rect const b{ l.z.sub[l.c.submachine_ids[subs.off + 1].v] };
+  REQUIRE((a.y + a.h) <= b.y);  // stacked at row 0
+  PodVector<scav_rect> lines;
+  state_dividers(l.c, l.z, running, lines);
+  REQUIRE(lines.size() == 1);
+  CHECK(lines[0].y == ((a.y + a.h) + ((b.y - (a.y + a.h)) / 2)));
+  CHECK(lines[0].h == 0);
+  CHECK(lines[0].x == imin(a.x, b.x));
+  CHECK((lines[0].x + lines[0].w) == imax(a.x + a.w, b.x + b.w));
+  lines.clear();
+  state_dividers(l.c, l.z, state_named(l.c, "Above"), lines);
+  CHECK(lines.empty());
+}
+
+TEST_CASE(
+    "gauntlet: a label over an enclosing state's region divider is charged as a label") {
+  // `sliced` at row 0 with its label box moved across `Running`'s divider.
+  scav_profile const p{ readable() };
+  Chart const probe{ loaded("sliced.scav") };
+  std::vector<scav_path_box> boxes;
+  for (uint32_t t = 0; t < probe.transitions.size(); ++t) {
+    if (probe.transitions[t].label.len == 0) { continue; }
+    boxes.push_back({ .subject = t, .w = 640, .h = label_line_height(p), .order = 0 });
+  }
+  REQUIRE(boxes.size() == 1);
+  scav_spaces const s{ .path_box = boxes.data(),
+                       .n_path_box = static_cast<uint32_t>(boxes.size()),
+                       .path_box_stride = static_cast<uint32_t>(sizeof(scav_path_box)) };
+  Laid l;
+  lay("sliced.scav", one_row(p), l, s, nullptr);
+  REQUIRE(l.r.placed.size() == 1);
+  uint32_t const running{ state_named(l.c, "Running") };
+  PodVector<scav_rect> lines;
+  state_dividers(l.c, l.z, running, lines);
+  REQUIRE(lines.size() == 1);
+  CostTerms const clear{ cost_terms(l.c, l.g, l.z, l.r, s, one_row(p)) };
+  scav_rect &box{ l.r.placed[0] };
+  box.y = lines[0].y - (box.h / 2);
+  // The first spot along the divider clear of every state but `Running`.
+  bool found{ false };
+  for (box.x = lines[0].x; !found && ((box.x + box.w) <= (lines[0].x + lines[0].w));
+       box.x += 32) {
+    found = true;
+    for (uint32_t st = 0; st < l.c.states.size(); ++st) {
+      found = found && ((st == running) || !overlaps(box, l.z.state[st]));
+    }
+  }
+  box.x -= 32;
+  REQUIRE(found);
+  CostTerms const across{ cost_terms(l.c, l.g, l.z, l.r, s, one_row(p)) };
+  CHECK(across.label == (clear.label + 1));
+  CHECK(across.label_over_box == clear.label_over_box);
 }
 
 TEST_CASE("gauntlet: every crossing between two regions is square and on its slot" *

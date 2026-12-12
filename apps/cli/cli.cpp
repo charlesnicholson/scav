@@ -32,9 +32,6 @@ void write_error(std::string_view what, std::string_view path) {
 
 namespace {
 
-// `--search` values by the profile's `search_cull`.
-constexpr std::array<std::string_view, 2> SEARCHES{ "full", "culled" };
-
 // True when all of `arg` is two colon-separated ordinals, read into `a` and `b`.
 bool ordinal_pair(std::string_view arg, uint32_t &a, uint32_t &b) {
   size_t const colon{ arg.find(':') };
@@ -87,15 +84,6 @@ bool read_value(std::string_view flag, std::string_view value, LayoutArgs &out) 
     }
     out.row = a;
     return true;
-  }
-  if (flag == "--search") {
-    for (size_t k = 0; k < SEARCHES.size(); ++k) {
-      if (value == SEARCHES[k]) {
-        out.search = static_cast<int32_t>(k);
-        return true;
-      }
-    }
-    return false;
   }
   if (flag == "-j") {
     uint32_t n{ 0 };
@@ -200,12 +188,18 @@ ArgRead read_layout_arg(int argc, char **argv, int &i, LayoutArgs &out) {
     out.profile = argv[i];
     return ArgRead::Taken;
   }
+  if (arg == "--search") {
+    scav_profile scratch{};
+    if (!profile_search(argv[i], scratch)) { return ArgRead::Malformed; }
+    out.search = argv[i];
+    return ArgRead::Taken;
+  }
   return read_value(arg, argv[i], out) ? ArgRead::Taken : ArgRead::Malformed;
 }
 
 void apply_layout_args(LayoutArgs const &args, scav_layout_opts &o) {
   if (args.no_search) { o.profile.portfolio_k = 0; }
-  if (args.search >= 0) { o.profile.search_cull = args.search; }
+  if (args.search != nullptr) { (void)profile_search(args.search, o.profile); }
   if (args.jitter_seed >= 0) { o.profile.jitter_seed = args.jitter_seed; }
   if (args.threads >= 0) { o.threads = static_cast<uint32_t>(args.threads); }
 }
@@ -227,9 +221,9 @@ void append_layout_args(std::string &out,
     out += args.profile;
     out += ' ';
   }
-  if (args.search >= 0) {
+  if (args.search != nullptr) {
     out += "--search ";
-    out += SEARCHES[static_cast<size_t>(args.search)];
+    out += args.search;
     out += ' ';
   }
   if (args.jitter_seed > 0) {

@@ -65,13 +65,15 @@ struct Job {
   uint32_t done{ 0 };  // under `mu`
 };
 
-// One pool per process, started by the first call with work for it. Every
+// One pool per process, created by the first call with work for it. Every
 // thread, worker or caller, takes the next unclaimed shard of an open job.
 struct Pool {
   pthread_mutex_t mu;
   pthread_cond_t cv;        // a job was pushed, or a job's last shard finished
   std::vector<Job *> open;  // jobs with a shard still unclaimed, oldest first
-  uint32_t workers{ 0 };
+  uint32_t cores{ 1 };      // thread_concurrency() when the pool was created
+  uint32_t workers{ 0 };    // started; under `mu`
+  uint32_t active{ 0 };     // seats below this claim shards; under `mu`
 };
 
 Pool *g_pool{ nullptr };
@@ -128,11 +130,10 @@ void *worker_main(void *arg) {
   pthread_mutex_lock(&p.mu);
   for (;;) {
     Job *const j{ pick(p, 0) };
+    bool benched{ seat.index >= p.active };
 #ifdef SCAV_TESTING
     uint32_t const limit{ test_spawn_limit.load(std::memory_order_relaxed) };
-    bool const benched{ (limit != 0) && (seat.index >= limit) };
-#else
-    bool const benched{ false };
+    benched = benched || ((limit != 0) && (seat.index >= limit));
 #endif
     if ((j == nullptr) || benched) {
       pthread_cond_wait(&p.cv, &p.mu);
@@ -142,27 +143,29 @@ void *worker_main(void *arg) {
   }
 }
 
-// Starts `thread_concurrency() - 1` detached workers; the pool is never destroyed.
-// Failed spawns shrink the pool; with no workers the caller runs every shard.
+// Creates the pool with no workers; it is never destroyed.
 void start_pool() {
   Pool *const p{ new Pool };
   pthread_mutex_init(&p->mu, nullptr);
   pthread_cond_init(&p->cv, nullptr);
-  uint32_t const want{ thread_concurrency() - 1U };
-  pthread_attr_t attr;
-  pthread_attr_init(&attr);
-  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-  for (uint32_t w{ 0 }; w < want; ++w) {
-    auto *const seat{ new Seat{ .pool = p, .index = p->workers } };
-    pthread_t handle{};
-    if (pthread_create(&handle, &attr, worker_main, seat) == 0) {
-      ++p->workers;
-    } else {
-      delete seat;
-    }
-  }
-  pthread_attr_destroy(&attr);
+  p->cores = thread_concurrency();
   g_pool = p;
+}
+
+// Starts detached workers until `p` has `want` or one fails to start, then lets the
+// first `want` claim shards. Holds `p.mu`.
+void set_active(Pool &p, uint32_t want) {
+  while (p.workers < want) {
+    auto *const seat{ new Seat{ .pool = &p, .index = p.workers } };
+    pthread_t handle{};
+    if (pthread_create(&handle, nullptr, worker_main, seat) != 0) {
+      delete seat;
+      break;
+    }
+    pthread_detach(handle);
+    ++p.workers;
+  }
+  p.active = (want < p.workers) ? want : p.workers;
 }
 
 }  // namespace
@@ -241,7 +244,13 @@ void parallel_for(uint32_t shards, uint32_t threads, ShardFn fn, void *ctx) {
   }
   pthread_once(&g_once, start_pool);
   Pool &p{ *g_pool };
-  if (p.workers == 0U) {
+  pthread_mutex_lock(&p.mu);
+  if (t_depth == 0U) {
+    uint32_t const most{ ((threads == 0U) || (threads > p.cores)) ? p.cores : threads };
+    set_active(p, most - 1U);
+  }
+  if (p.active == 0U) {
+    pthread_mutex_unlock(&p.mu);
     run_stripe(shards, 1U, 0U, fn, ctx);
     return;
   }
@@ -249,7 +258,6 @@ void parallel_for(uint32_t shards, uint32_t threads, ShardFn fn, void *ctx) {
   // The caller runs its own job's shards first, then shards of open jobs at least
   // as deep as its own.
   Job j{ .fn = fn, .ctx = ctx, .shards = shards, .depth = t_depth + 1U };
-  pthread_mutex_lock(&p.mu);
   p.open.push_back(&j);
   pthread_cond_broadcast(&p.cv);
   while (j.done != j.shards) {

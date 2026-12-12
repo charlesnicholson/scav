@@ -316,8 +316,8 @@ void trace_event_json(TraceEvent const &e,
 inline constexpr uint32_t TRACE_MOVES{ 9 };  // `TRACE_MOVE_*` values
 
 // Per `TRACE_MOVE_*`: moves offered, answered by the candidate memo, taken, culled
-// unoffered as changing nothing, and left unscored by don't-look bits in a taking round;
-// a growth's offered and taken count kicks.
+// unoffered as changing nothing, and left unscored by don't-look bits or a candidate list
+// in a taking round; a growth's offered and taken count kicks.
 struct SearchStats {
   SearchStats();  // out of line in trace.cpp
 

@@ -84,6 +84,15 @@ uint64_t layout_test_taken_degraded();
 void layout_test_bound_replay(bool on);
 uint64_t layout_test_bound_replayed();
 uint64_t layout_test_bound_replay_mismatches();
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned);
 #endif
 
 SCAV_INTERNAL_BEGIN
@@ -106,12 +115,19 @@ uint32_t search_argmin(PodVector<Cost> const &cost, PodVector<uint8_t> const &vi
 void kick_order(PodVector<uint32_t> &rest,
                 PodVector<Cost> const &cost,
                 PodVector<int64_t> const &jit);
+// Flags in `top` the `keep` entries of `charge` charged most, ties to the lower index.
+void most_charged(PodVector<Wide> const &charge, uint32_t keep, PodVector<uint8_t> &top);
+// The moves a candidate list of `permille` holds from a round of `n`: at least 16, or all.
+uint32_t candidate_list_size(uint32_t n, int32_t permille);
+// The highest cost that nearly ties `best`: its Tier 2 raised by the near-tie fraction.
+Cost near_tie_limit(Cost best);
 // Writes to `key` every input of a Level 1 search: the objective, the row, the budget,
-// `refold`, the seed pins in order, and `scope`.
+// `refold`, `beam`, the seed pins in order, and `scope`.
 void search_key(scav_profile const &objective,
                 Row const &row,
                 uint32_t budget,
                 bool refold,
+                uint32_t beam,
                 SearchPins const &seed,
                 PodVector<uint8_t> const *scope,
                 PodVector<uint32_t> &key);
@@ -241,7 +257,7 @@ void write_rows(Chart &c, ColumnId id, V const &rows) {
   }
 }
 
-static_assert(sizeof(scav_profile) == 54 * sizeof(int32_t),
+static_assert(sizeof(scav_profile) == 59 * sizeof(int32_t),
               "the profile must stay a flat block of int32 with no padding, or the "
               "inputs digest below would hash bytes whose values are unspecified");
 
@@ -893,7 +909,9 @@ struct Improved {
   Candidate best;
   Cost cost{};
   SearchPins held;
+  SearchPins branch;     // where `branched`, the pins of a near-tied runner-up
   bool viable{ false };  // the start laid out
+  bool branched{ false };
 };
 Improved::Improved() = default;
 Improved::Improved(Improved &&) noexcept = default;
@@ -1020,6 +1038,11 @@ bool same_row(Row const &a, Row const &b) {
          (a.dar == b.dar) && (a.pack == b.pack) && (a.fold == b.fold);
 }
 
+bool same_cost(Cost const &a, Cost const &b) {
+  return (a.t0_violations == b.t0_violations) && (a.t1_hints == b.t1_hints) &&
+         (a.t2 == b.t2);
+}
+
 #ifdef SCAV_TESTING
 
 // Whether two candidates are one drawing.
@@ -1034,11 +1057,6 @@ bool same_drawing(Candidate const &a, Candidate const &b) {
 // Whether two candidates are one drawing on one set of pins.
 bool same_candidate(Candidate const &a, Candidate const &b) {
   return same_drawing(a, b) && same_pins(a.laid, b.laid);
-}
-
-bool same_cost(Cost const &a, Cost const &b) {
-  return (a.t0_violations == b.t0_violations) && (a.t1_hints == b.t1_hints) &&
-         (a.t2 == b.t2);
 }
 
 bool same_scored(Scored const &a, Scored const &b) {
@@ -1878,6 +1896,12 @@ bool ranks_before(Cost const &a,
   return cost_less(x, y) || ((i < pick) && !cost_less(y, x));
 }
 
+// A kick's descent records a near-tied runner-up from its first `KICK_BEAM` moves taken.
+constexpr uint32_t KICK_BEAM{ 2 };
+// A near tie is within `NEAR_TIE_NUM / NEAR_TIE_DEN` of the taken move's Tier 2.
+constexpr int64_t NEAR_TIE_NUM{ 1 };
+constexpr int64_t NEAR_TIE_DEN{ 16 };
+
 // Scores `n` moves by `score(i, defer)` in parallel, deferring any whose drawing another
 // thread is routing, then scores those `deferred(i)` names undeferred.
 template <typename Score, typename Deferred>
@@ -2040,6 +2064,7 @@ Improved run_search(Chart const &c,
                     uint32_t threads,
                     uint32_t budget,
                     bool refold,
+                    uint32_t beam,  // first moves that may record a near-tied runner-up
                     SearchPins const &seed,
                     PodVector<uint8_t> const *scope,
                     CandidateMemo *memo,
@@ -2080,9 +2105,62 @@ Improved run_search(Chart const &c,
   }
   CostContext const scoring{ cost_context(c, g) };
   PodVector<uint8_t> party;  // set where the incumbent's route bends or is charged
-  out.cost = cost_of(
-      cost_terms(scoring, c, g, out.best.sized, out.best.routes, s, objective, &party),
-      objective);
+  bool const listed{ objective.candidate_list != 0 };
+  PodVector<Wide> charge;        // under a candidate list, per transition: its charge
+  PodVector<Wide> state_charge;  // per state: its and its descendants' transitions' charge
+  PodVector<Wide> *const charge_at{ listed ? &charge : nullptr };
+  out.cost = cost_of(cost_terms(scoring,
+                                c,
+                                g,
+                                out.best.sized,
+                                out.best.routes,
+                                s,
+                                objective,
+                                &party,
+                                charge_at),
+                     objective);
+  // Sums each transition's charge into both its end states and each of their ancestors.
+  auto const charge_states = [&]() {
+    state_charge.assign(c.states.size(), Wide{ 0 });
+    for (uint32_t t = 0; (t < charge.size()) && (t < c.transitions.size()); ++t) {
+      if (charge[t] == 0) { continue; }
+      for (StateId const end : { c.transitions[t].src, c.transitions[t].dst }) {
+        for (uint32_t st{ end.v }; st < c.states.size();) {
+          state_charge[st] += charge[t];
+          uint32_t const f{ c.states[st].parent.v };
+          if (f >= c.submachines.size()) { break; }
+          st = c.submachines[f].owner.v;
+        }
+      }
+    }
+  };
+  // A move's charge: its transition's, its state's, or the sum over its frame's segments.
+  auto const charge_of = [&](Move const &m) -> Wide {
+    auto const of = [&](uint32_t t) {
+      return (t < charge.size()) ? charge[t] : Wide{ 0 };
+    };
+    auto const at = [&](uint32_t st) {
+      return (st < state_charge.size()) ? state_charge[st] : Wide{ 0 };
+    };
+    switch (m.kind) {
+      case MoveKind::Rank: return at(m.pin.state.v);
+      case MoveKind::Loop: return at(m.loop.state.v);
+      case MoveKind::Cut:
+      case MoveKind::Reverse: return of(m.leg.trans.v);
+      case MoveKind::Face:
+      case MoveKind::Side: return of(m.end_pin.trans.v);
+      case MoveKind::Fold: {
+        Wide sum{ 0 };
+        for (SplitSegment const &seg : g.segments) {
+          if (seg.frame.v == m.fold.frame.v) { sum += of(seg.trans.v); }
+        }
+        return sum;
+      }
+      case MoveKind::Orient:
+      case MoveKind::Grow: break;
+    }
+    return Wide{ 0 };
+  };
 
   // The candidate memo, off under a trace sink; it holds each incumbent's score.
   MemoAccess access;
@@ -2365,8 +2443,10 @@ Improved run_search(Chart const &c,
   // beat the incumbent then.
   HashMap<uint64_t, uint8_t> dont_look;
   PodVector<uint8_t> dont_look_now;  // parallel to `round`
-  PodVector<Move> skipped;           // the round's moves its bits left unscored
+  PodVector<Move> skipped;           // the round's moves its bits or list left unscored
   bool rescan{ false };              // the next pass scores `skipped`
+  PodVector<Wide> listed_charge;     // parallel to `round`: each move's charge
+  PodVector<uint8_t> listed_top;     // parallel to `round`: 1 where the list holds it
   // What the last move taken changed: per frame, per transition, per state's extent.
   PodVector<uint8_t> frame_changed;
   PodVector<uint8_t> route_changed;
@@ -2399,7 +2479,9 @@ Improved run_search(Chart const &c,
     return true;
   };
   uint32_t const jitter_seed{ static_cast<uint32_t>(objective.jitter_seed) };
-  PodVector<int64_t> jit;  // parallel to `round` under a jitter seed, else empty
+  PodVector<int64_t> jit;      // parallel to `round` under a jitter seed, else empty
+  PodVector<uint8_t> exacted;  // parallel to `round`: 1 where scored exactly
+  uint32_t moves_taken{ 0 };
 #ifdef SCAV_TESTING
   PodVector<Move> whole;  // the last enumerated round, under `test_dont_look_verify`
   auto const verify_optimum = [&]() {
@@ -2456,6 +2538,27 @@ Improved run_search(Chart const &c,
         }
       }
       if (culled_search) { round.resize(looked); }
+      // A candidate list scores the round's most charged moves; the rest wait in
+      // `skipped`.
+      if (listed) {
+        charge_states();
+        listed_charge.resize(round.size());
+        for (uint32_t i = 0; i < round.size(); ++i) {
+          listed_charge[i] = charge_of(round[i]);
+        }
+        uint32_t const keep{ candidate_list_size(static_cast<uint32_t>(round.size()),
+                                                 objective.candidate_list) };
+        most_charged(listed_charge, keep, listed_top);
+        uint32_t listed_n{ 0 };
+        for (uint32_t i = 0; i < round.size(); ++i) {
+          if (listed_top[i] != 0) {
+            round[listed_n++] = round[i];
+          } else {
+            skipped.push_back(round[i]);
+          }
+        }
+        round.resize(listed_n);
+      }
     }
     if (round.empty()) {
       if (skipped.empty()) {
@@ -2524,6 +2627,25 @@ Improved run_search(Chart const &c,
     }
     auto const jit_of = [&jit](uint32_t i) { return (i < jit.size()) ? jit[i] : 0; };
     uint32_t win{ INVALID };
+    bool const beaming{ (moves_taken < beam) && !out.branched };
+    // The improving move other than `took` whose cost nearly ties and differs from `best`,
+    // least by cost plus jitter, ties to the lower index; else INVALID.
+    auto const runner_up = [&](uint32_t took, Cost const &best) {
+      Cost const limit{ near_tie_limit(best) };
+      uint32_t pick{ INVALID };
+      for (uint32_t i = 0; i < n; ++i) {
+        Cost const &a{ got[i].cost };
+        if ((i == took) || !may_win(got[i], out.cost) || same_cost(a, best) ||
+            cost_less(limit, a)) {
+          continue;
+        }
+        if ((pick == INVALID) ||
+            ranks_before(a, jit_of(i), i, got[pick].cost, jit_of(pick), pick, out.cost)) {
+          pick = i;
+        }
+      }
+      return pick;
+    };
     if (bounded) {
       // The first candidates in bound order are labelled on kept routes, their own or
       // those of their score entry; any after them are laid out again.
@@ -2544,10 +2666,12 @@ Improved run_search(Chart const &c,
           keep_least(kept, kept_n, i, uses[i].entry, scored.cost, routed);
         }
       };
+      exacted.assign(n, uint8_t{ 0 });
       auto const exact = [&](uint32_t i) {
 #ifdef SCAV_TESTING
         ++calls;
 #endif
+        exacted[i] = 1;
         uint32_t const e{ uses[i].entry };
         MemoScore known;
         if ((access.table != nullptr) && access.table->score(e, true, known)) {
@@ -2601,6 +2725,13 @@ Improved run_search(Chart const &c,
       }
 #endif
       win = least_by_bound(n, out.cost, jit, got, order, exact);
+      // Beaming, every candidate whose bound nearly ties the pick is scored exactly.
+      if (beaming && (win != INVALID)) {
+        Cost const limit{ near_tie_limit(got[win].cost) };
+        for (uint32_t const i : order) {
+          if ((exacted[i] == 0) && !cost_less(limit, got[i].cost)) { got[i] = exact(i); }
+        }
+      }
       kept_n = 0;
 #ifdef SCAV_TESTING
       for (uint32_t i = 0; test_bound_replay && culled_search && (i < n); ++i) {
@@ -2731,6 +2862,13 @@ Improved run_search(Chart const &c,
     for (Move const &m : skipped) { ++counted.skipped[static_cast<uint32_t>(m.kind)]; }
     skipped.clear();
     ++counted.taken[static_cast<uint32_t>(take.kind)];
+    uint32_t const runner{ beaming ? runner_up(took, best) : INVALID };
+    if (runner != INVALID) {
+      out.branch = held;
+      add_move(out.branch, round[runner]);
+      out.branched = true;
+    }
+    ++moves_taken;
     add_move(held, take);
     order_submachines(here, c, g, s, objective, threads, held);
     // Re-lays the new incumbent from `held`, reusing the routes of every frame the move
@@ -2757,7 +2895,15 @@ Improved run_search(Chart const &c,
       ++test_taken_degraded;
     }
 #endif
-    (void)cost_terms(scoring, c, g, out.best.sized, out.best.routes, s, objective, &party);
+    (void)cost_terms(scoring,
+                     c,
+                     g,
+                     out.best.sized,
+                     out.best.routes,
+                     s,
+                     objective,
+                     &party,
+                     charge_at);
     remember_incumbent();
     if (culled_search) {
       search_changes(c,
@@ -2818,7 +2964,7 @@ struct HeldMemo {
 // lookup or insert.
 struct SearchMemo {
   Mutex lock;
-  Memo table{ size_t{ 1 } << 24 };
+  Memo table{ "search", size_t{ 1 } << 24 };
 };
 
 #ifdef SCAV_TESTING
@@ -2835,12 +2981,13 @@ thread_local PodVector<Cost> test_schedule_first, test_schedule_second, test_sch
 
 bool same_result(Improved const &a, Improved const &b) {
   return (a.viable == b.viable) && same_cost(a.cost, b.cost) &&
-         same_pins(a.held, b.held) && same_candidate(a.best, b.best);
+         same_pins(a.held, b.held) && same_candidate(a.best, b.best) &&
+         (a.branched == b.branched) && same_pins(a.branch, b.branch);
 }
 #endif
 
-// `run_search` through `memo`: a hit restores the reached pins and cost and re-lays the
-// drawing from the pins. A traced run always searches.
+// `run_search` through `memo`: a hit restores the reached pins, cost and branch and
+// re-lays the drawing from the pins. A traced run always searches.
 Improved search_moves(Chart const &c,
                       SplitGraph const &g,
                       scav_spaces const &s,
@@ -2850,6 +2997,7 @@ Improved search_moves(Chart const &c,
                       uint32_t threads,
                       uint32_t budget,
                       bool refold,
+                      uint32_t beam,
                       SearchPins const &seed,
                       PodVector<uint8_t> const *scope,
                       SearchMemo *memo,
@@ -2865,6 +3013,7 @@ Improved search_moves(Chart const &c,
                       threads,
                       budget,
                       refold,
+                      beam,
                       seed,
                       scope,
                       candidates,
@@ -2872,7 +3021,7 @@ Improved search_moves(Chart const &c,
   };
   if ((memo == nullptr) || (trace_sink() != nullptr)) { return search(); }
   PodVector<uint32_t> key;
-  search_key(objective, row, budget, refold, seed, scope, key);
+  search_key(objective, row, budget, refold, beam, seed, scope, key);
   PodVector<int32_t> value;
   bool hit{ false };
   {
@@ -2900,6 +3049,8 @@ Improved search_moves(Chart const &c,
     out.cost.t1_hints = static_cast<int64_t>((uint64_t{ t1_hi } << 32U) | t1_lo);
     out.cost.t2 = static_cast<int64_t>((uint64_t{ t2_hi } << 32U) | t2_lo);
     out.held = get_pins(value.data(), at);
+    out.branched = value[at++] != 0;
+    if (out.branched) { out.branch = get_pins(value.data(), at); }
     SubmachineOrders const here{
       order_submachines(c, g, s, objective, threads, out.held)
     };
@@ -2923,6 +3074,8 @@ Improved search_moves(Chart const &c,
     static_cast<uint32_t>(static_cast<uint64_t>(out.cost.t2))
   };
   put_pins(out.held, words);
+  words.push_back(out.branched ? 1U : 0U);
+  if (out.branched) { put_pins(out.branch, words); }
   value.resize(words.size());
   for (size_t i = 0; i < words.size(); ++i) { value[i] = static_cast<int32_t>(words[i]); }
   {
@@ -2979,7 +3132,8 @@ uint32_t search_move_budget(scav_profile const &p) {
   return static_cast<uint32_t>(imax(p.portfolio_k, 0));
 }
 
-constexpr uint32_t ROW_COMPACTION{ 2 };  // the row index bit that sets compaction
+constexpr uint32_t ROW_COMPACTION{ 2 };         // the row index bit that sets compaction
+constexpr uint32_t CANDIDATE_LIST_LEAST{ 16 };  // the fewest moves a candidate list holds
 
 // The table rows a search lays out: the first `portfolio_m`, less the compaction rows
 // under the culled search.
@@ -3009,6 +3163,27 @@ void kick_order(PodVector<uint32_t> &rest,
   });
 }
 
+void most_charged(PodVector<Wide> const &charge, uint32_t keep, PodVector<uint8_t> &top) {
+  auto const n{ static_cast<uint32_t>(charge.size()) };
+  PodVector<uint32_t> by(n);
+  for (uint32_t i = 0; i < n; ++i) { by[i] = i; }
+  scav_stable_sort(by,
+                   [&charge](uint32_t a, uint32_t b) { return charge[a] > charge[b]; });
+  top.assign(n, uint8_t{ 0 });
+  for (uint32_t k = 0; (k < keep) && (k < n); ++k) { top[by[k]] = 1; }
+}
+
+uint32_t candidate_list_size(uint32_t n, int32_t permille) {
+  if ((permille <= 0) || (n <= CANDIDATE_LIST_LEAST)) { return n; }
+  Wide const share{ (Wide{ n } * permille) / 1000 };
+  return static_cast<uint32_t>(imax(Wide{ CANDIDATE_LIST_LEAST }, share));
+}
+
+Cost near_tie_limit(Cost best) {
+  best.t2 += (imax(best.t2, int64_t{ 0 }) * NEAR_TIE_NUM) / NEAR_TIE_DEN;
+  return best;
+}
+
 // The viable row of least cost, lowest index among equals; 0 when none is viable.
 uint32_t search_argmin(PodVector<Cost> const &cost, PodVector<uint8_t> const &viable) {
   uint32_t best{ 0 };
@@ -3027,6 +3202,7 @@ void search_key(scav_profile const &objective,
                 Row const &row,
                 uint32_t budget,
                 bool refold,
+                uint32_t beam,
                 SearchPins const &seed,
                 PodVector<uint8_t> const *scope,
                 PodVector<uint32_t> &key) {
@@ -3042,7 +3218,8 @@ void search_key(scav_profile const &objective,
                static_cast<uint32_t>(row.pack),
                static_cast<uint32_t>(row.fold),
                budget,
-               refold ? 1U : 0U });
+               refold ? 1U : 0U,
+               beam });
   put_pins(seed, key);
   key.push_back((scope == nullptr) ? 0U : 1U);
   if (scope != nullptr) {
@@ -3269,6 +3446,7 @@ bool layout_run(Chart &c,
                              o.threads,
                              budget,
                              refold,
+                             0,
                              held[active[k]],
                              nullptr,
                              memo_at,
@@ -3301,41 +3479,51 @@ bool layout_run(Chart &c,
   // converges below the incumbent; winning kicks in distinct frames combine.
   auto const kick = [&](uint32_t best) {
     Row const best_row{ row_of(best) };
-    // Searches row `best` from `start`, its moves confined to `within`'s frames if given.
-    auto const search_from = [&](SearchPins const &start,
-                                 PodVector<uint8_t> const *within) {
-      return search_moves(c,
-                          g,
-                          s,
-                          p,
-                          best_row,
-                          *router,
-                          o.threads,
-                          budget,
-                          false,
-                          start,
-                          within,
-                          memo_at,
-                          move_memo_at,
-                          &counts);
-    };
-    // Searches `start` in the `redo` frames, then in turn in the frames enclosing them and
-    // in the `redo` frames again, until a search improves nothing. `framed` gets the first
-    // search's cost.
-    auto const search_kicked =
-        [&](SearchPins const &start, PodVector<uint8_t> const &redo, Cost &framed) {
-          PodVector<uint8_t> const around{ enclosing_frames(c, redo) };
-          Improved out{ search_from(start, &redo) };
-          framed = out.cost;
-          bool outward{ true };
-          while (out.viable) {
-            Improved next{ search_from(out.held, outward ? &around : &redo) };
-            if (!next.viable || !cost_less(next.cost, out.cost)) { break; }
-            out = std::move(next);
-            outward = !outward;
-          }
-          return out;
+    // Searches row `best` from `start`, its moves confined to `within`'s frames if given,
+    // recording a near-tied runner-up from the first `beam` moves taken.
+    auto const search_from =
+        [&](SearchPins const &start, PodVector<uint8_t> const *within, uint32_t beam) {
+          return search_moves(c,
+                              g,
+                              s,
+                              p,
+                              best_row,
+                              *router,
+                              o.threads,
+                              budget,
+                              false,
+                              beam,
+                              start,
+                              within,
+                              memo_at,
+                              move_memo_at,
+                              &counts);
         };
+    // Searches `start` in the `redo` frames, then under `kick_outward` in turn in the
+    // frames enclosing them and in the `redo` frames again, until a search improves
+    // nothing. `framed` gets the first search's cost.
+    auto const search_kicked = [&](SearchPins const &start,
+                                   PodVector<uint8_t> const &redo,
+                                   uint32_t beam,
+                                   Cost &framed) {
+      PodVector<uint8_t> const around{ enclosing_frames(c, redo) };
+      Improved out{ search_from(start, &redo, beam) };
+      // A first search that does not beat the incumbent is replaced by its runner-up's
+      // search where that is cheaper.
+      if (out.branched && !cost_less(out.cost, cost[best])) {
+        Improved other{ search_from(out.branch, &redo, 0) };
+        if (other.viable && cost_less(other.cost, out.cost)) { out = std::move(other); }
+      }
+      framed = out.cost;
+      bool outward{ true };
+      while ((p.kick_outward != 0) && out.viable) {
+        Improved next{ search_from(out.held, outward ? &around : &redo, 0) };
+        if (!next.viable || !cost_less(next.cost, out.cost)) { break; }
+        out = std::move(next);
+        outward = !outward;
+      }
+      return out;
+    };
     auto const frame_of_leg = [&](TransId t, uint32_t leg) {
       if (t.v >= g.trans_segments.size()) { return INVALID; }
       Span const segs{ g.trans_segments[t.v] };
@@ -3385,7 +3573,11 @@ bool layout_run(Chart &c,
     // search.
     bool kicked{ false };
     uint32_t kick_scored{ 0 };  // kicks offered, capped at `budget`
+    uint32_t rounds{ 0 };       // kick rounds run, capped at a nonzero `kick_rounds`
     for (;;) {
+      if ((p.kick_rounds != 0) && std::cmp_equal(rounds, p.kick_rounds)) { break; }
+      ++rounds;
+      uint32_t const kick_beam{ (rounds == 1) ? KICK_BEAM : 0U };  // first round only
       SubmachineOrders const here{ order_submachines(c, g, s, p, o.threads, held[best]) };
       PodVector<uint8_t> turned(g.segments.size(), 0);
       for (OrderEdge const &e : here.edges) {
@@ -3482,6 +3674,47 @@ bool layout_run(Chart &c,
           }
         }
       }
+      // Under `kicks_per_round`, keeps the kicks charged most: their frame's segments,
+      // plus a reversal's own transition.
+      auto const per_round{ static_cast<uint32_t>(p.kicks_per_round) };
+      if ((per_round != 0) && (kicks.size() > per_round)) {
+        PodVector<Wide> charge;
+        (void)cost_terms(scoring,
+                         c,
+                         g,
+                         candidates[best].sized,
+                         candidates[best].routes,
+                         s,
+                         p,
+                         nullptr,
+                         &charge);
+        PodVector<Wide> frame_charge(c.submachines.size(), Wide{ 0 });
+        for (SplitSegment const &seg : g.segments) {
+          if ((seg.frame.v < frame_charge.size()) && (seg.trans.v < charge.size())) {
+            frame_charge[seg.frame.v] += charge[seg.trans.v];
+          }
+        }
+        PodVector<Wide> kick_charge(kicks.size(), Wide{ 0 });
+        for (uint32_t j = 0; j < kicks.size(); ++j) {
+          uint32_t const f{ kick_frame[j] };
+          kick_charge[j] = (f < frame_charge.size()) ? frame_charge[f] : Wide{ 0 };
+          uint32_t const t{ kicks[j].leg.trans.v };
+          if ((kicks[j].kind == MoveKind::Reverse) && (t < charge.size())) {
+            kick_charge[j] += charge[t];
+          }
+        }
+        PodVector<uint8_t> top;
+        most_charged(kick_charge, per_round, top);
+        uint32_t kept{ 0 };
+        for (uint32_t j = 0; j < kicks.size(); ++j) {
+          if (top[j] == 0) { continue; }
+          kicks[kept] = kicks[j];
+          kick_frame[kept] = kick_frame[j];
+          ++kept;
+        }
+        kicks.resize(kept);
+        kick_frame.resize(kept);
+      }
       if (kicks.empty()) { break; }
       // Counts kick `j`, where it is a growth, as offered or as taken.
       auto const count_grow = [&](uint32_t j, bool took) {
@@ -3499,7 +3732,7 @@ bool layout_run(Chart &c,
         if (kick_frame[j] < redo.size()) { redo[kick_frame[j]] = 1; }
         SearchPins start{ warm(held[best], redo) };
         add_move(start, kicks[j]);
-        tried[j] = search_kicked(start, redo, framed[j]);
+        tried[j] = search_kicked(start, redo, kick_beam, framed[j]);
       });
       for (uint32_t j = 0; j < tried.size(); ++j) {
         KickVerdict verdict{ KickVerdict::NotViable };
@@ -3563,7 +3796,7 @@ bool layout_run(Chart &c,
         SearchPins start{ warm(held[best], redo) };
         for (uint32_t const j : winners) { add_move(start, kicks[j]); }
         Cost together_framed;
-        Improved together{ search_kicked(start, redo, together_framed) };
+        Improved together{ search_kicked(start, redo, kick_beam, together_framed) };
         if (together.viable && cost_less(together.cost, tried[single].cost)) {
           for (uint32_t const j : winners) { count_grow(j, true); }
           take(std::move(together), KickHow::Together);
@@ -3589,7 +3822,7 @@ bool layout_run(Chart &c,
         SearchPins start{ warm(held[best], redo) };
         add_move(start, kicks[j]);
         Cost more_framed;
-        Improved more{ search_kicked(start, redo, more_framed) };
+        Improved more{ search_kicked(start, redo, kick_beam, more_framed) };
         if (more.viable && cost_less(more.cost, cost[best])) {
           count_grow(j, true);
           take(std::move(more), KickHow::Stacked);
@@ -3598,7 +3831,7 @@ bool layout_run(Chart &c,
     }
     // After any kick, one unscoped search from the kicked pins, kept where it improves.
     if (kicked) {
-      Improved settled{ search_from(held[best], nullptr) };
+      Improved settled{ search_from(held[best], nullptr, 0) };
       if (settled.viable && cost_less(settled.cost, cost[best])) {
         take(std::move(settled), KickHow::Settled);
       }
@@ -3648,7 +3881,7 @@ bool layout_run(Chart &c,
     for (uint32_t i = 0; culled_search && (i < rows); ++i) {
       refolding[i] = (repeat[i] != 0) ? 0U : 1U;
     }
-    search_rows(refolding, true);
+    if (p.refold_pass != 0) { search_rows(refolding, true); }
 #ifdef SCAV_TESTING
     test_schedule_first = first_cost;
     test_schedule_second = cost;
@@ -3675,27 +3908,7 @@ bool layout_run(Chart &c,
     uint32_t const had{ count(seed) };
     *moves = (now > had) ? (now - had) : 0U;
   }
-  // `taken`: the winning pins, with the reversals and sides of its laid-out drawing.
-  if (taken != nullptr) {
-    *taken = held[best];
-    taken->reverses = candidates[best].laid.reverses;
-    taken->ends = candidates[best].laid.ends;
-    // Each port end the facing pass would turn on a re-lay from `taken` keeps its side.
-    SubmachineOrders const drawn{ order_submachines(c, g, s, p, o.threads, *taken) };
-    Facing again;
-    PodVector<FacingTaken> seats;
-    facing_flips(again, seats, c, g, drawn, candidates[best].sized, s);
-    for (EndPin const &e : again.sides) {
-      if (e.trans.v >= g.trans_segments.size()) { continue; }
-      Span const segs{ g.trans_segments[e.trans.v] };
-      if (e.leg >= segs.len) { continue; }
-      vec_push_back(taken->ends,
-                    { .trans = e.trans,
-                      .leg = e.leg,
-                      .end = e.end,
-                      .face = drawn.seg_side[segs.off + e.leg] });
-    }
-  }
+  if (taken != nullptr) { *taken = held[best]; }  // the pins the winner was laid from
 
   SizedLayout sized{ std::move(candidates[best].sized) };
   Routes routes{ std::move(candidates[best].routes) };
@@ -4089,6 +4302,28 @@ uint64_t layout_test_bound_replayed() {
 uint64_t layout_test_bound_replay_mismatches() {
   ScopedLock const held{ test_dont_look_lock };
   return test_bound_replay_mismatches;
+}
+// Orders from `pins`, then sizes and turns ports under `row`: the ordering, sizing and
+// turned pins a drawing laid from `pins` routes over; false on a failed sizing.
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned) {
+  SubmachineOrders const orders{ order_submachines(c, g, s, p, 1, pins) };
+  Candidate out;
+  CandidateScratch sc;
+  std::vector<Diagnostic> diags;
+  SubmachineOrders const *use{ &orders };
+  if (!lay_facing(out, sc, c, g, orders, s, row, 1, diags, &pins, use)) { return false; }
+  laid = *use;
+  sized = std::move(out.sized);
+  turned = std::move(out.laid);
+  return true;
 }
 #endif
 

@@ -158,6 +158,8 @@ jobs:
     timeout-minutes: 60
     env:
       SCCACHE_CACHE_SIZE: 800M
+      # clang-cl accepts an MSVC STL that expects a newer clang than Visual Studio ships.
+      CL: ${{ matrix.triple == 'windows-clang' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +231,9 @@ jobs:
     needs: format-code
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    container: ghcr.io/charlesnicholson/scav-ci:latest
+    container:
+      image: ghcr.io/charlesnicholson/scav-ci:latest
+      options: --security-opt seccomp=unconfined  # lets TSan and MSan turn ASLR off
     strategy:
       fail-fast: false
       matrix:
@@ -292,7 +296,9 @@ jobs:
     name: linux-clang-libcxx / msan
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    container: ghcr.io/charlesnicholson/scav-ci:latest
+    container:
+      image: ghcr.io/charlesnicholson/scav-ci:latest
+      options: --security-opt seccomp=unconfined  # lets TSan and MSan turn ASLR off
     steps:
       - uses: actions/checkout@v7
 
@@ -398,6 +404,8 @@ jobs:
     timeout-minutes: 60
     env:
       SCCACHE_CACHE_SIZE: 800M
+      # clang-cl accepts an MSVC STL that expects a newer clang than Visual Studio ships.
+      CL: ${{ matrix.triple == 'windows-clang' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
     strategy:
       fail-fast: false
       matrix:
