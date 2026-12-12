@@ -33,6 +33,8 @@ namespace scav {
 
 // Portfolio row `index` as a delta from `p`; defined in `layout.cpp` under SCAV_INTERNAL.
 Row search_row(scav_profile const &p, uint32_t index);
+// The table rows a search of `p` lays out; defined in `layout.cpp` under SCAV_INTERNAL.
+void search_table(scav_profile const &p, PodVector<uint32_t> &rows);
 // Phase 1, sizing and the facing pass from `pins`; a `layout.cpp` test hook.
 bool layout_test_laid_ordering(Chart const &c,
                                SplitGraph const &g,
@@ -836,9 +838,10 @@ TEST_CASE(
 
 TEST_CASE("gauntlet: a turn that pays once the root re-ranks around it is reached") {
   // `kicked` at row 1 with `outbound` turned down, the root re-ranked and its exit
-  // re-faced: a kick searched in its own frame alone stops dearer, and the search costs
-  // no more than this drawing.
-  scav_profile const p{ readable() };
+  // re-faced: a kick searched in its own frame alone stops dearer, and a search that
+  // kicks outward costs no more than this drawing.
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("culled", p));
   uint32_t row{ INVALID };
   SearchPins known;
   REQUIRE(scav::test::corpus_pins_read(
@@ -2363,9 +2366,11 @@ std::vector<TraceEvent> grow_kicks(char const *name, scav_profile const &p, Char
 
 TEST_CASE("gauntlet: a hub over its seats is offered every shape up to four times them") {
   // The default seats five a face; a round's kicks ask 5, 10, 15 or 20 of each face pair,
-  // every shape whose long side stays within twice its short one, in the hub's frame.
-  for (scav_profile const &p : { readable(), compact() }) {
+  // every shape whose long side stays within twice its short one, in the hub's frame. A
+  // search with no cap on a round's kicks.
+  for (scav_profile p : { readable(), compact() }) {
     CAPTURE(p.profile_id);
+    REQUIRE(profile_search("culled", p));
     Chart c;
     std::vector<TraceEvent> kicks{ grow_kicks("hub.scav", p, c) };
     uint32_t const hub{ state_named(c, "Hub") };
@@ -2407,7 +2412,10 @@ TEST_CASE("gauntlet: a chart with no state over its seats grows none") {
 }
 
 TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it takes") {
-  // `Closed` seeded six seats a side; every kick a row takes starts from the pin.
+  // `Closed` seeded six seats a side; every kick a row of the culled search takes starts
+  // from the pin.
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("culled", p));
   Chart c{ loaded("kicked.scav") };
   REQUIRE(state_named(c, "Closed") == 0);
   SearchPins const seed{ .grows = { { .state = StateId{ 0 }, .w = 1, .h = 6 } } };
@@ -2418,7 +2426,7 @@ TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it tak
   trace_outline_set(&t);
   bool const ran{ layout_run(c,
                              {},
-                             { .profile = readable(), .router = 0, .threads = 1 },
+                             { .profile = p, .router = 0, .threads = 1 },
                              placed,
                              diags,
                              nullptr,
@@ -2578,6 +2586,60 @@ TEST_CASE(
     REQUIRE(s0 != nullptr);
     CHECK(s0->score.charge == 0);
   }
+}
+
+TEST_CASE(
+    "gauntlet: the shipped search searches the row whose unsearched drawing is least") {
+  // `unfolded`: row 0 folds `watch`, and its search ends with the run still bent.
+  scav_profile const p{ readable() };
+  PodVector<uint32_t> table;
+  search_table(p, table);
+  REQUIRE(table.size() == 8);
+  uint32_t least{ INVALID };
+  Cost least_cost{};
+  for (uint32_t const row : table) {
+    CAPTURE(row);
+    scav_profile bare{ p };
+    bare.portfolio_k = 0;
+    Chart c{ loaded("unfolded.scav") };
+    std::vector<scav_placed> placed;
+    std::vector<Diagnostic> diags;
+    if (!layout_run(c,
+                    {},
+                    { .profile = bare, .router = 0, .threads = 1 },
+                    placed,
+                    diags,
+                    nullptr,
+                    nullptr,
+                    row)) {
+      continue;
+    }
+    Cost const got{ cost_of(cost_columns(c, decompose(c), p), p) };
+    if ((least == INVALID) || cost_less(got, least_cost)) {
+      least = row;
+      least_cost = got;
+    }
+  }
+  REQUIRE(least != INVALID);
+  CHECK(least != 0);
+
+  Chart c{ loaded("unfolded.scav") };
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  TraceRecord t;
+  trace_outline_set(&t);
+  bool const ran{
+    layout_run(c, {}, { .profile = p, .router = 0, .threads = 1 }, placed, diags)
+  };
+  trace_outline_set(nullptr);
+  REQUIRE(ran);
+  uint32_t searched{ 0 };
+  for (TraceEvent const &e : t.events()) {
+    if (e.kind != TraceKind::RowSearched) { continue; }
+    ++searched;
+    CHECK(e.search.row == least);
+  }
+  CHECK(searched > 0);
 }
 
 namespace {

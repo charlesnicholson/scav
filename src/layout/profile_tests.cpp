@@ -29,9 +29,11 @@ TEST_CASE("profile: both shipped profiles load and pass their own validation") {
     CAPTURE(name);
     scav_profile const p{ named(name) };
     CHECK(profile_validate(p));
-    CHECK(p.profile_version == 21);
-    // Both run the fast search: row 0, a candidate list and capped kicks.
-    CHECK(p.portfolio_m == 1);
+    CHECK(p.profile_version == 22);
+    // Both run the fast search: the least unsearched row of 16, a candidate list and
+    // capped kicks.
+    CHECK(p.portfolio_m == 16);
+    CHECK(p.search_rows == 1);
     CHECK(p.search_cull == 1);
     CHECK(p.kick_rows == 4);
     CHECK(p.refold_pass == 0);
@@ -60,13 +62,14 @@ TEST_CASE(
     CHECK(profile_validate(culled));
     CHECK(culled.search_cull == 1);
     CHECK(culled.portfolio_m == 16);
+    CHECK(culled.search_rows == 0);
     CHECK(culled.refold_pass == 1);
     CHECK(culled.candidate_list == 0);
     CHECK(culled.kick_outward == 1);
     CHECK(culled.kick_rounds == 0);
     CHECK(culled.kicks_per_round == 0);
     scav_profile undone{ culled };
-    undone.portfolio_m = shipped.portfolio_m;
+    undone.search_rows = shipped.search_rows;
     undone.refold_pass = shipped.refold_pass;
     undone.candidate_list = shipped.candidate_list;
     undone.kick_outward = shipped.kick_outward;
@@ -191,6 +194,10 @@ TEST_CASE("profile: every bound rejects out of range") {
     Poke{ .what = "portfolio_m",
           .field = &scav_profile::portfolio_m,
           .bad_low = 0,
+          .bad_high = 17 },
+    Poke{ .what = "search_rows",
+          .field = &scav_profile::search_rows,
+          .bad_low = -1,
           .bad_high = 17 },
     Poke{ .what = "search_cull",
           .field = &scav_profile::search_cull,

@@ -109,6 +109,7 @@ typedef struct {
 
   int32_t portfolio_k;                 /* bounded moves scored; [0, 2^20] */
   int32_t portfolio_m;                 /* chart-global phase-2 tuples; [1, 16] */
+  int32_t search_rows;                 /* least unsearched rows searched; 0 all; [0, 16] */
   int32_t search_cull;                 /* 0 the full search, 1 culled (shipped); [0, 1] */
   int32_t kick_rows;                   /* rows the culled search kicks; [1, 16] */
   int32_t refold_pass;                 /* 1 searches each row again with folds; [0, 1] */

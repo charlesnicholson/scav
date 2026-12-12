@@ -14,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 21,
+  .profile_version = 22,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -62,7 +62,8 @@ constexpr scav_profile READABLE{
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
   .portfolio_k = 1024,
-  .portfolio_m = 1,  // the fast schedule
+  .portfolio_m = 16,  // the fast schedule
+  .search_rows = 1,
   .search_cull = 1,
   .kick_rows = 4,
   .refold_pass = 0,
@@ -79,7 +80,7 @@ constexpr scav_profile READABLE{
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 21,
+  .profile_version = 22,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,
@@ -125,7 +126,8 @@ constexpr scav_profile COMPACT{
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
   .portfolio_k = 1024,
-  .portfolio_m = 1,  // the fast schedule
+  .portfolio_m = 16,  // the fast schedule
+  .search_rows = 1,
   .search_cull = 1,
   .kick_rows = 4,
   .refold_pass = 0,
@@ -146,6 +148,7 @@ struct Schedule {
   char const *name;
   int32_t search_cull;
   int32_t portfolio_m;
+  int32_t search_rows;
   int32_t refold_pass;
   int32_t candidate_list;
   int32_t kick_outward;
@@ -157,6 +160,7 @@ constexpr std::array<Schedule, 3> SCHEDULES{ {
     { .name = "culled",
       .search_cull = 1,
       .portfolio_m = 16,
+      .search_rows = 0,
       .refold_pass = 1,
       .candidate_list = 0,
       .kick_outward = 1,
@@ -165,6 +169,7 @@ constexpr std::array<Schedule, 3> SCHEDULES{ {
     { .name = "full",
       .search_cull = 0,
       .portfolio_m = 16,
+      .search_rows = 0,
       .refold_pass = 1,
       .candidate_list = 0,
       .kick_outward = 1,
@@ -172,7 +177,8 @@ constexpr std::array<Schedule, 3> SCHEDULES{ {
       .kicks_per_round = 0 },
     { .name = "fast",
       .search_cull = 1,
-      .portfolio_m = 1,
+      .portfolio_m = 16,
+      .search_rows = 1,
       .refold_pass = 0,
       .candidate_list = 100,
       .kick_outward = 0,
@@ -201,6 +207,7 @@ bool profile_search(char const *name, scav_profile &out) {
     if (std::strcmp(name, k.name) != 0) { continue; }
     out.search_cull = k.search_cull;
     out.portfolio_m = k.portfolio_m;
+    out.search_rows = k.search_rows;
     out.refold_pass = k.refold_pass;
     out.candidate_list = k.candidate_list;
     out.kick_outward = k.kick_outward;
@@ -230,6 +237,7 @@ bool profile_validate(scav_profile const &p) {
            in_range(p.w_backward_starts, 0, 1024) && in_range(p.w_leaf_aspect, 0, 1024) &&
            in_range(p.portfolio_k, 0, 1 << 20) &&
            in_range(p.portfolio_m, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
+           in_range(p.search_rows, 0, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
            in_range(p.search_cull, 0, 1) &&
            in_range(p.kick_rows, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
            in_range(p.refold_pass, 0, 1) && in_range(p.candidate_list, 0, 1000) &&

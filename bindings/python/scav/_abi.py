@@ -280,6 +280,7 @@ class scav_profile(ctypes.Structure):
         ("w_leaf_aspect", ctypes.c_int32),
         ("portfolio_k", ctypes.c_int32),
         ("portfolio_m", ctypes.c_int32),
+        ("search_rows", ctypes.c_int32),
         ("search_cull", ctypes.c_int32),
         ("kick_rows", ctypes.c_int32),
         ("refold_pass", ctypes.c_int32),
@@ -293,7 +294,7 @@ class scav_profile(ctypes.Structure):
         ("spacing_inflation_increment", ctypes.c_int32),
     ]
 
-assert ctypes.sizeof(scav_profile) == 236, "scav_profile is not 236 bytes"
+assert ctypes.sizeof(scav_profile) == 240, "scav_profile is not 240 bytes"
 assert ctypes.alignment(scav_profile) == 4
 assert getattr(scav_profile, "profile_id").offset == 0
 assert getattr(scav_profile, "profile_version").offset == 4
@@ -327,17 +328,18 @@ assert getattr(scav_profile, "w_backward_starts").offset == 176
 assert getattr(scav_profile, "w_leaf_aspect").offset == 180
 assert getattr(scav_profile, "portfolio_k").offset == 184
 assert getattr(scav_profile, "portfolio_m").offset == 188
-assert getattr(scav_profile, "search_cull").offset == 192
-assert getattr(scav_profile, "kick_rows").offset == 196
-assert getattr(scav_profile, "refold_pass").offset == 200
-assert getattr(scav_profile, "candidate_list").offset == 204
-assert getattr(scav_profile, "kick_outward").offset == 208
-assert getattr(scav_profile, "kick_rounds").offset == 212
-assert getattr(scav_profile, "kicks_per_round").offset == 216
-assert getattr(scav_profile, "jitter_seed").offset == 220
-assert getattr(scav_profile, "sweep_count").offset == 224
-assert getattr(scav_profile, "spacing_inflation_cap").offset == 228
-assert getattr(scav_profile, "spacing_inflation_increment").offset == 232
+assert getattr(scav_profile, "search_rows").offset == 192
+assert getattr(scav_profile, "search_cull").offset == 196
+assert getattr(scav_profile, "kick_rows").offset == 200
+assert getattr(scav_profile, "refold_pass").offset == 204
+assert getattr(scav_profile, "candidate_list").offset == 208
+assert getattr(scav_profile, "kick_outward").offset == 212
+assert getattr(scav_profile, "kick_rounds").offset == 216
+assert getattr(scav_profile, "kicks_per_round").offset == 220
+assert getattr(scav_profile, "jitter_seed").offset == 224
+assert getattr(scav_profile, "sweep_count").offset == 228
+assert getattr(scav_profile, "spacing_inflation_cap").offset == 232
+assert getattr(scav_profile, "spacing_inflation_increment").offset == 236
 
 class scav_port_slot(ctypes.Structure):
     _fields_ = [
@@ -361,11 +363,11 @@ class scav_layout_opts(ctypes.Structure):
         ("threads", ctypes.c_uint32),
     ]
 
-assert ctypes.sizeof(scav_layout_opts) == 244, "scav_layout_opts is not 244 bytes"
+assert ctypes.sizeof(scav_layout_opts) == 248, "scav_layout_opts is not 248 bytes"
 assert ctypes.alignment(scav_layout_opts) == 4
 assert getattr(scav_layout_opts, "profile").offset == 0
-assert getattr(scav_layout_opts, "router").offset == 236
-assert getattr(scav_layout_opts, "threads").offset == 240
+assert getattr(scav_layout_opts, "router").offset == 240
+assert getattr(scav_layout_opts, "threads").offset == 244
 
 class scav_style(ctypes.Structure):
     _fields_ = [

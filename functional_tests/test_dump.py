@@ -104,10 +104,10 @@ class TestDump(unittest.TestCase):
 
     def test_the_profile_carries_every_search_field(self) -> None:
         # Each schedule's fields, in the text profile line and the JSON profile object.
-        fast = {"portfolio_m": 1, "search_cull": 1, "kick_rows": 4, "refold_pass": 0,
-                "candidate_list": 100, "kick_outward": 0, "kick_rounds": 8,
+        fast = {"portfolio_m": 16, "search_rows": 1, "search_cull": 1, "kick_rows": 4,
+                "refold_pass": 0, "candidate_list": 100, "kick_outward": 0, "kick_rounds": 8,
                 "kicks_per_round": 16}
-        culled = fast | {"portfolio_m": 16, "refold_pass": 1, "candidate_list": 0,
+        culled = fast | {"search_rows": 0, "refold_pass": 1, "candidate_list": 0,
                          "kick_outward": 1, "kick_rounds": 0, "kicks_per_round": 0}
         for search, fields in ((None, fast), ("fast", fast), ("culled", culled),
                                ("full", culled | {"search_cull": 0})):

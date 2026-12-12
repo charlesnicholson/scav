@@ -258,7 +258,7 @@ void write_rows(Chart &c, ColumnId id, V const &rows) {
   }
 }
 
-static_assert(sizeof(scav_profile) == 59 * sizeof(int32_t),
+static_assert(sizeof(scav_profile) == 60 * sizeof(int32_t),
               "the profile must stay a flat block of int32 with no padding, or the "
               "inputs digest below would hash bytes whose values are unspecified");
 
@@ -3480,8 +3480,25 @@ bool layout_run(Chart &c,
     }
   };
 
-  // Level 1: searches every viable row to convergence; rows rank by what each reaches.
-  if (budget != 0) { search_rows(PodVector<uint8_t>(rows, 1), false); }
+  // The rows Level 1 searches: the `search_rows` viable rows of least unsearched cost,
+  // ties to the lower row, aliases left out; every row when 0.
+  PodVector<uint8_t> searching(rows, 1);
+  if (p.search_rows != 0) {
+    PodVector<uint32_t> by;
+    for (uint32_t i = 0; i < rows; ++i) {
+      if ((viable[i] != 0) && (alias[i] == i)) { by.push_back(i); }
+    }
+    scav_stable_sort(by,
+                     [&](uint32_t a, uint32_t b) { return cost_less(cost[a], cost[b]); });
+    auto const keep{ static_cast<uint32_t>(p.search_rows) };
+    if (by.size() > keep) { by.resize(keep); }
+    searching.assign(rows, 0);
+    for (uint32_t const i : by) { searching[i] = 1; }
+  }
+
+  // Level 1: searches each row `searching` flags to convergence; rows rank by what each
+  // reaches.
+  if (budget != 0) { search_rows(searching, false); }
   PodVector<uint8_t> const &eligible{ viable };
 
   // Each state's route ends, which gate the grow kicks.
@@ -3857,11 +3874,14 @@ bool layout_run(Chart &c,
            (cost[a].t2 == cost[b].t2) && same_geometry(candidates[a], candidates[b]);
   };
   if (budget != 0) {
-    // Repeats are found before any kick changes a row's drawing.
+    // Repeats among the searched rows are found before any kick changes a row's drawing.
+    auto const searched = [&](uint32_t i) {
+      return (viable[i] != 0) && (searching[i] != 0);
+    };
     PodVector<uint8_t> repeat(rows, 0);
     for (uint32_t i = 0; i < rows; ++i) {
-      for (uint32_t j = 0; (j < i) && (viable[i] != 0) && (repeat[i] == 0); ++j) {
-        if ((viable[j] != 0) && (repeat[j] == 0) && same_drawing(i, j)) {
+      for (uint32_t j = 0; (j < i) && searched(i) && (repeat[i] == 0); ++j) {
+        if (searched(j) && (repeat[j] == 0) && same_drawing(i, j)) {
           repeat[i] = 1;
           TraceEvent e{ search_event(TraceKind::RowRepeated, 0, table[i], cost[i]) };
           e.search.of = table[j];
@@ -3871,7 +3891,7 @@ bool layout_run(Chart &c,
     }
     PodVector<uint32_t> kicking;
     for (uint32_t i = 0; i < rows; ++i) {
-      if ((viable[i] != 0) && (repeat[i] == 0)) { kicking.push_back(i); }
+      if (searched(i) && (repeat[i] == 0)) { kicking.push_back(i); }
     }
     // The culled search kicks the `kick_rows` cheapest, ties to the lower row.
     auto const kick_rows{ static_cast<uint32_t>(imax(p.kick_rows, 1)) };
@@ -3885,14 +3905,15 @@ bool layout_run(Chart &c,
     parallel_for(static_cast<uint32_t>(kicking.size()), o.threads, [&](uint32_t k) {
       kick(kicking[k]);
     });
-    // A second search from each row's converged pins adds the fold moves; the cheaper is
-    // kept, ties to the first. The culled search refolds only the rows that repeat none.
+    // A second search from each searched row's converged pins adds the fold moves; the
+    // cheaper is kept, ties to the first. The culled search refolds only the rows that
+    // repeat none.
     std::vector<Candidate> first{ candidates };
     PodVector<Cost> const first_cost{ cost };
     std::vector<SearchPins> first_held{ held };
-    PodVector<uint8_t> refolding(rows, 1);
+    PodVector<uint8_t> refolding{ searching };
     for (uint32_t i = 0; culled_search && (i < rows); ++i) {
-      refolding[i] = (repeat[i] != 0) ? 0U : 1U;
+      refolding[i] = (repeat[i] != 0) ? 0U : searching[i];
     }
     if (p.refold_pass != 0) { search_rows(refolding, true); }
 #ifdef SCAV_TESTING
