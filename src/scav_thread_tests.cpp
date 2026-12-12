@@ -287,12 +287,11 @@ TEST_CASE("thread: a spawn limit caps the threads that claim shards") {
 }
 
 TEST_CASE("thread: `threads` N runs shards on N threads at most, the caller included") {
-  // Lowered after every core and raised again, the count holds each time.
+  // The bound falls after every core and rises again.
   for (uint32_t threads : { 2U, 0U, 3U, 2U, 5U, 0U, 1U, 64U, 2U }) {
     CAPTURE(threads);
     uint32_t const want{ bound_of(threads) };
-    // Each shard waits up to 10 s for `want` threads, then dwells so a thread past
-    // the bound has time to claim one.
+    // Each shard waits up to 10 s for `want` threads to arrive, then dwells 500 us.
     Mutex m;
     std::set<std::thread::id> seen;
     std::atomic<uint32_t> arrived{ 0 };
