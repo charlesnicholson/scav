@@ -29,6 +29,22 @@ int32_t cost_path_turns(scav_rect const &s,
                         scav_rect const &t,
                         uint32_t t_face);
 
+// Test-only prototypes of the SCAV_INTERNAL slide limit and test switches in
+// `router_orthogonal.cpp`.
+Wide ortho_slide_limit(OrthoGrid const &g,
+                       PodVector<uint32_t> const &starts,
+                       scav_point seat,
+                       scav_point ring,
+                       uint32_t to,
+                       scav_point const *tail,
+                       uint32_t tail_len,
+                       Wide before);
+void ortho_test_slide_verify(bool on);
+uint64_t ortho_test_slide_checked();
+uint64_t ortho_test_slide_stopped();
+uint64_t ortho_test_slide_mismatches();
+OrthoSlideCheck ortho_test_slide_last();
+
 }  // namespace scav
 
 namespace {
@@ -2309,6 +2325,46 @@ TEST_CASE("ortho: two identical searches return identical paths") {
   }
 }
 
+TEST_CASE("ortho: a search stops at the first entry popped above its limit") {
+  // A start leaving across must turn up. An end turn costs a quarter less than the turn
+  // the estimate counts, so the start's entry sits a quarter above the path's cost.
+  OrthoGrid g;
+  REQUIRE(ortho_grid(rect(0, 0, 100, 100), {}, {}, 5, g));
+  OrthoScratch s;
+  std::array<Wide, 2> const seed{ 0, -1 };
+  std::array<int32_t, 2> const heading{ 0, 0 };
+  PodVector<uint32_t> hops;
+  std::array<OrthoFinish, 2> out{};
+  auto const run = [&](Wide limit) {
+    hops.clear();
+    return ortho_search_planes(g,
+                               g.vertex(0, 0),
+                               g.vertex(0, 1),
+                               500,
+                               s,
+                               seed,
+                               heading,
+                               0,
+                               INVALID,
+                               0,
+                               hops,
+                               out,
+                               nullptr,
+                               false,
+                               limit);
+  };
+  REQUIRE(run(INT64_MAX));
+  Wide const cost{ out[1].cost };
+  CHECK(cost == (4 * 100) + (4 * 500) - 1);
+  PodVector<uint32_t> const want{ hops };
+
+  REQUIRE(run(cost + 1));
+  CHECK(out[1].cost == cost);
+  CHECK(hops == want);
+  CHECK_FALSE(run(cost));
+  CHECK(out[1].cost < 0);
+}
+
 // --- The whole verb ---
 
 namespace {
@@ -2628,6 +2684,233 @@ TEST_CASE("ortho: a sliding departure keeps a pitch from the other seats on its 
   CHECK(seat.y < 1500);
   CHECK(std::abs(seat.y - other.y) >= label_line_height(in.profile));
   CHECK_FALSE(routes_meet(out, 0, 1));
+}
+
+namespace {
+
+// Routes `in` with each slide search run unbounded as well; the last slide's check.
+OrthoSlideCheck slide_checked(RouteInput const &in, RouteOutput &out) {
+  ortho_test_slide_verify(true);
+  ORTHO.route(in, out);
+  OrthoSlideCheck const c{ ortho_test_slide_last() };
+  CHECK(ortho_test_slide_mismatches() == 0);
+  ortho_test_slide_verify(false);
+  return c;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "ortho: a one-piece slide costs four quarters per unit drawn, less its two leads") {
+  // The slid route's search cost is its drawn length and bends in quarters, less each
+  // end's lead and the quarter its end turn saves; the limit allows a route drawn one less
+  // than the old route's cost.
+  RouteInput const in{ clamped_departure() };
+  RouteOutput out;
+  ortho_test_slide_verify(true);
+  ORTHO.route(in, out);
+  OrthoSlideCheck const c{ ortho_test_slide_last() };
+  CHECK(ortho_test_slide_checked() == 1);
+  CHECK(ortho_test_slide_mismatches() == 0);
+  ortho_test_slide_verify(false);
+  Wide const leads{ 2 * Wide{ ortho_clearance(in.profile) } };
+  REQUIRE(c.pieces == 1);
+  CHECK(c.drawn < c.before);
+  CHECK(c.cost == ((4 * (c.drawn - leads)) - 1));
+  CHECK(c.limit == ((4 * (c.before - 1 - leads)) + 1));
+}
+
+TEST_CASE("ortho: a slid route folding back off its end's ring is bounded with that run") {
+  // The ring is 300 out and a box shuts the column down to it, so the route runs down the
+  // clearance line and back out to the ring; the drawing folds that run away.
+  RouteInput in{ clamped_departure() };
+  in.nets[0].dst_clear = 300;
+  in.obstacles.push_back(rect(-380, 3000, 100, 500));
+  RouteOutput out;
+  OrthoSlideCheck const c{ slide_checked(in, out) };
+  scav_span const at{ out.net_points[0] };
+  REQUIRE(at.len >= 2);
+  CHECK((out.points[at.off + at.len - 2] == pt(-152, 5096)));
+  CHECK((out.points[at.off + at.len - 1] == pt(0, 5096)));
+  Wide const leads{ Wide{ ortho_clearance(in.profile) } + 300 };
+  Wide const run{ 300 - ortho_clearance(in.profile) };  // ring to the bar's clearance line
+  REQUIRE(c.pieces == 1);
+  CHECK(c.drawn < c.before);
+  CHECK(c.cost > (4 * (c.drawn - leads)));
+  CHECK(c.cost <= ((4 * (c.drawn - leads)) + (8 * run)));
+  CHECK(c.limit == ((4 * (c.before - 1 - leads)) + (8 * run) + 1));
+}
+
+TEST_CASE("ortho: a slid route leaving its ring back toward its box is not bounded") {
+  // The ring is 600 out and a box shuts every way left past the ring's line, so the route
+  // steps back to the clearance line to climb; the drawing folds that step away.
+  RouteInput in;
+  in.profile = profile();
+  in.region = rect(-400, -400, 6600, 6800);
+  in.obstacles = { rect(4000, 0, 2000, 3000),
+                   rect(-400, 200, 3700, 800),
+                   rect(0, -350, 64, 200),
+                   rect(6100, 2100, 10, 10) };
+  in.occupied.push_back({ .obstacle = 0, .face = 0, .lo = 0, .len = 1128 });
+  in.nets.push_back({ .src = pt(5000, 1500),
+                      .dst = pt(32, -250),
+                      .src_obstacle = 0,
+                      .dst_obstacle = 2,
+                      .src_face = 0,
+                      .dst_face = 1,
+                      .src_clear = 600 });
+  RouteOutput out;
+  OrthoSlideCheck const c{ slide_checked(in, out) };
+  scav_span const at{ out.net_points[0] };
+  REQUIRE(at.len >= 2);
+  CHECK((out.points[at.off] == pt(4000, 1128)));
+  CHECK((out.points[at.off + 1] == pt(3428, 1128)));
+  Wide const leads{ 600 + Wide{ ortho_clearance(in.profile) } };
+  REQUIRE(c.pieces == 1);
+  CHECK(c.limit == INT64_MAX);
+  CHECK(c.cost > (4 * (c.drawn - leads)));
+}
+
+TEST_CASE("ortho: a slid route through a waypoint is not bounded") {
+  // The waypoint ends a one-line pocket, so the route runs in and back out; the drawing
+  // folds the pocket away and the slid route wins at a search cost past four times the
+  // cost it beats.
+  RouteInput in{ clamped_departure() };
+  in.obstacles.push_back(rect(1700, -400, 172, 500));
+  in.obstacles.push_back(rect(2128, -400, 100, 500));
+  in.waypoints.push_back(pt(2000, -200));
+  in.nets[0].waypoint_len = 1;
+  RouteOutput out;
+  OrthoSlideCheck const c{ slide_checked(in, out) };
+  scav_span const at{ out.net_points[0] };
+  for (uint32_t k = 0; k < at.len; ++k) { CHECK(out.points[at.off + k].y != -200); }
+  REQUIRE(c.pieces == 2);
+  CHECK(c.limit == INT64_MAX);
+  CHECK(c.drawn < c.before);
+  CHECK(c.cost > ((4 * (c.before - 1)) + 1));
+}
+
+namespace {
+
+// Boxes at x 100 and 400, 100 square, on a 600 by 300 region, clearance 10.
+OrthoGrid slide_grid(PodVector<scav_point> const &anchors) {
+  OrthoGrid g;
+  REQUIRE(ortho_grid(rect(0, 0, 600, 300),
+                     { rect(100, 100, 100, 100), rect(400, 100, 100, 100) },
+                     anchors,
+                     10,
+                     g));
+  return g;
+}
+
+uint32_t vertex_at(OrthoGrid const &g, scav_point at) {
+  return g.vertex(ortho_index_of(g.xs, at.x), ortho_index_of(g.ys, at.y));
+}
+
+}  // namespace
+
+TEST_CASE(
+    "ortho: a slide's limit is four quarters per unit it must beat, less its leads") {
+  // From the left box's ring to the right box's ring: both leads 10, both blocked inward.
+  OrthoGrid const g{ slide_grid({ pt(90, 120), pt(90, 150), pt(90, 180), pt(390, 150) }) };
+  PodVector<uint32_t> const starts{ vertex_at(g, pt(90, 120)),
+                                    vertex_at(g, pt(90, 150)),
+                                    vertex_at(g, pt(90, 180)) };
+  scav_point const seat{ pt(400, 150) };
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          vertex_at(g, pt(390, 150)),
+                          &seat,
+                          1,
+                          1000) == ((4 * (1000 - 1 - 10 - 10)) + 1));
+  // No tail: the end is the search's goal.
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          vertex_at(g, pt(390, 150)),
+                          &seat,
+                          0,
+                          1000) == ((4 * (1000 - 1 - 10)) + 1));
+}
+
+TEST_CASE("ortho: a slide whose ring point opens toward its box has no limit") {
+  // Ring points 20 out: the step back to the clearance line is open.
+  OrthoGrid const g{ slide_grid({ pt(80, 120), pt(80, 150), pt(80, 180), pt(390, 150) }) };
+  PodVector<uint32_t> starts{ vertex_at(g, pt(80, 150)) };
+  scav_point const seat{ pt(400, 150) };
+  uint32_t const to{ vertex_at(g, pt(390, 150)) };
+  CHECK(ortho_slide_limit(g, starts, pt(100, 150), pt(80, 150), to, &seat, 1, 1000) ==
+        INT64_MAX);
+}
+
+TEST_CASE(
+    "ortho: a slide whose tail turns back on itself or repeats a point has no limit") {
+  OrthoGrid const g{ slide_grid({ pt(90, 150), pt(90, 180), pt(370, 150) }) };
+  PodVector<uint32_t> const starts{ vertex_at(g, pt(90, 150)), vertex_at(g, pt(90, 180)) };
+  uint32_t const to{ vertex_at(g, pt(370, 150)) };
+  // Held outward from the end: the point nearest `to` last.
+  std::array<scav_point, 2> const onward{ pt(420, 150), pt(400, 150) };
+  std::array<scav_point, 2> const back{ pt(380, 150), pt(400, 150) };
+  std::array<scav_point, 2> const repeat{ pt(400, 150), pt(400, 150) };
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          to,
+                          onward.data(),
+                          2,
+                          1000) == ((4 * (1000 - 1 - 10 - 50)) + (8 * 20) + 1));
+  CHECK(
+      ortho_slide_limit(g, starts, pt(100, 150), pt(90, 150), to, back.data(), 2, 1000) ==
+      INT64_MAX);
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          to,
+                          repeat.data(),
+                          2,
+                          1000) == INT64_MAX);
+}
+
+TEST_CASE(
+    "ortho: a slide's limit adds the run a route may make up to its end from beyond") {
+  OrthoGrid const g{ slide_grid(
+      { pt(90, 150), pt(90, 180), pt(370, 150), pt(300, 150) }) };
+  PodVector<uint32_t> const starts{ vertex_at(g, pt(90, 150)), vertex_at(g, pt(90, 180)) };
+  scav_point const seat{ pt(400, 150) };
+  // Ring 30 out: 20 of it open from the ring to the clearance line.
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          vertex_at(g, pt(370, 150)),
+                          &seat,
+                          1,
+                          1000) == ((4 * (1000 - 1 - 10 - 30)) + (8 * 20) + 1));
+  // A stub whose whole leg is open has no limit.
+  scav_point const stub{ pt(370, 150) };
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          vertex_at(g, pt(300, 150)),
+                          &stub,
+                          1,
+                          1000) == INT64_MAX);
+  // Nor has an end on a ring point, its tail back along the lead.
+  scav_point const face{ pt(100, 180) };
+  CHECK(ortho_slide_limit(g,
+                          starts,
+                          pt(100, 150),
+                          pt(90, 150),
+                          vertex_at(g, pt(90, 180)),
+                          &face,
+                          1,
+                          1000) == INT64_MAX);
 }
 
 TEST_CASE("ortho: an attached seat lies on the face its aim escapes by") {

@@ -9,6 +9,7 @@
 #include "scav/scav_layout.h"
 #include "scav_cold.h"
 #include "scav_int.h"
+#include "scav_internal.h"
 #include "scav_pod_vector.h"
 #include "scav_stable_sort.h"
 #include "scav_vec.h"
@@ -18,7 +19,31 @@
 #include <cstdint>
 #include <vector>
 
+#ifdef SCAV_TESTING
+#  include <atomic>
+#endif
+
 namespace scav {
+
+SCAV_INTERNAL_BEGIN
+// Test-visible; tests declare their own prototypes (see scav_internal.h).
+Wide ortho_slide_limit(OrthoGrid const &g,
+                       PodVector<uint32_t> const &starts,
+                       scav_point seat,
+                       scav_point ring,
+                       uint32_t to,
+                       scav_point const *tail,
+                       uint32_t tail_len,
+                       Wide before);
+SCAV_INTERNAL_END
+
+#ifdef SCAV_TESTING
+void ortho_test_slide_verify(bool on);
+uint64_t ortho_test_slide_checked();
+uint64_t ortho_test_slide_stopped();
+uint64_t ortho_test_slide_mismatches();
+OrthoSlideCheck ortho_test_slide_last();
+#endif
 
 namespace {
 
@@ -1474,6 +1499,7 @@ bool search_planes(OrthoGrid const &g,
                    uint32_t waypoints,
                    bool both,
                    PodVector<uint32_t> const *starts,
+                   Wide limit,
                    PodVector<uint32_t> &hops,
                    std::array<OrthoFinish, 2> &out) {
   out = {};
@@ -1574,6 +1600,7 @@ bool search_planes(OrthoGrid const &g,
   bool reached{ false };
   while (!ortho_open_empty(open)) {
     OrthoFrontierEntry const top{ ortho_open_pop(open) };
+    if (top.f > limit) { return reached; }
     uint32_t const node{ top.node };
     OrthoNodeState const &here{ state[node] };
     if ((here.stamp != gen) || (top.g != here.best)) { continue; }
@@ -1668,6 +1695,7 @@ bool ortho_search(OrthoGrid const &g,
                      0,
                      false,
                      nullptr,
+                     INT64_MAX,
                      out,
                      finishes)) {
     out.clear();
@@ -1689,7 +1717,8 @@ bool ortho_search_planes(OrthoGrid const &g,
                          PodVector<uint32_t> &hops,
                          std::array<OrthoFinish, 2> &out,
                          PodVector<uint32_t> const *starts,
-                         bool both) {
+                         bool both,
+                         Wide limit) {
   return search_planes(g,
                        from,
                        to,
@@ -1702,6 +1731,7 @@ bool ortho_search_planes(OrthoGrid const &g,
                        waypoints,
                        both,
                        starts,
+                       limit,
                        hops,
                        out);
 }
@@ -1981,7 +2011,102 @@ scav_point seat_at(RouteInput const &in,
   return seat_of(in, net, end, face, clear);
 }
 
+// The vertex beside `v` in the direction from `a` to `b`, INVALID where that pass is shut
+// or off the grid.
+uint32_t open_step(OrthoGrid const &g, uint32_t v, scav_point a, scav_point b) {
+  uint32_t const nx{ g.nx() };
+  uint32_t const ix{ v % nx };
+  uint32_t const iy{ v / nx };
+  if (a.y == b.y) {
+    if (b.x > a.x) {
+      return (((ix + 1) < nx) && (g.pass_h[(iy * (nx - 1)) + ix] != 0)) ? (v + 1)
+                                                                        : INVALID;
+    }
+    return ((ix > 0) && (g.pass_h[(iy * (nx - 1)) + ix - 1] != 0)) ? (v - 1) : INVALID;
+  }
+  if (b.y > a.y) {
+    return (((iy + 1) < g.ny()) && (g.pass_v[(iy * nx) + ix] != 0)) ? (v + nx) : INVALID;
+  }
+  return ((iy > 0) && (g.pass_v[((iy - 1) * nx) + ix] != 0)) ? (v - nx) : INVALID;
+}
+
+#ifdef SCAV_TESTING
+// Test switch: run each slide search unbounded as well; the counters tally bounded
+// searches, those the bound stopped short of a route, and disagreements.
+bool test_slide_verify{ false };
+std::atomic<uint64_t> test_slide_checked{ 0 };
+std::atomic<uint64_t> test_slide_stopped{ 0 };
+std::atomic<uint64_t> test_slide_mismatches{ 0 };
+thread_local OrthoSlideCheck test_slide_last{};
+#endif
+
 }  // namespace
+
+SCAV_INTERNAL_BEGIN
+Wide ortho_slide_limit(OrthoGrid const &g,
+                       PodVector<uint32_t> const &starts,
+                       scav_point seat,
+                       scav_point ring,
+                       uint32_t to,
+                       scav_point const *tail,
+                       uint32_t tail_len,
+                       Wide before) {
+  for (uint32_t const v : starts) {
+    if (open_step(g, v, ring, seat) != INVALID) { return INT64_MAX; }
+  }
+  // The points past the search, `to` first; none repeats the one before or turns back.
+  scav_point const t{ g.point(to) };
+  auto const past = [&](uint32_t k) { return (k == 0) ? t : tail[tail_len - k]; };
+  Wide tail_cost{ 0 };
+  for (uint32_t k = 1; k <= tail_len; ++k) {
+    scav_point const a{ past(k - 1) };
+    scav_point const b{ past(k) };
+    if (same(a, b)) { return INT64_MAX; }
+    tail_cost += distance(a.x, b.x) + distance(a.y, b.y);
+    if (k == tail_len) { continue; }
+    scav_point const c{ past(k + 1) };
+    bool const flat_back{ (a.y == b.y) && (b.y == c.y) &&
+                          (((Wide{ b.x } - a.x) * (Wide{ c.x } - b.x)) < 0) };
+    bool const upright_back{ (a.x == b.x) && (b.x == c.x) &&
+                             (((Wide{ b.y } - a.y) * (Wide{ c.y } - b.y)) < 0) };
+    if (flat_back || upright_back) { return INT64_MAX; }
+  }
+  // How far a route may run up to `to` from beyond, along the tail's first leg.
+  Wide spike{ 0 };
+  if ((tail_len > 0) && ((t.x == past(1).x) || (t.y == past(1).y))) {
+    scav_point const u{ past(1) };
+    Wide const first{ distance(t.x, u.x) + distance(t.y, u.y) };
+    for (uint32_t v = to;;) {
+      for (uint32_t const s : starts) {
+        if (s == v) { return INT64_MAX; }
+      }
+      uint32_t const w{ open_step(g, v, t, u) };
+      if (w == INVALID) { break; }
+      scav_point const a{ g.point(v) };
+      scav_point const b{ g.point(w) };
+      spike += distance(a.x, b.x) + distance(a.y, b.y);
+      if (spike >= first) { return INT64_MAX; }
+      v = w;
+    }
+  }
+  constexpr Wide QUARTERS{ 4 };
+  Wide const lead{ distance(seat.x, ring.x) + distance(seat.y, ring.y) };
+  return (QUARTERS * (before - 1 - lead - tail_cost)) + (2 * QUARTERS * spike) + 1;
+}
+SCAV_INTERNAL_END
+
+#ifdef SCAV_TESTING
+void ortho_test_slide_verify(bool on) {
+  test_slide_verify = on;
+  test_slide_checked = 0;
+  test_slide_stopped = 0;
+  test_slide_mismatches = 0;
+}
+uint64_t ortho_test_slide_checked() { return test_slide_checked; }
+uint64_t ortho_test_slide_stopped() { return test_slide_stopped; }
+uint64_t ortho_test_slide_mismatches() { return test_slide_mismatches; }
+OrthoSlideCheck ortho_test_slide_last() { return test_slide_last; }
+#endif
 
 uint32_t OrthogonalRouter::seat_face(scav_rect const &r, scav_point aim) const {
   return ortho_escape_face(aim, r);
@@ -2310,10 +2435,12 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
   PodVector<scav_point> &piece{ sc.piece };
   PodVector<scav_point> &shape{ sc.shape };
   // Routes net `n` on `use` into `shape`, in its end leads' planes; from `starts` when
-  // set, in place of its first anchor, its seat moving to the one taken.
+  // set, in place of its first anchor, its seat moving to the one taken. Each piece's
+  // search stops at `limit`.
   auto const search = [&](uint32_t n,
                           OrthoGrid const &use,
-                          PodVector<uint32_t> const *starts) {
+                          PodVector<uint32_t> const *starts,
+                          Wide limit) {
     scav_span const at{ net_anchors[n] };
     uint32_t const src_plane{ (net_lead[n].len > 0)
                                   ? leg_plane(lead[net_lead[n].off + net_lead[n].len - 1],
@@ -2350,7 +2477,8 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
                                hop,
                                finishes[k],
                                (k == 0) ? starts : nullptr,
-                               (k + 1) < pieces)) {
+                               (k + 1) < pieces,
+                               limit)) {
         shape.clear();
         return false;
       }
@@ -2417,7 +2545,7 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
       sc.stub_closed.clear();
       if (stubbed(net, 0)) { close_stub(use, net.src_stub, net.src, sc.stub_closed); }
       if (stubbed(net, 1)) { close_stub(use, net.dst_stub, net.dst, sc.stub_closed); }
-      bool const found{ search(n, use, nullptr) };
+      bool const found{ search(n, use, nullptr, INT64_MAX) };
       reopen_route(use, sc.stub_closed);
       return found;
     };
@@ -2643,15 +2771,11 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
       for (uint32_t m = 0; m < in.nets.size(); ++m) { hold(m, true); }
     }
     hold(n, false);
-    bool const found{ search(n, g, &starts) };
     scav_span const had{ out.net_points[n] };
     scav_point const *const old{ out.points.data() + had.off };
-    auto const len{ static_cast<uint32_t>(shape.size()) };
-    Wide const after{ polyline_length(shape.data(), len) +
-                      (bend * Wide{ polyline_bends(shape.data(), len) }) };
     Wide before{ polyline_length(old, had.len) +
                  (bend * Wide{ polyline_bends(old, had.len) }) };
-    for (uint32_t m = 0; found && (after >= before) && (m < in.nets.size()); ++m) {
+    for (uint32_t m = 0; m < in.nets.size(); ++m) {
       scav_span const other{ out.net_points[m] };
       if (m != n) {
         before += bend * Wide{
@@ -2659,6 +2783,56 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
         };
       }
     }
+    scav_span const at{ net_anchors[n] };
+    scav_point const end{ anchors[at.off + at.len - 1] };
+    Wide const limit{ (at.len == 2)
+                          ? ortho_slide_limit(g,
+                                              starts,
+                                              lead[net_lead[n].off],
+                                              ring,
+                                              g.vertex(ortho_index_of(g.xs, end.x),
+                                                       ortho_index_of(g.ys, end.y)),
+                                              lead.data() + net_tail[n].off,
+                                              net_tail[n].len,
+                                              before)
+                          : INT64_MAX };
+    bool const found{ search(n, g, &starts, limit) };
+    auto const len{ static_cast<uint32_t>(shape.size()) };
+    Wide const after{ polyline_length(shape.data(), len) +
+                      (bend * Wide{ polyline_bends(shape.data(), len) }) };
+#ifdef SCAV_TESTING
+    if (test_slide_verify) {
+      // The same search unbounded; `shape` is put back as the bounded search left it.
+      thread_local PodVector<scav_point> bounded;
+      bounded = shape;
+      bool const free{ search(n, g, &starts, INT64_MAX) };
+      auto const free_len{ static_cast<uint32_t>(shape.size()) };
+      OrthoSlideCheck const check{
+        .cost = free ? finishes[at.len - 2][chosen[at.len - 2]].cost : -1,
+        .drawn = polyline_length(shape.data(), free_len) +
+                 (bend * Wide{ polyline_bends(shape.data(), free_len) }),
+        .before = before,
+        .limit = limit,
+        .pieces = at.len - 1
+      };
+      test_slide_last = check;
+      if (limit < INT64_MAX) {
+        bool const taken{ found && (after < before) };
+        bool agree{ (taken == (free && (check.drawn < before))) &&
+                    (!taken || (bounded.size() == shape.size())) };
+        for (uint32_t k = 0; agree && taken && (k < shape.size()); ++k) {
+          agree = same(bounded[k], shape[k]);
+        }
+        // The unbounded route's cost against the most the bound allows at its drawn cost.
+        agree =
+            agree && (!free || (check.cost <= (limit + (4 * (check.drawn - before)) + 3)));
+        ++test_slide_checked;
+        test_slide_stopped += (!found && free) ? 1U : 0U;
+        test_slide_mismatches += agree ? 0U : 1U;
+      }
+      shape = bounded;
+    }
+#endif
     if (!found || (after >= before)) {
       hold(n, true);
       continue;

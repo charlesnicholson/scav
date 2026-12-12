@@ -256,7 +256,7 @@ struct OrthoFinish {
 // a first move against that plane's nonzero `heading` is two turns, and a turn at an end
 // `waypoints` marks (bit 0 `from`, bit 1 `to`) is a shade cheaper. Appends each finish's
 // vertices to `hops`. `starts`, when set, replaces `from` as the vertices the search
-// leaves from.
+// leaves from. The search stops at the first entry it pops with `f` above `limit`.
 bool ortho_search_planes(OrthoGrid const &g,
                          uint32_t from,
                          uint32_t to,
@@ -270,7 +270,19 @@ bool ortho_search_planes(OrthoGrid const &g,
                          PodVector<uint32_t> &hops,
                          std::array<OrthoFinish, 2> &out,
                          PodVector<uint32_t> const *starts = nullptr,
-                         bool both = true);
+                         bool both = true,
+                         Wide limit = INT64_MAX);
+
+#ifdef SCAV_TESTING
+// One slide search run unbounded beside its bounded run.
+struct OrthoSlideCheck {
+  Wide cost{ -1 };   // the unbounded search's cost, -1 where it found no route
+  Wide drawn{ 0 };   // that route's length plus a bend's cost per bend
+  Wide before{ 0 };  // the cost a slid route must come in under
+  Wide limit{ 0 };   // the bounded search's limit
+  uint32_t pieces{ 0 };
+};
+#endif
 
 // A bend costs one rank separation of length; the clearance a route keeps from a box is
 // `box_clearance`.
