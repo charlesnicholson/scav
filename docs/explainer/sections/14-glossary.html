@@ -16,6 +16,7 @@
   <dl class="gl">
     <div class="gl-item" data-term="anchor (label)"><dt>Anchor (label)</dt><dd>Midpoint of a route's longest horizontal leg; labels are pulled toward it. <a href="#labels">→ labels</a></dd></div>
     <div class="gl-item" data-term="attachment point"><dt>Attachment point</dt><dd>One of eight points on a label box where its leader ends. <a href="#labels">→ labels</a></dd></div>
+    <div class="gl-item" data-term="backward start"><dt>Backward start</dt><dd>A start arrow whose last leg runs up (1) or left (4), counted in quarter bends by the Tier 2 term <code>backward_starts</code>. <a href="#cost">→ cost</a></dd></div>
     <div class="gl-item" data-term="band"><dt>Band</dt><dd>Room a state reserves around its submachine area (<code>h_before</code>, <code>h_after</code>, <code>w_before</code>, <code>w_after</code>); every band is an obstacle. <a href="#decorations">→ decorated states</a></dd></div>
     <div class="gl-item" data-term="bend"><dt>Bend</dt><dd>A route vertex where the direction changes; 512 in Tier 2. <a href="#cost">→ cost</a></dd></div>
     <div class="gl-item" data-term="bend node"><dt>Bend node</dt><dd>A dummy node chaining a long edge through an intermediate rank; a routing waypoint. <a href="#order">→ order</a></dd></div>
@@ -23,8 +24,11 @@
     <div class="gl-item" data-term="boundary node"><dt>Boundary node</dt><dd>A port's node on its frame's edge: exits trailing, entries leading. <a href="#decompose">→ decompose</a></dd></div>
     <div class="gl-item" data-term="boxspace"><dt>BoxSpace</dt><dd>Per state and submachine: text width and four bands around its children. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="brandes–köpf (bk)"><dt>Brandes–Köpf (BK)</dt><dd>Linear-time, balanced placement of nodes across the ranks. <a href="#size">→ size</a></dd></div>
+    <div class="gl-item" data-term="bundle"><dt>Bundle</dt><dd>Lane segments whose nets coincide all the way to one end, moved as one; they form only at inscribed glyphs. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="candidate"><dt>Candidate</dt><dd>One pass from ordering through cost for one row and set of pins. <a href="#pipeline">→ pipeline</a></dd></div>
+    <div class="gl-item" data-term="candidate list"><dt>Candidate list</dt><dd><code>fast</code>'s moves for a round: every rank move and the most charged tenth of the others, at least 16. The rest wait for a later round. <a href="#fast">→ schedules</a></dd></div>
     <div class="gl-item" data-term="chaining / cut"><dt>Chaining / cut</dt><dd>A long edge chained through bend nodes; a cut leaves it unchained. <a href="#order">→ order</a></dd></div>
+    <div class="gl-item" data-term="charge (move)"><dt>Charge (move)</dt><dd>The Tier 2 a move's subject carries in the incumbent; candidate lists and <code>fast</code>'s kick cap rank by it. <a href="#fast">→ schedules</a></dd></div>
     <div class="gl-item" data-term="chart cover"><dt>Chart cover</dt><dd>Growing the chart rectangle over every route and label before scoring. <a href="#size">→ size</a></dd></div>
     <div class="gl-item" data-term="choice"><dt>Choice</dt><dd>A pseudostate drawn as a diamond; routes meet it at a face midpoint. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="clearance"><dt>Clearance</dt><dd>The router's bumper around boxes, <code>box_clearance</code>: the larger of <code>pad</code> and <code>node_sep / 3</code>. Between two routes it is <code>route_clearance</code>, <code>node_sep / 3</code>. <a href="#route">→ route</a></dd></div>
@@ -37,26 +41,37 @@
     <div class="gl-item" data-term="decompose (phase 0)"><dt>Decompose (phase 0)</dt><dd>Cutting transitions at borders into segments and ports, one graph per submachine. <a href="#decompose">→ decompose</a></dd></div>
     <div class="gl-item" data-term="degraded route"><dt>Degraded route</dt><dd>A net that could not be routed, drawn straight and reported. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="determinism contract"><dt>Determinism contract</dt><dd>Any conforming C++20 toolchain, platform and thread count gives the same bytes. <a href="#principles">→ principles</a></dd></div>
+    <div class="gl-item" data-term="divider / divider port"><dt>Divider / divider port</dt><dd>The line down the middle of the gap between two regions of one state; a route between the regions crosses it at a divider port. <a href="#route">→ route</a></dd></div>
+    <div class="gl-item" data-term="don't-look bit"><dt>Don't-look bit</dt><dd>Skips a move while its last score could not beat its round's incumbent and nothing it reads has changed; <code>fast</code> and <code>culled</code>. <a href="#fast">→ schedules</a></dd></div>
     <div class="gl-item" data-term="em"><dt>Em</dt><dd>The font size, 192 units on <code>readable</code>: Tier 2's length unit. <a href="#cost">→ cost</a></dd></div>
+    <div class="gl-item" data-term="exact cut"><dt>Exact cut</dt><dd>A speed-up that leaves every drawing byte-identical, with a test mode that checks it. <a href="#fast">→ schedules</a></dd></div>
     <div class="gl-item" data-term="face (move)"><dt>Face (move)</dt><dd>Which side of a box a route end uses; an end pin fixes it. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="face shortcut"><dt>Face shortcut</dt><dd>A face candidate shares ordering, sizing and the facing pass with the incumbent, and only routes and scores. <a href="#fast">→ schedules</a></dd></div>
     <div class="gl-item" data-term="facing pass"><dt>Facing pass</dt><dd>Turning ports toward their route's far end, then ordering and sizing again. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="fold / piece"><dt>Fold / piece</dt><dd>Cutting a long run of ranks into pieces that are packed. <a href="#size">→ size</a></dd></div>
     <div class="gl-item" data-term="frame"><dt>Frame</dt><dd>One submachine laid out as its own layered graph. <a href="#decompose">→ decompose</a></dd></div>
     <div class="gl-item" data-term="free interior"><dt>Free interior</dt><dd>A state's interior inside its <code>pad</code> ring, less its four bands. <a href="#decorations">→ decorated states</a></dd></div>
     <div class="gl-item" data-term="grid unit"><dt>Grid unit</dt><dd>1/16 pt; every coordinate is an integer number of them. <a href="#principles">→ principles</a></dd></div>
+    <div class="gl-item" data-term="grow pin"><dt>Grow pin</dt><dd><code>--grow S:W:H</code>: how many seats a state's top and bottom faces and its left and right faces hold. A grow kick sets one. <a href="#size">→ size</a></dd></div>
     <div class="gl-item" data-term="header"><dt>Header</dt><dd>A state's name, and under a rule its description, in its <code>h_before</code> band; a wall. <a href="#decorations">→ decorated states</a></dd></div>
     <div class="gl-item" data-term="hierarchy-crossing transition"><dt>Hierarchy-crossing transition</dt><dd>A transition whose ends lie in different submachines. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="holder"><dt>Holder</dt><dd>Where a label may lie: inside every state enclosing both ends. <a href="#labels">→ labels</a></dd></div>
-    <div class="gl-item" data-term="inflation retry"><dt>Inflation retry</dt><dd>Widening spacing and rerouting, up to 8 times, when a net is unreachable. <a href="#route">→ route</a></dd></div>
+    <div class="gl-item" data-term="incumbent"><dt>Incumbent</dt><dd>The best drawing so far in a search; a round's moves are its pins plus one. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="inflation retry"><dt>Inflation retry</dt><dd>Widening spacing and laying out again, up to 8 times, when a net is unreachable. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="initial / final"><dt>Initial / final</dt><dd>Pseudostates written <code>*</code>: <code>trans * -&gt; X</code>, <code>trans X -&gt; *</code>. <a href="#intro">→ intro</a></dd></div>
-    <div class="gl-item" data-term="inscribed glyph"><dt>Inscribed glyph</dt><dd>A pseudostate drawn as a mark inside its box; routes meet face midpoints. <a href="#route">→ route</a></dd></div>
+    <div class="gl-item" data-term="inscribed glyph"><dt>Inscribed glyph</dt><dd>Any pseudostate but a fork or join bar, drawn as a mark inside its box; routes meet it at face midpoints, and only its fans may share a line. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="internal / local / external"><dt>Internal / local / external</dt><dd>A transition's kind: whether its arrow crosses the source's border. <a href="#intro">→ intro</a></dd></div>
-    <div class="gl-item" data-term="kick"><dt>Kick</dt><dd>A structural change searched to convergence, kept only if cheaper. <a href="#search">→ search</a></dd></div>
-    <div class="gl-item" data-term="lane"><dt>Lane</dt><dd>A group of nearby parallel segments that nudging spreads apart. <a href="#route">→ route</a></dd></div>
+    <div class="gl-item" data-term="jitter seed"><dt>Jitter seed</dt><dd>A nonzero <code>jitter_seed</code> adds a hash, under 2‰ of Tier 2, to how rounds rank improving moves and kicks; runs under a few seeds measure search noise. Default 0. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="kick"><dt>Kick</dt><dd>A structural change searched to convergence and kept only if cheaper: reverse a cyclic edge, turn a frame down, flip a fold, or grow a leaf state. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="kick round"><dt>Kick round</dt><dd>Every kick tried in parallel; each frame's best improving kicks are taken together, singly or stacked. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="label charge"><dt>Label charge</dt><dd>A label's width charged to a rank gap its edge crosses; sizing spaces the ranks by it. <a href="#order">→ order</a></dd></div>
+    <div class="gl-item" data-term="lane"><dt>Lane</dt><dd>Overlapping parallel segments closer than the lane pitch, which nudging spreads apart. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="lca (frame)"><dt>LCA (frame)</dt><dd>The innermost submachine holding both ends of a transition; owns its label. <a href="#decompose">→ decompose</a></dd></div>
     <div class="gl-item" data-term="leader"><dt>Leader</dt><dd>The invisible half-em link from a label's route to its box. <a href="#labels">→ labels</a></dd></div>
-    <div class="gl-item" data-term="level 1"><dt>Level 1</dt><dd>Steepest descent over pins: take the best improving move, repeat. <a href="#search">→ search</a></dd></div>
-    <div class="gl-item" data-term="level 2"><dt>Level 2</dt><dd>Sixteen whole-chart sizing settings (rows), each searched; the cheapest ships. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="leaf aspect"><dt>Leaf aspect</dt><dd>How far a leaf state's long side exceeds twice its short side beyond what it did before seats grew it; a Tier 2 term. <a href="#cost">→ cost</a></dd></div>
+    <div class="gl-item" data-term="leg"><dt>Leg</dt><dd>In a pin, one segment of a transition (<code>T:L</code>); in routing and cost, one straight piece of a route. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="level 1"><dt>Level 1</dt><dd>Steepest descent over pins: each round scores the incumbent's moves and takes the best strict improvement, until none improves. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="level 2"><dt>Level 2</dt><dd>The row table: 16 rows, laid out whole. <code>fast</code> and <code>culled</code> lay out the 8 without compaction; <code>fast</code> searches only the cheapest unsearched one, <code>culled</code> all 8, <code>full</code> all 16. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="lined face"><dt>Lined face</dt><dd>A face of a state that one of its bands covers; no port sits on it. <a href="#decorations">→ decorated states</a></dd></div>
     <div class="gl-item" data-term="loop room / placement"><dt>Loop room / placement</dt><dd>Room in a state's free interior holding its internal self-transitions; its placement is a face and an end of that face, eight in all. <a href="#decorations">→ decorated states</a></dd></div>
     <div class="gl-item" data-term="loose tier"><dt>Loose tier</dt><dd>The label fallback: anchored and inside its holder, but may overlap. <a href="#labels">→ labels</a></dd></div>
@@ -67,28 +82,35 @@
     <div class="gl-item" data-term="occupied span"><dt>Occupied span</dt><dd>The run of a border an inner loop's ends touch, padded by the route clearance; no outside end is seated there. <a href="#decorations">→ decorated states</a></dd></div>
     <div class="gl-item" data-term="pad"><dt>Pad</dt><dd>A box's interior ring: 128 units on <code>readable</code>. <a href="#size">→ size</a></dd></div>
     <div class="gl-item" data-term="pathbox / pathclear / placed"><dt>PathBox / PathClear</dt><dd>A label's requested box; the least length of a route's end leg, for its glyph. <a href="#intro">→ intro</a></dd></div>
-    <div class="gl-item" data-term="pins"><dt>Pins</dt><dd>Recorded search decisions: rank, cut, reverse, end, orient, fold, loop. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="pins"><dt>Pins</dt><dd>Recorded search decisions: rank, cut, reverse, end, loop, fold, orient, grow. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="port / port slot"><dt>Port / port slot</dt><dd>Where a segment crosses a state's border, and its reported position. <a href="#decompose">→ decompose</a></dd></div>
-    <div class="gl-item" data-term="profile"><dt>Profile</dt><dd>52 integer settings: spacing, sizes, weights, search knobs. <a href="#intro">→ intro</a></dd></div>
+    <div class="gl-item" data-term="profile"><dt>Profile</dt><dd>60 integer settings: spacing, sizes, weights, the search schedule. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="pseudostate"><dt>Pseudostate</dt><dd>Any state kind but Normal: initial, final, choice, fork and so on. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="rank / rank pin"><dt>Rank / rank pin</dt><dd>A node's column in its frame; a rank pin fixes it. <a href="#order">→ order</a></dd></div>
+    <div class="gl-item" data-term="refold pass"><dt>Refold pass</dt><dd><code>culled</code> and <code>full</code>: a second Level 1 search from each searched row's pins, with moves that shift where a folded frame cuts. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="region"><dt>Region</dt><dd>One submachine of a concurrent state. <a href="#intro">→ intro</a></dd></div>
-    <div class="gl-item" data-term="row"><dt>Row</dt><dd>One Level 2 setting of four sizing knobs. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="round"><dt>Round</dt><dd>One Level 1 step: lay out every offered move in parallel, score each exactly, take the best strict improvement. <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="row"><dt>Row</dt><dd>One Level 2 entry: four whole-chart sizing knobs (box packer, compaction, ratio source, fold). <a href="#search">→ search</a></dd></div>
+    <div class="gl-item" data-term="runner-up"><dt>Runner-up</dt><dd>In a row's first kick round, an improving move within a sixteenth of the taken one's Tier 2; a kick whose search ends no cheaper searches again from it. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="scale measure (sm)"><dt>Scale measure (SM)</dt><dd>How large a packing could be drawn at the desired aspect; larger wins. <a href="#size">→ size</a></dd></div>
-    <div class="gl-item" data-term="seat / seating passes"><dt>Seat / seating passes</dt><dd>Where a route end meets its box, chosen by six passes. <a href="#route">→ route</a></dd></div>
+    <div class="gl-item" data-term="schedule"><dt>Schedule</dt><dd>How much of the search runs: <code>fast</code> (the default), <code>culled</code> or <code>full</code>, a set of profile fields chosen with <code>--search</code>. <a href="#fast">→ schedules</a></dd></div>
+    <div class="gl-item" data-term="seat / seating passes"><dt>Seat / seating passes</dt><dd>Where a route end meets a box face. Seven passes set seats before routing (attach, reface, align, spread, separate, loop, occupied) and two move them after (slide, order). <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="segment"><dt>Segment</dt><dd>The part of a transition inside one frame. <a href="#decompose">→ decompose</a></dd></div>
+    <div class="gl-item" data-term="settle"><dt>Settle</dt><dd>One whole-chart search after the last kick round. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="shard"><dt>Shard</dt><dd>A unit of parallel work fixed by the model, merged in index order. <a href="#principles">→ principles</a></dd></div>
-    <div class="gl-item" data-term="shortfall"><dt>Shortfall</dt><dd>How much nearer a label is to a foreign leg than its own. <a href="#labels">→ labels</a></dd></div>
+    <div class="gl-item" data-term="shortfall"><dt>Shortfall</dt><dd>A label's gap to its own route plus its height, less its gap to the nearest other route, where positive. <a href="#labels">→ labels</a></dd></div>
     <div class="gl-item" data-term="side (move)"><dt>Side (move)</dt><dd>Which border of its state a port sits on; an end pin fixes it. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="space requests"><dt>Space requests</dt><dd>The application's measured sizes: <code>BoxSpace</code>, <code>PathClear</code>, <code>PathBox</code>. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="split graph"><dt>Split graph</dt><dd>Phase 0's output: segments and ports. <a href="#decompose">→ decompose</a></dd></div>
     <div class="gl-item" data-term="strict tier"><dt>Strict tier</dt><dd>A label clear of every foreign state, band, box and route. <a href="#labels">→ labels</a></dd></div>
     <div class="gl-item" data-term="submachine"><dt>Submachine</dt><dd>A group of states inside a state, or a document's root. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="sweep"><dt>Sweep</dt><dd>One median pass over a frame's ranks, down or up. <a href="#order">→ order</a></dd></div>
-    <div class="gl-item" data-term="tier 0 counts"><dt>Tier 0 counts</dt><dd>The ten forbidden counts, such as a route through a box. <a href="#cost">→ cost</a></dd></div>
+    <div class="gl-item" data-term="tier 0 counts"><dt>Tier 0 counts</dt><dd>The thirteen forbidden counts, such as a route through a box. <a href="#cost">→ cost</a></dd></div>
     <div class="gl-item" data-term="transit bend"><dt>Transit bend</dt><dd>A bend inside a state the route only passes through. <a href="#cost">→ cost</a></dd></div>
-    <div class="gl-item" data-term="trunk"><dt>Trunk</dt><dd>The shared final leg of routes into one target; not corridor. <a href="#cost">→ cost</a></dd></div>
+    <div class="gl-item" data-term="trunk"><dt>Trunk</dt><dd>The final leg two routes share into one destination: not charged as corridor, and allowed as a shared run only at an inscribed glyph. <a href="#cost">→ cost</a></dd></div>
+    <div class="gl-item" data-term="unsearched"><dt>Unsearched</dt><dd>A row laid out whole from no pins; <code>fast</code> searches the row whose unsearched drawing costs least. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="walled net"><dt>Walled net</dt><dd>A net the walls seal off, routed across a band with an axis-aligned leg and counted in Tier 0. <a href="#decorations">→ decorated states</a></dd></div>
+    <div class="gl-item" data-term="warm start"><dt>Warm start</dt><dd>A kick's starting pins: the incumbent's, less the kicked frame's rank, cut, end, fold and loop pins, plus the kick's own. <a href="#search">→ search</a></dd></div>
   </dl>
 </section>
 <script>

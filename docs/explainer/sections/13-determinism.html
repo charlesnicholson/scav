@@ -6,34 +6,43 @@
   <h3>Three hashes</h3>
   <p>Every laid-out chart carries three 32-bit xxHash32 digests, computed byte by byte so every machine agrees:</p>
   <ul>
-    <li><b>Inputs digest</b>: everything that is not geometry (the profile, the router, the packer choice, the space requests). A golden is reproducible only against a stated measurement policy, and this names it.</li>
-    <li><b>Structural hash</b>: ranks, in-rank orders, port sides and each route's turns, seeded with the model. Ranks are recovered from the rectangles, so it can be recomputed from a finished drawing.</li>
-    <li><b>Coordinate hash</b>: every rectangle, point and port.</li>
+    <li><b>Inputs digest</b>: everything that is not geometry. That is the profile's 60 fields, the router's name and version, and a digest of the space requests, which stands in for the font. The packer choice, the <a href="#fast">schedule</a> and the jitter seed are profile fields, so choosing them moves this digest. The thread count is not an input and never moves it. A golden is reproducible only against a stated measurement policy, and this digest names it.</li>
+    <li><b>Structural hash</b>: each route's point count and the direction of each step, then each port's side and border depth. It is seeded with the model's own digest, so two models that lay out alike still hash differently.</li>
+    <li><b>Coordinate hash</b>: every rectangle, route point and port position.</li>
   </ul>
-  <p>The split localises a change: moving the drawing changes only the coordinate hash, and remeasuring text without reordering changes only the inputs digest and coordinates.</p>
+  <p>The split localises a change. Translating the drawing changes only the coordinate hash, and remeasuring text without reshaping any route changes only the inputs digest and the coordinates. The inputs digest does not seed the other two, because space requests move whenever a label's width does.</p>
   <div data-fig="det-hashes"></div>
 
   <h3>Selftest and thread counts</h3>
-  <p><code>scav selftest</code> lays every built-in chart out at 1, 2, 3, 5, 8, 13 and 16 threads and compares all three hashes with the embedded goldens. A difference from the golden is a toolchain finding; a difference between thread counts is a sharding defect, since the <a href="#principles">shards</a> and their merge order never depend on the schedule.</p>
+  <p><code>scav selftest</code> lays out the embedded corpus with no space requests, once on one thread and once on the <a href="#principles">pool</a>, and compares all three hashes per chart with goldens compiled into the binary. A difference from the golden is a toolchain finding. A difference between one thread and the pool is a sharding defect, since the <a href="#principles">shards</a> and their merge order never depend on the thread count.</p>
   <div data-fig="det-threads"></div>
-  <p>The <b>determinism test</b> compares every geometry column's bytes, the hashes and the chosen Level 2 row across those thread counts, under a delay injector that reshuffles the schedule. It includes the inflation retry and a chart where every row ties, so index-ordered merging decides. Timing never gates a determinism claim.</p>
-  <p>CI runs six toolchains (clang, gcc and MSVC, on macOS, Linux and Windows) × Debug, Release and a <code>testable</code> build × the thread counts. Odd and prime thread counts are mandatory, because they expose merge-order bugs that powers of two hide. The <code>testable</code> build must match Release byte for byte; with integer arithmetic, any divergence means undefined behaviour.</p>
+  <p>The <b>determinism tests</b> compare every geometry column's bytes, the three hashes and the chosen Level 2 row between one thread and more:</p>
+  <ul>
+    <li>four corpus charts, one thread against the pool, under <code>culled</code> and <code>full</code> with a small move budget;</li>
+    <li>five corpus charts under each schedule, one thread against eight;</li>
+    <li>two 2,000-state charts, one thread against the pool, and at 5 and 13 threads under a delay injector that changes which thread runs what and when;</li>
+    <li>a chart whose rows all give the same drawing, which keeps row 0 at every count;</li>
+    <li>a nonzero jitter seed, and <code>fast</code> at 2 and 4 threads and on the pool, each drawing what one thread draws.</li>
+  </ul>
+  <p>A case for the inflation retry is written but skipped, because no known chart makes the retry run. Thread tests include odd counts, which expose reduction bugs that powers of two hide. Timing never gates a determinism claim.</p>
+  <p>CI builds debug, release and <code>testable</code> on six toolchains: clang with libc++ on macOS and Linux, clang with libstdc++ and gcc on Linux, and MSVC and clang on Windows. Release and <code>testable</code> run the full test tier. Sanitizer jobs run ASan, UBSan and TSan where a toolchain has them, and MSan on Linux. The <code>testable</code> build must match release byte for byte; with integer arithmetic, any divergence means undefined behaviour.</p>
 
   <h3>Goldens</h3>
-  <p>Committed goldens hold the three hashes, every cost term at both <a href="#principles">scales</a>, the shares, every router's results, and draw-list, dump and SVG output.</p>
+  <p>Committed goldens hold the three hashes, every cost term at both <a href="#principles">scales</a>, the shares, every router's results, and draw-list, dump and SVG output. <code>corpus_pins.txt</code> holds the row and pins each corpus chart ships at each scale. The other corpus tests lay out from those pins with the search off, and one test runs the search on most charts and checks that it still reaches them.</p>
 
   <h3>How scav is tested</h3>
   <ul>
     <li><b>Unit tests</b> type inputs in as plain structs: no disk, no parsing, no earlier stage, so a defect fails one test, not a hash three stages away.</li>
-    <li><b>The gauntlet</b>: 31 one-element charts, small enough to name every route, held to reader-visible properties (no route through a box, every route axis-aligned and reaching its ends) on what actually ships. A property that does not hold yet is carved out with a pinned count.</li>
-    <li>Every rule gets an isolated test on a trivial layout, every fixed bug leaves a test, and every optimisation has a <a href="#fast">test mode</a>.</li>
+    <li><b>The gauntlet</b>: 57 one-element charts, small enough to name every route, held to reader-visible properties (no route through a box, every route axis-aligned and reaching its ends) on what the shipped search draws. A property that does not hold yet is carved out with a pinned count.</li>
+    <li>Every rule gets an isolated test on a trivial layout, every fixed bug leaves a test, and every exact cut has a <a href="#fast">test mode</a>.</li>
     <li>Also golden, property, sanitizer, fuzz, Python binding and baseline tests. Performance tests assert floors, never times.</li>
+    <li>Tests are tiered by cost: a fast tier on every build in seconds, a full tier under five minutes in CI, and the heaviest searches opt-in.</li>
   </ul>
-  <p>The <b>trace</b> lists layout's decisions (rank assigned, edge reversed, candidate scored and so on). It forces one thread and replays the winning (row, pins), and traced runs hash the same as untraced ones. The figures marked "from the trace" read it.</p>
+  <p>The <b>trace</b> lists layout's decisions (rank assigned, edge reversed, candidate scored and so on). A traced run is single-threaded and skips the memos, so two traces can be diffed. <code>scav dump --layout --trace</code> searches as usual, then lays out the winning row and pins again with the trace attached and no search budget, so it records the drawing that ships; <code>--trace-search</code> traces the whole search instead. A traced run writes the same geometry as an untraced one. The figures marked "from the trace" read it.</p>
 </section>
 <script>
-// led at no text, laid out by this tree's scav (hashes c5553683 / ad0c589b, as in corpus_hashes.txt).
-window.SXdetLed = {"chart":"led","scale":"notext","flags":["--no-text"],"pins":"--no-text --portfolio-row 0 --rank 0:2","pin_list":[["--no-text"],["--portfolio-row","0"],["--rank","0:2"]],"box":[0,0,3168,1568],"hash":{"structural":3310696067,"coordinate":2903267483},"cost":{"t0":0,"t1":null,"t2":293,"tier0":{"through_box":0,"through_band":0,"box_overlap":0,"flush":0,"through_region":0,"retrace":0,"label_over_box":0,"label_over_route":0},"terms":{"bends":0,"corridor":0,"crossings":0,"excess_len":0,"adjacency":0,"label":0,"label_near":0,"aspect":6592,"area":4967424,"crowding":0,"length":2016,"transit_bends":0,"whitespace":0},"shares_bp":{"bends":0,"corridor":0,"crossings":0,"excess_len":0,"adjacency":0,"label":0,"label_near":0,"aspect":2389,"area":4607,"crowding":0,"length":3003,"transit_bends":0,"whitespace":0}},"label_leader":96,"svg":{"size":[214,114],"viewbox":[-128,-128,3424,1824],"style":"text { font-family: \"JetBrains Mono\", monospace; font-kerning: none; }","unowned":[]},"states":[{"id":0,"name":"Off","label":"","path":"Off","kind":"normal","parent_sub":0,"submachines":[],"live":1,"rect":[800,928,896,640],"before":[928,1056,640,0],"after":[928,1056,640,0],"lead":[928,1056,0,0],"trail":[1568,1056,0,0],"text":[],"draw":[{"el":"rect","z":0,"of":"state","id":0,"x":800,"y":928,"width":896,"height":640,"rx":80,"fill":"#ffffff","stroke":"#1a1a1a","stroke-width":16}]},{"id":1,"name":"Blinking","label":"","path":"Blinking","kind":"normal","parent_sub":0,"submachines":[],"live":1,"rect":[800,0,896,640],"before":[928,128,640,0],"after":[928,128,640,0],"lead":[928,128,0,0],"trail":[1568,128,0,0],"text":[],"draw":[{"el":"rect","z":1,"of":"state","id":1,"x":800,"y":0,"width":896,"height":640,"rx":80,"fill":"#ffffff","stroke":"#1a1a1a","stroke-width":16}]},{"id":2,"name":"Solid","label":"","path":"Solid","kind":"normal","parent_sub":0,"submachines":[],"live":1,"rect":[2272,464,896,640],"before":[2400,592,640,0],"after":[2400,592,640,0],"lead":[2400,592,0,0],"trail":[3040,592,0,0],"text":[],"draw":[{"el":"rect","z":2,"of":"state","id":2,"x":2272,"y":464,"width":896,"height":640,"rx":80,"fill":"#ffffff","stroke":"#1a1a1a","stroke-width":16}]},{"id":3,"name":"","label":"","path":"$initial","kind":"initial","parent_sub":0,"submachines":[],"live":1,"rect":[0,1136,224,224],"before":[0,1136,224,0],"after":[0,1136,224,0],"lead":[0,1136,0,0],"trail":[224,1136,0,0],"text":[],"draw":[{"el":"circle","z":11,"of":"state","id":3,"cx":112,"cy":1248,"r":112,"fill":"#1a1a1a","stroke":"#1a1a1a","stroke-width":16}]}],"subs":[{"id":0,"name":"","label":"","owner":null,"region_index":0,"children":[0,1,2,3],"live":1,"rect":[0,0,3168,1568],"down":false,"draw":[]}],"trans":[{"id":0,"src":3,"dst":0,"src_path":"$initial","dst_path":"Off","label":"","kind":"external","live":1,"points":[[224,1248],[800,1248]],"ports":[],"label_box":null,"draw":[{"el":"polyline","z":3,"of":"trans","id":0,"points":[[224,1248],[800,1248]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":7,"of":"trans","id":0,"points":[[800,1248],[720,1288],[720,1208]],"fill":"#1a1a1a","stroke":"none"}]},{"id":1,"src":0,"dst":1,"src_path":"Off","dst_path":"Blinking","label":"charging","kind":"external","live":1,"points":[[1248,928],[1248,640]],"ports":[],"label_box":null,"draw":[{"el":"polyline","z":4,"of":"trans","id":1,"points":[[1248,928],[1248,640]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":8,"of":"trans","id":1,"points":[[1248,640],[1288,720],[1208,720]],"fill":"#1a1a1a","stroke":"none"}]},{"id":2,"src":1,"dst":2,"src_path":"Blinking","dst_path":"Solid","label":"charged","kind":"external","live":1,"points":[[1696,552],[2272,552]],"ports":[],"label_box":null,"draw":[{"el":"polyline","z":5,"of":"trans","id":2,"points":[[1696,552],[2272,552]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":9,"of":"trans","id":2,"points":[[2272,552],[2192,592],[2192,512]],"fill":"#1a1a1a","stroke":"none"}]},{"id":3,"src":2,"dst":0,"src_path":"Solid","dst_path":"Off","label":"undocked","kind":"external","live":1,"points":[[2272,1016],[1696,1016]],"ports":[],"label_box":null,"draw":[{"el":"polyline","z":6,"of":"trans","id":3,"points":[[2272,1016],[1696,1016]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":10,"of":"trans","id":3,"points":[[1696,1016],[1776,976],[1776,1056]],"fill":"#1a1a1a","stroke":"none"}]}]};
+// led at no text, laid out by scav at HEAD (hashes c5553683 / ad0c589b, as in corpus_hashes.txt).
+window.SXdetLed = {"chart":"led","scale":"notext","flags":["--no-text"],"pins":"--no-text --portfolio-row 0 --rank 0:2","pin_list":[["--no-text"],["--portfolio-row","0"],["--rank","0:2"]],"box":[0,0,3168,1568],"hash":{"structural":3310696067,"coordinate":2903267483},"cost":{"t0":0,"t1":null,"t2":293,"tier0":{"through_box":0,"through_band":0,"box_overlap":0,"vanished":0,"flush":0,"through_region":0,"retrace":0,"self_crossing":0,"shared_run":0,"label_over_box":0,"label_over_route":0,"label_far":0,"loop_unanchored":0},"terms":{"bends":0,"corridor":0,"crossings":0,"excess_len":0,"adjacency":0,"label":0,"label_near":0,"aspect":6592,"area":4967424,"crowding":0,"length":2016,"transit_bends":0,"whitespace":0,"backward_starts":0,"leaf_aspect":0},"shares_bp":{"bends":0,"corridor":0,"crossings":0,"excess_len":0,"adjacency":0,"label":0,"label_near":0,"aspect":2389,"area":4607,"crowding":0,"length":3003,"transit_bends":0,"whitespace":0,"backward_starts":0,"leaf_aspect":0},"em_power":{"bends":0,"corridor":1,"crossings":0,"excess_len":1,"adjacency":0,"label":0,"label_near":1,"aspect":1,"area":2,"crowding":1,"length":1,"transit_bends":0,"whitespace":2,"backward_starts":0,"leaf_aspect":1}},"label_leader":96,"occupied":[],"svg":{"size":[214,114],"viewbox":[-128,-128,3424,1824],"style":"text { font-family: \"JetBrains Mono\", monospace; font-kerning: none; }","unowned":[]},"states":[{"id":0,"name":"Off","label":"","path":"Off","kind":"normal","parent_sub":0,"submachines":[],"live":1,"rect":[800,928,896,640],"before":[928,1056,640,0],"after":[928,1056,640,0],"lead":[928,1056,0,0],"trail":[1568,1056,0,0],"loop":[1568,1056,0,0],"loop_place":[1,1],"ruled":0,"corner":80,"text":[],"draw":[{"el":"rect","z":0,"of":"state","id":0,"x":800,"y":928,"width":896,"height":640,"rx":80,"fill":"#ffffff","stroke":"#1a1a1a","stroke-width":16}]},{"id":1,"name":"Blinking","label":"","path":"Blinking","kind":"normal","parent_sub":0,"submachines":[],"live":1,"rect":[800,0,896,640],"before":[928,128,640,0],"after":[928,128,640,0],"lead":[928,128,0,0],"trail":[1568,128,0,0],"loop":[1568,128,0,0],"loop_place":[1,1],"ruled":0,"corner":80,"text":[],"draw":[{"el":"rect","z":1,"of":"state","id":1,"x":800,"y":0,"width":896,"height":640,"rx":80,"fill":"#ffffff","stroke":"#1a1a1a","stroke-width":16}]},{"id":2,"name":"Solid","label":"","path":"Solid","kind":"normal","parent_sub":0,"submachines":[],"live":1,"rect":[2272,464,896,640],"before":[2400,592,640,0],"after":[2400,592,640,0],"lead":[2400,592,0,0],"trail":[3040,592,0,0],"loop":[3040,592,0,0],"loop_place":[1,1],"ruled":0,"corner":80,"text":[],"draw":[{"el":"rect","z":2,"of":"state","id":2,"x":2272,"y":464,"width":896,"height":640,"rx":80,"fill":"#ffffff","stroke":"#1a1a1a","stroke-width":16}]},{"id":3,"name":"","label":"","path":"$initial","kind":"initial","parent_sub":0,"submachines":[],"live":1,"rect":[0,1136,224,224],"before":[0,1136,224,0],"after":[0,1136,224,0],"lead":[0,1136,0,0],"trail":[224,1136,0,0],"loop":[224,1136,0,0],"loop_place":[1,1],"ruled":0,"corner":0,"text":[],"draw":[{"el":"circle","z":11,"of":"state","id":3,"cx":112,"cy":1248,"r":112,"fill":"#1a1a1a","stroke":"#1a1a1a","stroke-width":16}]}],"subs":[{"id":0,"name":"","label":"","owner":null,"region_index":0,"children":[0,1,2,3],"live":1,"rect":[0,0,3168,1568],"down":false,"draw":[]}],"trans":[{"id":0,"src":3,"dst":0,"src_path":"$initial","dst_path":"Off","label":"","kind":"default","live":1,"points":[[224,1248],[800,1248]],"ports":[],"label_box":null,"clear":[0,0],"draw":[{"el":"polyline","z":3,"of":"trans","id":0,"points":[[224,1248],[720,1248]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":7,"of":"trans","id":0,"points":[[800,1248],[720,1288],[720,1208]],"fill":"#1a1a1a","stroke":"none"}]},{"id":1,"src":0,"dst":1,"src_path":"Off","dst_path":"Blinking","label":"charging","kind":"default","live":1,"points":[[1248,928],[1248,640]],"ports":[],"label_box":null,"clear":[0,0],"draw":[{"el":"polyline","z":4,"of":"trans","id":1,"points":[[1248,928],[1248,720]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":8,"of":"trans","id":1,"points":[[1248,640],[1288,720],[1208,720]],"fill":"#1a1a1a","stroke":"none"}]},{"id":2,"src":1,"dst":2,"src_path":"Blinking","dst_path":"Solid","label":"charged","kind":"default","live":1,"points":[[1696,552],[2272,552]],"ports":[],"label_box":null,"clear":[0,0],"draw":[{"el":"polyline","z":5,"of":"trans","id":2,"points":[[1696,552],[2192,552]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":9,"of":"trans","id":2,"points":[[2272,552],[2192,592],[2192,512]],"fill":"#1a1a1a","stroke":"none"}]},{"id":3,"src":2,"dst":0,"src_path":"Solid","dst_path":"Off","label":"undocked","kind":"default","live":1,"points":[[2272,1016],[1696,1016]],"ports":[],"label_box":null,"clear":[0,0],"draw":[{"el":"polyline","z":6,"of":"trans","id":3,"points":[[2272,1016],[1776,1016]],"fill":"none","stroke":"#1a1a1a","stroke-width":16},{"el":"polygon","z":10,"of":"trans","id":3,"points":[[1696,1016],[1776,976],[1776,1056]],"fill":"#1a1a1a","stroke":"none"}]}]};
 </script>
 <script>
 // xxHash32 over little-endian int32 words, and the estop/led hash split demo.
@@ -65,9 +74,10 @@ window.SXdet = (function () {
 window.SXdetHashes = function (sec) {
   var D = SXdet, estop = SX.data('charts').charts.estop.notext, led = window.SXdetLed;
   var models = { estop: SX.data('charts').charts.estop.model, led: SX.data('charts').charts.led.model };
-  var GOLD = { estop: ['85a5b30c', '54fe3996', 'ad0c589b'], led: ['85a5b30c', 'c5553683', 'ad0c589b'] };
-  var f = SX.figure(sec.querySelector('[data-fig="det-hashes"]'), { caption: '<b>Hover</b> a hash for what it covers: estop and led share all but the structural hash. Below, <b>slide</b> the drawing or <b>switch</b> the model to see which digest moves.' });
-  var WHAT = ['<b>inputs digest</b>: profile (52 fields), router name and version, packer choice, space-request tables', '<b>structural hash</b>: ranks, in-rank orders, port sides, bend direction tokens; seeded with the model\'s structural digest', '<b>coordinate hash</b>: every rectangle, point and port coordinate'];
+  var GOLD = { estop: ['7d5ac8c5', '54fe3996', 'ad0c589b'], led: ['7d5ac8c5', 'c5553683', 'ad0c589b'] };   // corpus_hashes.txt
+  var DIGEST = { estop: 0x3bb958ea, led: 0xfd1a03f5 };   // each model's own digest, from `scav dump --hash`
+  var f = SX.figure(sec.querySelector('[data-fig="det-hashes"]'), { caption: '<b>Hover</b> a hash for what it covers: estop and led share all but the structural hash. Below, the page computes the structural and coordinate hashes from estop\'s drawing as scav does; <b>slide</b> the drawing or <b>switch</b> the model digest to see which one moves.' });
+  var WHAT = ['<b>inputs digest</b>: the profile\'s 60 fields (packer choice, schedule and jitter seed among them), the router\'s name and version, a digest of the space requests', '<b>structural hash</b>: each route\'s point count and step directions, then each port\'s side and border depth; seeded with the model\'s own digest', '<b>coordinate hash</b>: every rectangle, route point and port position'];
   var NAMES = ['inputs', 'structural', 'coordinate'];
   var top = SX.el('div', { class: 'fig-row' });
   ['estop', 'led'].forEach(function (n) {
@@ -90,104 +100,100 @@ window.SXdetHashes = function (sec) {
     top.appendChild(box);
   });
   f.stage.appendChild(top);
-  // the stand-in demo
+  // The two geometry hashes, computed as layout_structural_hash and layout_coordinate_hash do.
   var dx = 0, model = 'estop';
   var demo = SX.el('div', { style: { marginTop: '14px', paddingTop: '10px', borderTop: '1px solid var(--border)' } });
   var ctrl = SX.el('div', { class: 'ctrl' });
   ctrl.appendChild(SX.slider({ label: 'translate right by', min: 0, max: 256, step: 16, value: 0, format: function (v) { return v + ' units'; }, onInput: function (v) { dx = v; calc(); } }).el);
-  ctrl.appendChild(SX.choice({ options: [{ value: 'estop', label: "estop's model" }, { value: 'led', label: "led's model" }], value: model, onChange: function (v) { model = v; calc(); } }).el);
+  ctrl.appendChild(SX.choice({ options: [{ value: 'estop', label: "estop's model digest" }, { value: 'led', label: "led's model digest" }], value: model, onChange: function (v) { model = v; calc(); } }).el);
   var out = SX.el('div', { style: { fontFamily: 'var(--mono)', fontSize: '14px', display: 'flex', gap: '18px', flexWrap: 'wrap', margin: '6px 0' } });
   demo.appendChild(ctrl); demo.appendChild(out); f.stage.appendChild(demo);
-  var base = { s: null, c: null };
-  function structural(g, m) {
-    var seed = D.xxh32(D.chars(JSON.stringify(m.states.map(function (s) { return s.name; })) + JSON.stringify(m.transitions.map(function (t) { return [t.src, t.dst, t.label]; }))), 0);
-    var w = [], byFrame = {};
-    g.states.forEach(function (s) { (byFrame[s.parent_sub] = byFrame[s.parent_sub] || []).push(s); });
-    Object.keys(byFrame).sort().forEach(function (fr) {
-      var ss = byFrame[fr], xs = ss.map(function (s) { return s.rect[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
-      ss.forEach(function (s) {                               // rank from sorted distinct x, position by y within the column
-        var col = ss.filter(function (o) { return o.rect[0] === s.rect[0]; }).sort(function (a, b) { return a.rect[1] - b.rect[1]; });
-        w.push(s.id, xs.indexOf(s.rect[0]), col.indexOf(s));
-      });
-    });
+  function tok(a, b) { return b > a ? 2 : b < a ? 0 : 1; }
+  function structural(g, seed) {
+    var w = [];
     g.trans.forEach(function (t) {
-      (t.ports || []).forEach(function (p) { w.push(p.side); });
-      var P = t.points || [];
-      for (var k = 0; k + 1 < P.length; k++) w.push(Math.sign(P[k + 1][0] - P[k][0]) * 3 + Math.sign(P[k + 1][1] - P[k][1]));
+      var P = t.points || []; w.push(P.length);
+      for (var k = 0; k + 1 < P.length; k++) w.push(tok(P[k][0], P[k + 1][0]) * 3 + tok(P[k][1], P[k + 1][1]));
     });
+    g.trans.forEach(function (t) { (t.ports || []).forEach(function (p) { w.push(p.side, p.depth); }); });
     return D.xxh32(w, seed);
   }
   function coordinate(g, dx) {
     var w = [];
-    g.states.forEach(function (s) { w.push(s.rect[0] + dx, s.rect[1], s.rect[2], s.rect[3]); });
-    g.trans.forEach(function (t) { (t.points || []).forEach(function (p) { w.push(p[0] + dx, p[1]); }); (t.ports || []).forEach(function (p) { w.push((p.at || 0) + (p.side < 2 ? 0 : dx), p.depth || 0); }); });
+    ['rect', 'before', 'after', 'lead', 'trail'].forEach(function (k) { g.states.forEach(function (s) { w.push(s[k][0] + dx, s[k][1], s[k][2], s[k][3]); }); });
+    g.subs.forEach(function (m) { w.push(m.rect[0] + dx, m.rect[1], m.rect[2], m.rect[3]); });
+    w.push(g.box[0] + dx, g.box[1], g.box[2], g.box[3]);
+    g.trans.forEach(function (t) { (t.points || []).forEach(function (p) { w.push(p[0] + dx, p[1]); }); });
+    g.trans.forEach(function (t) { (t.ports || []).forEach(function (p) { w.push(p.at[0] + dx, p.at[1]); }); });
     return D.xxh32(w, 0);
   }
   function calc() {
-    var g = model === 'estop' ? estop : led, s = structural(g, models[model]), c = coordinate(g, dx);
-    if (base.s == null) { base.s = s; base.c = c; }
+    var s = D.hex(structural(estop, DIGEST[model])), c = D.hex(coordinate(estop, dx));
     out.innerHTML = '';
-    [['structural (stand-in)', s, base.s], ['coordinate (stand-in)', c, base.c]].forEach(function (x) {
-      var moved = x[1] !== x[2];
-      out.appendChild(SX.el('span', { style: { padding: '2px 8px', borderRadius: '6px', background: moved ? 'color-mix(in srgb, var(--hl) 22%, transparent)' : 'var(--surface-2)' } }, SX.el('span', { style: { color: 'var(--text-muted)' }, text: x[0] + ' ' }), D.hex(x[1]), SX.el('span', { style: { color: 'var(--text-secondary)', fontFamily: 'var(--sans)', fontSize: '12.5px' }, text: moved ? '  changed' : '  unchanged' })));
+    [['structural', s, GOLD[model][1]], ['coordinate', c, GOLD.estop[2]]].forEach(function (x) {
+      var same = x[1] === x[2], who = x[0] === 'structural' ? model : 'estop';
+      out.appendChild(SX.el('span', { style: { padding: '2px 8px', borderRadius: '6px', background: same ? 'var(--surface-2)' : 'color-mix(in srgb, var(--hl) 22%, transparent)' } }, SX.el('span', { style: { color: 'var(--text-muted)' }, text: x[0] + ' ' }), x[1], SX.el('span', { style: { color: 'var(--text-secondary)', fontFamily: 'var(--sans)', fontSize: '12.5px' }, text: same ? '  = ' + who + '\'s golden' : '  moved' })));
     });
-    out.appendChild(SX.el('span', { class: 'note', style: { fontFamily: 'var(--sans)' }, text: '(compared with estop at its own position)' }));
+    out.appendChild(SX.el('span', { class: 'note', style: { fontFamily: 'var(--sans)' }, text: 'estop\'s drawing; led\'s is the same geometry' }));
   }
   calc();
 };
 </script>
 <script>
-// Figure: brew's 16 rows on the pool at each selftest thread count, under injected delays.
+// Figure: the 8 rows fast lays out for brew, on the pool at each thread count, under simulated delays.
 window.SXdetThreads = function (sec) {
-  var B = SX.data('rows').charts.brew, rows = B.rows;
-  var low = Math.min.apply(null, rows.map(function (r) { return r.searched.cost.t2; }));
-  var tied = rows.filter(function (r) { return r.searched.cost.t2 === low; }).map(function (r) { return r.row; });
-  var f = SX.figure(sec.querySelector('[data-fig="det-threads"]'), { caption: '<b>Pick a thread count</b> and <b>reseed the delays</b>. Rows ' + tied.slice(0, -1).join(', ') + ' and ' + tied[tied.length - 1] + ' tie: merging in row order always picks row ' + tied[0] + ', merging in finish order does not.' });
-  var COUNTS = [1, 2, 3, 5, 8, 13, 16], threads = 3, seed = 1;
+  var B = SX.data('rows').charts.brew, rows = B.rows, H = SXdet;
+  function less(a, b) { return a.t0 !== b.t0 ? a.t0 < b.t0 : a.t2 < b.t2; }
+  var COST = rows.map(function (r) { return r.unsearched.cost; });
+  var index = 0; COST.forEach(function (c, i) { if (less(c, COST[index])) index = i; });   // least cost, ties to the lower row
+  var tied = rows.filter(function (r, i) { return !less(COST[index], COST[i]); }).map(function (r) { return r.row; });
+  var apart = rows.filter(function (r) { return tied.indexOf(r.row) >= 0 && r.searched.hash.coordinate !== rows[index].searched.hash.coordinate; }).map(function (r) { return r.row; });
+  var f = SX.figure(sec.querySelector('[data-fig="det-threads"]'), { caption: '<b>Pick a thread count</b> and <b>reseed the delays</b>, which are simulated. <code>fast</code> lays out brew\'s ' + rows.length + ' rows unsearched and searches the cheapest. Rows ' + tied.slice(0, -1).join(', ') + ' and ' + tied[tied.length - 1] + ' tie: picking in row order always takes row ' + tied[0] + ', picking in finish order does not' + (apart.length ? ', and rows ' + apart.join(' and ') + ' search to a different drawing.' : '.') });
+  var COUNTS = [1, 2, 3, 5, 8, 13], threads = 8, seed = 3;
   var tc = SX.choice({ options: COUNTS.map(function (n) { return { value: n, label: n + (n === 1 ? ' thread' : '') }; }), value: threads, onChange: function (v) { threads = v; draw(); } });
   f.ctrl.appendChild(tc.el);
   f.ctrl.appendChild(SX.button('Reseed delays', function () { seed++; draw(); }));
   var seedOut = SX.el('span', { class: 'readout' }); f.ctrl.appendChild(seedOut);
-  var COST = rows.map(function (r) { return r.searched.cost.t2; });
-  var GROUPS = COST.filter(function (c, i, a) { return a.indexOf(c) === i; }).sort(function (a, b) { return a - b; });
+  var T2 = COST.map(function (c) { return c.t2; });
+  var GROUPS = T2.filter(function (c, i, a) { return a.indexOf(c) === i; }).sort(function (a, b) { return a - b; });
   function rnd(s, k, shard) { var x = (Math.imul(s, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA77) ^ Math.imul(shard + 1, 0xC2B2AE3D)) >>> 0; x ^= x >>> 16; x = Math.imul(x, 0x7FEB352D) >>> 0; x ^= x >>> 15; x = Math.imul(x, 0x846CA68B) >>> 0; x ^= x >>> 16; return x >>> 0; }
   function schedule(n) {
     var dur = rows.map(function (r, i) { return 60 + (rnd(seed, 0, i) % 64) + (rnd(seed, 1, i) % 4096) / 64; });
     var free = []; for (var t = 0; t < n; t++) free.push(0);
     var runs = [];
-    for (var i = 0; i < rows.length; i++) {                  // lowest unclaimed shard to the first free thread
+    for (var i = 0; i < rows.length; i++) {                  // the next row to the first free thread
       var best = 0; for (t = 1; t < n; t++) if (free[t] < free[best]) best = t;
-      runs.push({ row: i, thread: best, start: free[best], end: free[best] + dur[i] });
+      runs.push({ i: i, thread: best, start: free[best], end: free[best] + dur[i] });
       free[best] += dur[i];
     }
     return runs;
   }
+  function costText(c) { return (c.t0 ? 't0 ' + c.t0 + ' · ' : '') + 't2 ' + SX.fmt(c.t2); }
   function draw() {
     seedOut.textContent = 'delay seed ' + seed;
     var runs = schedule(threads), end = Math.max.apply(null, runs.map(function (r) { return r.end; }));
-    var W = 1000, laneH = threads > 8 ? 18 : 26, m = { l: 70, r: 16, t: 8, b: 26 }, H = m.t + m.b + laneH * threads;
+    var W = 1000, laneH = threads > 8 ? 18 : 26, m = { l: 70, r: 16, t: 8, b: 26 }, Ht = m.t + m.b + laneH * threads;
     var X = function (v) { return m.l + v / end * (W - m.l - m.r); };
-    var svg = SX.svg('svg', { viewBox: '0 0 ' + W + ' ' + H, style: { width: '100%', height: 'auto', font: '11.5px ' + SX.css('--sans') } });
+    var svg = SX.svg('svg', { viewBox: '0 0 ' + W + ' ' + Ht, style: { width: '100%', height: 'auto', font: '11.5px ' + SX.css('--sans') } });
     for (var t = 0; t < threads; t++) svg.appendChild(SX.svg('text', { x: m.l - 8, y: m.t + t * laneH + laneH * 0.65, 'text-anchor': 'end', fill: SX.css('--text-secondary'), text: 'thread ' + (t + 1) }));
-    svg.appendChild(SX.svg('text', { x: (W + m.l) / 2, y: H - 6, 'text-anchor': 'middle', fill: SX.css('--text-muted'), text: 'simulated time →' }));
+    svg.appendChild(SX.svg('text', { x: (W + m.l) / 2, y: Ht - 6, 'text-anchor': 'middle', fill: SX.css('--text-muted'), text: 'simulated time →' }));
     runs.forEach(function (r) {
-      var y = m.t + r.thread * laneH, col = SX.css('--series-' + (GROUPS.indexOf(COST[r.row]) + 1));
+      var y = m.t + r.thread * laneH, col = SX.css('--series-' + (GROUPS.indexOf(T2[r.i]) + 1));
       var rect = SX.svg('rect', { x: X(r.start) + 0.5, y: y + 2, width: Math.max(X(r.end) - X(r.start) - 1, 1), height: laneH - 4, rx: 3, fill: col, 'fill-opacity': 0.85 });
       svg.appendChild(rect);
-      if (X(r.end) - X(r.start) > 22) svg.appendChild(SX.svg('text', { x: (X(r.start) + X(r.end)) / 2, y: y + laneH * 0.66, 'text-anchor': 'middle', fill: SX.css('--text-primary'), 'pointer-events': 'none', text: r.row }));
-      SX.tipOn(rect, '<b>row ' + r.row + '</b> on thread ' + (r.thread + 1) + '<br>converged t2 ' + SX.fmt(COST[r.row]) + '<br><span class="m">finished ' + (runs.filter(function (q) { return q.end < r.end; }).length + 1) + ' of 16</span>');
+      if (X(r.end) - X(r.start) > 22) svg.appendChild(SX.svg('text', { x: (X(r.start) + X(r.end)) / 2, y: y + laneH * 0.66, 'text-anchor': 'middle', fill: SX.css('--text-primary'), 'pointer-events': 'none', text: rows[r.i].row }));
+      SX.tipOn(rect, '<b>row ' + rows[r.i].row + '</b> on thread ' + (r.thread + 1) + '<br>unsearched ' + costText(COST[r.i]) + '<br><span class="m">finished ' + (runs.filter(function (q) { return q.end < r.end; }).length + 1) + ' of ' + rows.length + '</span>');
     });
-    var byEnd = runs.slice().sort(function (a, b) { return a.end - b.end || a.row - b.row; });
-    var arrival = null; byEnd.forEach(function (r) { if (arrival == null || COST[r.row] < COST[arrival]) arrival = r.row; });
-    var index = 0; COST.forEach(function (c, i) { if (c < COST[index]) index = i; });
-    var g = rows[index].searched, hx = function (v) { return ('0000000' + (v >>> 0).toString(16)).slice(-8); };
+    var byEnd = runs.slice().sort(function (a, b) { return a.end - b.end || a.i - b.i; });
+    var arrival = null; byEnd.forEach(function (r) { if (arrival == null || less(COST[r.i], COST[arrival])) arrival = r.i; });
+    var hx = function (v) { return H.hex(v); }, g = rows[index].searched, a = rows[arrival].searched;
     f.stage.innerHTML = '';
-    f.stage.appendChild(SX.el('div', { class: 'legend' }, GROUPS.map(function (c, k) { return SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--series-' + (k + 1) + ')' } }), 'converges to ' + SX.fmt(c)); })));
+    f.stage.appendChild(SX.el('div', { class: 'legend' }, GROUPS.map(function (c, k) { return SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--series-' + (k + 1) + ')' } }), 'unsearched ' + costText(COST[T2.indexOf(c)])); })));
     f.stage.appendChild(svg);
     var tbl = SX.el('table', { class: 'sx-table', style: { fontSize: '13.5px' } });
-    tbl.appendChild(SX.el('tr', null, SX.el('th', { text: 'reduction' }), SX.el('th', { text: 'picks' }), SX.el('th', { text: 'drawing hashes, real text (structural · coordinate)' })));
-    tbl.appendChild(SX.el('tr', { class: 'hl' }, SX.el('td', { text: 'scav: argmin in row order, ties to the lower row' }), SX.el('td', { text: 'row ' + index + ' (' + SX.fmt(COST[index]) + ')' }), SX.el('td', null, SX.el('code', { text: hx(g.hash.structural) + ' · ' + hx(g.hash.coordinate) }))));
-    tbl.appendChild(SX.el('tr', null, SX.el('td', { text: 'first least cost to finish (not scav)' }), SX.el('td', { text: 'row ' + arrival + (arrival !== index ? ' (moved with the schedule)' : '') }), SX.el('td', { class: 'note', text: 'a pick that varies with threads would fail the determinism class' })));
+    tbl.appendChild(SX.el('tr', null, SX.el('th', { text: 'pick' }), SX.el('th', { text: 'row' }), SX.el('th', { text: 'searched, it ships (real text: structural · coordinate)' })));
+    tbl.appendChild(SX.el('tr', { class: 'hl' }, SX.el('td', { text: 'scav: least cost in row order, ties to the lower row' }), SX.el('td', { text: 'row ' + rows[index].row }), SX.el('td', null, SX.el('span', { text: costText(g.cost) + ' · ' }), SX.el('code', { text: hx(g.hash.structural) + ' · ' + hx(g.hash.coordinate) }))));
+    tbl.appendChild(SX.el('tr', null, SX.el('td', { text: 'first least cost to finish (not scav)' }), SX.el('td', { text: 'row ' + rows[arrival].row + (arrival !== index ? ' (moved with the schedule)' : '') }), SX.el('td', null, SX.el('span', { text: costText(a.cost) + ' · ' }), SX.el('code', { text: hx(a.hash.structural) + ' · ' + hx(a.hash.coordinate) }))));
     f.stage.appendChild(tbl);
   }
   draw();

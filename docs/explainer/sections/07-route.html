@@ -11,9 +11,11 @@
   <ul>
     <li>a port whose far end lies on the frame's other side has its edge reversed, moving it to the opposite border;</li>
     <li>a port on its own transition's state whose far end lies further away across the ranks than along them moves to the top or bottom border facing it, if that border is unobstructed and free. A port whose end is pinned is never turned;</li>
-    <li>a port on a <a href="#decorations">lined face</a>, one that a band of its state covers, moves to the opposite border, else to a top or bottom border its joined state can see. No port is ever turned onto a lined face.</li>
+    <li>a port on a <a href="#decorations">lined face</a>, one that a band of its state covers, or on a face toward a live sibling region, moves to the opposite border, else to a top or bottom border its joined state can see. No port on a state is ever turned onto such a face;</li>
+    <li>an end on the inside of its frame's border moves off a lined rank border onto the other one, if that is unlined.</li>
   </ul>
-  <p>A slot starts on its border at its boundary node's coordinate. Phase 3 then slides it along its face, level with the point across it on its outer side: the next end for a slot the route leaves by, the previous end for one it enters by, where that end is another port slot, a bend node or an inner-face end. A box end never moves a slot, since the router seats a box end level with the slot where the box's face allows. The slot stays at its node where that spot is within one pad of a corner, within the box clearance of a band lining the face, or within the route clearance of, or past, another slot on that face. Every slot is decided while planning, before any frame routes, so both frames meeting at a slot see the same point.</p>
+  <p>A slot starts on its border at its boundary node's coordinate. Phase 3 then slides it along its face, level with the point across it on its outer side: the next end for a slot the route leaves by, the previous end for one it enters by, where that end is another port slot, a bend node or an inner-face end. A box end never moves a slot, since the router seats a box end level with the slot where the box's face allows. The slot stays at its node where that spot is within one pad of a corner, in an <a href="#decorations">occupied span</a>, within the box clearance of a band lining the face, within the route clearance of, or past, another slot on that face, or outside its region's share of the face, which ends a route clearance short of the middle of the gap to a sibling region. Every slot is decided while planning, before any frame routes, so both frames meeting at a slot see the same point.</p>
+  <p>A route between two regions of one state crosses at a <b>divider port</b> (see <a href="#decompose">decomposition</a>). Its slot sits on the <b>divider</b>, the line down the middle of the gap between the regions, level with the first of three points that has room there: the source region's boundary node, the target region's, and the point the route reaches the divider from. Ends on one divider keep <code>seat_pitch</code> apart where it has room, else the route clearance. They stay a route clearance inside the gap's ends and are never level with another state at the gap's edge; the state the route meets next they meet level where there is room. With no gap between the regions, the slot sits on the source region's border at its node. An end inside a frame's border that a sibling region blocks also moves onto the divider.</p>
 
   <h3>Which face an end leaves by</h3>
   <p>The <b>separation rule</b> seats each end on a face of its box: the axis on which the far end lies further <em>outside</em> the box wins (a tie goes to x), and the nearer border on that axis is the face. The seat is the far end's projection onto the face, held off the corners. <b>Inscribed glyphs</b> (discs, diamonds) take the face's midpoint.</p>
@@ -30,26 +32,31 @@
     <li><b>Ring points</b>: an end is pushed out by the clearance, and the leg back to the box is emitted, not searched, so it is perpendicular for free.</li>
   </ul>
   <div data-fig="route-astar"></div>
-  <p>A chained segment's bend nodes are waypoints the route must pass, leg by leg. Each frame's obstacles are its live states except the ones the route lives inside, plus the bands and loop rooms of those it lives inside; <b>walls</b> keep a route inside the state it is drawn in.</p>
+  <p>A chained segment's bend nodes are waypoints the route must pass, leg by leg. Each frame's obstacles are its live states except the ones the route lives inside, plus the bands and loop rooms of those it lives inside; <b>walls</b> keep a route inside the state it is drawn in. The gap beside a region is a wall for that region's routes, unless one of its nets ends beyond the gap.</p>
 
   <h3>Seating passes</h3>
-  <p>Every seat is chosen before any net is searched, because two ends wanting one seat is a question about the pair. Six passes run in order:</p>
+  <p>A <b>seat</b> is where one route end meets a box face. Every seat is chosen before any net is searched, because two ends wanting one seat is a question about the pair. Seven passes run in order:</p>
   <ol>
     <li><b>Attach</b>: seat each end by the separation rule or its end pin; both ends of an outer self-loop take the face of its state that the fewest other ends use.</li>
     <li><b>Reface</b> (glyphs): when an arrival and a departure want one midpoint, move the one with more to gain to another face.</li>
     <li><b>Align</b>: put both ends of a net between parallel faces on one coordinate, so one straight segment fits; a net with label room reserved takes the low end, and corridor nets are skipped.</li>
-    <li><b>Spread</b>: split ends sharing a point by direction of travel, a line of text apart where the face has room, else closer; repeat until nothing moves.</li>
-    <li><b>Separate</b>: push apart legs on different boxes that run closer than a line of text (fans exempt).</li>
-    <li><b>Loop</b>: put an outer self-loop's two ends a line of text apart about the middle of the widest run of its face that no other seat stands in.</li>
+    <li><b>Spread</b>: on each face, part seats nearer than <code>seat_pitch</code>, the larger of the route clearance and a line of text, or space them as evenly as the face holds. Ends that shared a point split by direction of travel, so no two ends on a box share a point. A seat on a straight leg, level with its port or running to a glyph or to a face holding other seats, stays, and the others part around it. Faces are swept until nothing moves. An inscribed glyph's ends keep its one midpoint.</li>
+    <li><b>Separate</b>: push apart, along their faces, legs on different boxes that run alongside closer than a line of text; nets sharing a box are exempt.</li>
+    <li><b>Loop</b>: put an outer self-loop's two ends a line of text apart about the middle of the widest run of its face that no other seat stands in and no occupied span covers.</li>
+    <li><b>Occupied</b>: move any other end inside an <a href="#decorations">occupied span</a> to its face's nearest free position, else to the free position on another face nearest its aim; a far end level with it on a parallel face moves with it.</li>
   </ol>
-  <p>After the six passes, no seat lies in an <a href="#decorations">occupied span</a>. An outer self-loop is seated in a run clear of them, and any other end inside one moves to its face's nearest free position, else to the free position on another face nearest its aim; a far end level with it on a parallel face moves with it.</p>
+  <p>Two passes run after routing:</p>
+  <ul>
+    <li><b>Slide</b>: a departure seated at a corner of its face, with its far end beyond the face, is routed again from each free point along the face with every other route shut, and keeps the cheaper route, counting a crossing as a bend.</li>
+    <li><b>Order</b>: on a face where two ends shared a point before the spread, the ends are reordered by the way their routes actually leave, so no leg to an end's nearest bend crosses another.</li>
+  </ul>
   <div data-fig="route-seats"></div>
 
   <h3>Nudging lanes apart</h3>
   <p><b>Nudging</b> spreads routes that run alongside each other, per frame and again over the whole chart.</p>
   <ul>
     <li>A <b>lane</b> is a group of overlapping parallel segments closer than the lane pitch, the larger of an em and the route clearance (<span data-p="lane_pitch"></span>).</li>
-    <li>Within a lane, segments are ordered by where they came from, and reordered where that avoids a crossing; fan-ins and fan-outs move as one bundle.</li>
+    <li>Within a lane, segments are ordered by where they came from, and reordered where that avoids a crossing. Segments whose nets coincide all the way to one end form a <b>bundle</b> and move as one. Ends on any other box take seats of their own, so bundles form at inscribed glyphs.</li>
     <li>Segments spread up to one em apart, within the room their frame and obstacles leave.</li>
     <li>A move is kept only if it creates no collapsed leg, no new overlap with a box or its bumper, no new run along a border and no new shared run; otherwise the bundle stays put. A drawing that overlaps a box is worse than any score.</li>
   </ul>
@@ -291,13 +298,14 @@
 (function () {
   'use strict';
   var F = window.SXF, U = F.ru;
-  var PASSES = ['planned', 'attach', 'reface', 'align', 'spread', 'separate', 'loop', 'routed'], LAST = PASSES.length - 1;
+  var PASSES = ['planned', 'attach', 'reface', 'align', 'spread', 'separate', 'loop', 'occupied', 'slide', 'order', 'routed'], LAST = PASSES.length - 1;
+  var AFTER = { slide: 1, order: 1 };  // passes that run after routing
   function styled(n, st) { Object.assign(n.style, st); return n; }
   F.route['route-seats'] = function (host) {
     var S = SX.data('stages'), B = S && S.brew;
     if (!B) { host.appendChild(SX.el('p', { class: 'note', text: 'stages.json is missing.' })); return; }
     var geom = B.geometry, nets = B.routing.nets;
-    var f = SX.figure(host, { caption: '<b>brew\'s seats, pass by pass</b>, from the trace. <b>Step</b> through the passes; orange dots moved in this pass, and <b>hover</b> gives the numbers.' });
+    var f = SX.figure(host, { caption: '<b>Step</b> through the passes and <b>hover</b> a dot for its numbers. This is brew\'s seats, pass by pass, from the trace: orange dots moved in this pass. Slide and order run after routing.' });
     var host2 = SX.el('div'), log = SX.el('div', { class: 'note', style: { minHeight: '3.8em' } });
     f.stage.appendChild(host2); f.stage.appendChild(log);
     function label(n) { var t = geom.trans[n.trans]; return (t.src_path.replace(/^.*\//, '').replace('$initial', 'initial') + ' → ' + t.dst_path.replace(/^.*\//, '').replace('$final', 'final')) + (t.label ? ' "' + t.label + '"' : ''); }
@@ -329,7 +337,7 @@
       });
       if (k === 0) log.textContent = nets.length + ' nets planned between node centres (and port points, none in brew). The internal Pumping → Pumping is a loop drawn in Pumping\'s own room, not a net.';
       else if (k === LAST) log.textContent = 'The routed polylines, nudged, each ending on its border, labels placed.';
-      else log.innerHTML = moves.length ? '<b>' + PASSES[k] + '</b> moved ' + moves.length + (moves.length === 1 ? ' end' : ' ends') + ':<br>' + moves.join('<br>') : '<b>' + PASSES[k] + '</b> moved nothing in brew.';
+      else log.innerHTML = (AFTER[PASSES[k]] ? 'After routing, ' : '') + (moves.length ? '<b>' + PASSES[k] + '</b> moved ' + moves.length + (moves.length === 1 ? ' end' : ' ends') + ':<br>' + moves.join('<br>') : '<b>' + PASSES[k] + '</b> moved nothing in brew.');
     } });
     f.ctrl.appendChild(st.el);
   };

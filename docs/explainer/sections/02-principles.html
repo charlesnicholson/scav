@@ -4,7 +4,7 @@
   <p class="lede">A drawing is a pure function of chart, space requests and profile, computed in integers, so the same inputs give the same bytes everywhere.</p>
 
   <h3>A pure function</h3>
-  <p>Layout reads <code>(model, space requests, profile)</code> and nothing else: no warm start from a previous layout, no persisted cache, no quick mode. scav does keep <b>memos</b>, but each is keyed on every value its step reads, so a hit returns exactly what the computation would; like the thread count, a memo changes only the wall clock.</p>
+  <p>Layout reads <code>(model, space requests, profile)</code> and nothing else: no warm start from a previous layout, no persisted cache, no quick mode. There is one default, the <a href="#fast"><code>fast</code> schedule</a>, and its budgets are counts, never time. scav does keep <b>memos</b>, but each is keyed on every value its step reads, so a hit returns exactly what the computation would; like the thread count, a memo changes only the wall clock.</p>
   <p>Stability comes from construction, not memory: each stage preserves order, every tie is broken by a total order, and document order drives reading order. A small edit can still cascade; the remedy is an author's pin, not a memory of the last layout.</p>
 
   <h3>The integer grid</h3>
@@ -15,7 +15,7 @@
     <li>Square roots use an integer <code>isqrt</code>, ratios are compared by cross-multiplying, and intersection tests use <code>orient2d</code> signs, never a constructed point.</li>
   </ul>
   <div data-fig="principles-ruler"></div>
-  <p>The 2,000-state stress chart fits about 3× inside the domain; if charts outgrow it, the grid coarsens to 1/8 pt rather than widening the integers.</p>
+  <p>A 2,000-state chart with real text uses about a third of the domain. If charts outgrow it, the grid coarsens rather than the integers widen. Whether to coarsen to 1/8 pt is open: text-heavy synthetic charts already reach the domain's edge.</p>
 
   <h3>The determinism contract</h3>
   <p>Any conforming C++20 toolchain must produce the same bytes; <a href="#determinism">determinism</a> shows how that is tested. Four rules make it hold:</p>
@@ -23,7 +23,7 @@
     <li><b>The thread count never reaches the output.</b> Work is cut into <b>shards</b> whose count depends only on the model. One process-wide pool runs them: the first free thread takes the lowest unclaimed shard of the deepest open job. Each shard writes its own slot, and results merge in index order.</li>
     <li><b>Reductions are associative</b>, such as <code>argmin(value, index)</code>; saturating addition is banned because it is not.</li>
     <li><b>Every comparator is a total order</b>, and every sort that reaches the output is stable; <code>std::sort</code> is banned.</li>
-    <li><b>No randomness</b> in layout or search. Constructs whose behaviour varies by platform are banned: variable-width integers in values, <code>std::hash</code>, iterating unordered containers, pointer keys, <code>&lt;random&gt;</code>, <code>&lt;cmath&gt;</code>, <code>/</code> and <code>%</code> on negatives, locale formatting, bitfields.</li>
+    <li><b>Randomness is a hash, never a generator's state.</b> Its one use is a nonzero <code>jitter_seed</code>, which adds a small hash of the seed and each move to how <a href="#search">the search</a> ranks improving moves, so near-ties break another way; the default is 0. Constructs whose behaviour varies by platform are banned: variable-width integers in values, <code>std::hash</code>, iterating unordered containers, pointer keys, <code>&lt;random&gt;</code>, <code>&lt;cmath&gt;</code>, <code>/</code> and <code>%</code> on negatives, locale formatting, bitfields.</li>
   </ul>
   <div data-fig="principles-shards"></div>
 

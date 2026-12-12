@@ -35,22 +35,23 @@
   <h3>The model</h3>
   <ul>
     <li>A <b>state</b> may hold <b>submachines</b> of further states. With one or more it is <b>composite</b>; with two or more it is <b>concurrent</b>, and its submachines (<b>regions</b>) run together, drawn side by side with a dashed divider.</li>
-    <li>Every kind but <code>Normal</code> is a <b>pseudostate</b>: initial, final, choice, junction, fork, join, history, deep history. <code>trans * -&gt; X</code> creates an initial and <code>trans X -&gt; *</code> a final. Layout draws a pseudostate as a small box at its kind's minimum size: on the <code>readable</code> profile, 224 × 224 <a href="#principles">grid units</a> for initial or final, 320 × 320 for a choice, 64 × 960 for a fork or join bar.</li>
-    <li>A <b>transition</b> joins any two states. If its ends lie in different submachines it is <b>hierarchy-crossing</b>. A transition between two regions of one state is drawn directly, not through the parent: scav draws topology, not execution paths.</li>
+    <li>Every kind but <code>Normal</code> is a <b>pseudostate</b>: initial, final, choice, junction, fork, join, history, deep history. <code>trans * -&gt; X</code> creates an initial and <code>trans X -&gt; *</code> a final. Layout draws a pseudostate as a small box at its kind's minimum size: on the <code>readable</code> profile, 224 × 224 <a href="#principles">grid units</a> for initial or final, 320 × 320 for a choice, 64 × 960 for a fork or join bar (960 × 64 in a frame whose ranks run down).</li>
+    <li>A <b>transition</b> joins any two states. If its ends lie in different submachines it is <b>hierarchy-crossing</b>. A transition between two regions of one state crosses the divider between them directly, not through the parent, unless it is written <code>external</code>: scav draws topology, not execution paths.</li>
     <li>The model is flat arrays of records, each traceable to its source statement.</li>
   </ul>
 
   <div data-fig="intro-anatomy"></div>
 
   <h3>Transition kinds</h3>
-  <p>A transition's kind decides whether its arrow crosses the source's border.</p>
+  <p>A transition's kind decides which borders its arrow crosses. A transition written with no kind has the default kind.</p>
   <table class="sx-table">
     <tr><th>kind</th><th>the source's border</th><th>a self-transition</th></tr>
-    <tr><td><code>external</code> (default)</td><td>crossed</td><td>a loop outside the box</td></tr>
+    <tr><td>default</td><td>crossed</td><td>a loop outside the box</td></tr>
+    <tr><td><code>external</code></td><td>crossed</td><td>a loop outside the box</td></tr>
     <tr><td><code>internal</code></td><td>not crossed: the route starts on its inner face</td><td>a loop inside the box</td></tr>
     <tr><td><code>local</code></td><td>as <code>internal</code></td><td>a loop inside the box</td></tr>
   </table>
-  <p>When the destination encloses the source, the route ends on the destination's inner face, whatever the kind.</p>
+  <p>The default and <code>external</code> differ in two places, both listed in <a href="#decompose">decompose</a>. When the ends sit apart inside one composite, other than as siblings in one submachine, <code>external</code> leaves that composite and re-enters it, and the default stays inside. When the destination encloses the source, the default ends on the destination's inner face, and <code>external</code> leaves the destination and ends on its outer border.</p>
 
   <h3>The <code>.scav</code> format</h3>
   <ul>
@@ -63,14 +64,14 @@
 
   <h3>Layout is a library</h3>
   <p>scav owns the model, the layout, and what layout and drawing must agree on: the draw list, space requests and text metrics. The application owns appearance and the render loop. The interface is a flat <code>extern "C"</code> ABI with no callbacks, shipped as <code>libscav</code> with Python bindings; its main user is a build system running <code>scav render</code>, <code>scav fmt --check</code> and <code>scav check</code>.</p>
-  <p>Layout's only inputs are the model, a <b>profile</b> of 52 integer settings, and three tables of <b>space requests</b>. It never sees a font or a string.</p>
+  <p>Layout's only inputs are the model, a <b>profile</b> of 60 integer settings, and three tables of <b>space requests</b>. It never sees a font or a string.</p>
   <ul>
     <li><code>BoxSpace</code>, per state and submachine: the width its text needs, and four bands around its children: above, below, before and after.</li>
     <li><code>PathClear</code>, per transition: the least length of each end leg, for the arrowhead.</li>
     <li><code>PathBox</code>, zero or more per transition: a <a href="#labels">label</a> box to place along the route.</li>
   </ul>
   <p>The application measures its text with scav's metrics, fills the tables, and calls <code>scav_layout_run</code>, which rejects bad input rather than clamping it. It draws the returned geometry with scav's SVG back end or its own.</p>
-  <div class="callout why"><span class="t">Scale</span>The design target is 2,000 states, 5,000 transitions and nesting 16 deep. The examples here are twelve hand-written charts, from the 3-state <code>estop</code> to <code>bottler</code>, nested six deep.</div>
+  <div class="callout why"><span class="t">Scale</span>The design target is 2,000 states, 5,000 transitions and nesting 16 deep. The examples here are nine of the 14 hand-written corpus charts, from the 3-state <code>estop</code> to <code>bottler</code>, nested six deep.</div>
 </section>
 <script>
 SX.register('intro', function (sec) {
@@ -256,17 +257,17 @@ SX.register('intro', function (sec) {
       brew: {
         composite: { states: [3], text: '<b>Composite state.</b> <code>Brewing</code> holds two submachines, so it is concurrent. Its box is its packed submachines, its header and a 128-unit pad.' },
         region: { subs: [1, 2], text: '<b>Region.</b> One submachine of a concurrent state, laid out as its own <a href="#decompose">frame</a>. The renderer does not draw the dashed rectangle.' },
-        divider: { subdraw: [2], text: '<b>Region divider.</b> Drawn midway across the 192-unit gap (<code>sub_sep</code>) between sibling regions.' },
-        initial: { states: [8, 9, 10], text: '<b>Initial pseudostate.</b> Created by <code>trans * -&gt; Off</code>; seated one <code>rank_sep</code> before the state it enters, level with it.' },
+        divider: { subdraw: [2], text: '<b>Region divider.</b> Drawn midway across the 192-unit gap (<code>sub_sep</code>) between sibling regions. The gap is a wall: a transition between the regions crosses it only at its port, square to the divider.' },
+        initial: { states: [8, 9, 10], text: '<b>Initial pseudostate.</b> Created by <code>trans * -&gt; Off</code>; seated one <code>rank_sep</code> before the state it enters, so its arrow runs straight. A reverse pin on its arrow seats it one rank after the state instead.' },
         choice: { states: [2], text: '<b>Choice pseudostate.</b> A diamond in its box; routes meet it at a face midpoint.' },
         final: { states: [11], text: '<b>Final pseudostate.</b> <code>trans Standby -&gt; * "descale overdue"</code> creates one, drawn as a ringed disc.' },
         label: { trans: [9], boxes: [9], text: '<b>Transition label.</b> A requested box (<code>PathBox</code>) hung off its route by a 96-unit leader. The dashed outline is the placed box.' },
-        internal: { trans: [6], boxes: [6], text: '<b>Internal transition.</b> It never crosses <code>Pumping</code>\'s border, so it is a loop inside the state: out of its right border from inside and back, with its label beside it, in room reserved inside the state.' }
+        internal: { trans: [6], boxes: [6], text: '<b>Internal transition.</b> It never crosses <code>Pumping</code>\'s border, so it is a loop inside the state, from its border inward and back, with its label beside it in room reserved inside the state. The search picks the face it sits on.' }
       },
       tcp: {
         composite: { states: [4], text: '<b>Composite state.</b> <code>Established</code> holds <code>inbound</code> and <code>outbound</code>, which close independently, so it is concurrent.' },
         region: { subs: [1, 2], text: '<b>Region.</b> One submachine of a concurrent state, laid out as its own <a href="#decompose">frame</a>. The renderer does not draw the dashed rectangle.' },
-        divider: { subdraw: [2], text: '<b>Region divider.</b> Drawn midway across the 192-unit gap (<code>sub_sep</code>) between sibling regions.' },
+        divider: { subdraw: [2], text: '<b>Region divider.</b> Drawn midway across the 192-unit gap (<code>sub_sep</code>) between sibling regions. The gap is a wall: a transition between the regions crosses it only at its port, square to the divider.' },
         initial: { states: [11, 12, 13], text: '<b>Initial pseudostate.</b> One per <code>trans * -&gt; …</code>. Each region has its own, and so does the root.' },
         choice: { states: [9], text: '<b>Choice pseudostate.</b> <code>state Closing choice</code>. Both halves of the connection arrive here from inside <code>Established</code>.' },
         port: { ports: [11, 12], trans: [11, 12], text: '<b>Port.</b> Where a route crosses a composite\'s border; <a href="#decompose">decomposition</a> cuts the route into segments here. Reported as a slot <code>{x, y, side, depth}</code>.' },
