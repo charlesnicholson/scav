@@ -212,7 +212,7 @@ struct Block {
 
 // For `count` members from `m`, the `i`th at `start + i * s`: the largest `s` from `least`
 // to `step` that keeps each within bound set `b`, and the `start` nearest the members'
-// mean; false where no `s` fits.
+// mean; false where no `s` fits or `count` is 0.
 bool fit_unit(Member const *m,
               uint32_t count,
               uint32_t b,
@@ -220,6 +220,7 @@ bool fit_unit(Member const *m,
               int32_t step,
               int32_t &s,
               int32_t &start) {
+  if (count == 0) { return false; }
   Wide most{ step };
   Wide fewest{ least };
   for (uint32_t i = 0; i < count; ++i) {

@@ -6,7 +6,9 @@
 #include "scav_pod_vector.h"
 
 #include <cstdint>
-#include <string_view>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 namespace {
 
@@ -25,6 +27,19 @@ uint64_t fingerprint_of(PodVector<uint32_t> const &key) {
   return memo_digest(key).fingerprint;
 }
 
+// Aborts the test binary on a memo collision outside `RecordCollisions`.
+void abort_on_collision(char const *name) {
+  (void)std::fprintf(stderr,
+                     "scav: memo \"%s\": two keys share a hash and fingerprint\n",
+                     name);
+  std::abort();
+}
+
+bool const ABORT_ON_COLLISION{ [] {
+  memo_test_on_collision(abort_on_collision);
+  return true;
+}() };
+
 uint32_t collisions{ 0 };
 char const *collided{ nullptr };  // the name of the memo that last reported
 
@@ -35,14 +50,14 @@ void record_collision(char const *name) {
 
 // Counts reported collisions for its lifetime instead of aborting.
 struct RecordCollisions {
-  RecordCollisions() {
+  RecordCollisions() : before{ memo_test_on_collision(record_collision) } {
     collisions = 0;
     collided = nullptr;
-    memo_test_on_collision(record_collision);
   }
-  ~RecordCollisions() { memo_test_on_collision(nullptr); }
+  ~RecordCollisions() { memo_test_on_collision(before); }
   RecordCollisions(RecordCollisions const &) = delete;
   RecordCollisions &operator=(RecordCollisions const &) = delete;
+  MemoCollision before;
 };
 
 // `find`, with the value copied out.
@@ -117,7 +132,8 @@ TEST_CASE("memo: two keys sharing a hash and fingerprint fail the key check, by 
   CHECK_FALSE(lookup(m, { 3, 4 }, got));
   CHECK(collisions == 1);
   REQUIRE(collided != nullptr);
-  CHECK(std::string_view{ collided } == "forced");
+  REQUIRE(collided != nullptr);
+  CHECK(std::strcmp(collided, "forced") == 0);
   // Past the check the probe goes on, so each key still finds its own value.
   m.insert({ 3, 4 }, { 20 });
   REQUIRE(lookup(m, { 1, 2 }, got));

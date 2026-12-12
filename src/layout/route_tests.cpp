@@ -2016,6 +2016,7 @@ TEST_CASE("route: a bounded slide search takes what the unbounded one takes") {
                                   "kiln.scav",
                                   "led.scav" };
   for (char const *g : scav::test::GAUNTLET) {
+    if (scav::test::corpus_light()) { break; }  // the gauntlet runs in the full tier
     names.push_back(std::string{ "gauntlet/" } + g);
   }
   uint64_t checked{ 0 };

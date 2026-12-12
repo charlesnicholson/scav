@@ -33,10 +33,10 @@ using MemoDigestFn = MemoDigest (*)(PodVector<uint32_t> const &key);
 MemoDigest memo_digest(PodVector<uint32_t> const &key);  // `memo_hash` and a fingerprint
 
 #ifdef SCAV_TESTING
-// Called with a memo's name when two of its keys share a hash and fingerprint; the default
-// prints the name and aborts, and null restores it.
+// Called with a memo's name when two of its keys share a hash and fingerprint; returns the
+// handler it replaces. Null reports nothing.
 using MemoCollision = void (*)(char const *name);
-void memo_test_on_collision(MemoCollision f);
+MemoCollision memo_test_on_collision(MemoCollision f);
 #endif
 
 // An open-addressed index numbering word-string keys 0, 1, 2, ... in insertion order; keys

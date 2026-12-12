@@ -8,8 +8,6 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <type_traits>
 
@@ -90,22 +88,9 @@ SCAV_COLD Registry &registry() {
 }  // namespace
 
 #ifdef SCAV_TESTING
-namespace {
+namespace { std::atomic<MemoCollision> on_collision{ nullptr }; }  // namespace
 
-void collision_abort(char const *name) {
-  (void)std::fprintf(stderr,
-                     "scav: memo \"%s\": two keys share a hash and fingerprint\n",
-                     name);
-  std::abort();
-}
-
-std::atomic<MemoCollision> on_collision{ collision_abort };
-
-}  // namespace
-
-void memo_test_on_collision(MemoCollision f) {
-  on_collision = (f != nullptr) ? f : collision_abort;
-}
+MemoCollision memo_test_on_collision(MemoCollision f) { return on_collision.exchange(f); }
 #endif
 
 Memo::Memo([[maybe_unused]] char const *name, size_t words, MemoDigestFn digest)
@@ -203,7 +188,9 @@ Memo::Slot &Memo::slot_of(uint64_t hash,
         (std::memcmp(keys.data() + slot.key_off,
                      key.data(),
                      key.size() * sizeof(uint32_t)) != 0)) {
-      on_collision.load()(memo_name);
+      if (MemoCollision const report{ on_collision.load() }; report != nullptr) {
+        report(memo_name);
+      }
       continue;
     }
 #endif
