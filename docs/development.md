@@ -361,6 +361,10 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
 - `tools/shootout.py --runs DIR --out FILE --shots PNGDIR` draws every chart by the same
   two searches side by side from those runs, each panel with its Tier 2, Tier 0, bends,
   crossings, candidates evaluated and search CPU; `--prefix` names the PNGs.
+- `tools/blind.py --runs DIR --configs A,B,C --out FILE.html` puts each corpus chart's
+  drawings from those runs on one page, shuffled and labelled per chart with no names or
+  numbers, for a reader to rank; the key goes to `FILE.key.json`, and
+  `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each configuration's ranks.
 
 ## Tracing a layout
 
