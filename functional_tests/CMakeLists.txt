@@ -198,6 +198,13 @@ scav_add_functional_test(jitter
 scav_add_functional_test(audit
   DEPENDS "${PROJECT_SOURCE_DIR}/tools/audit.py"
 )
+# tools/annotate.py's page and report on corpus charts.
+scav_add_functional_test(annotate
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/annotate.py"
+          ${scav_corpus_charts}
+          "$<TARGET_FILE:scav>"
+  TARGETS scav
+)
 scav_add_functional_test(ci_anchor
   DEPENDS "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml"
 )
