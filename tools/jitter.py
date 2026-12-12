@@ -281,6 +281,10 @@ def report(runs: Path, sets: dict[str, list[str]], scales: list[str], seeds: int
                       f"{iy / 1e9:.1f} G ({ix / max(iy, 1):.1f}x)")
             print(f"  seed-matched: sum {pct(t2['sum_ratio'])} (mean over seeds), geometric "
                   f"mean {pct(t2['geomean'])} over {t2['pairs']} chart-seeds")
+            ox, oy = (sum(s[i] for s in offered["sums"].values()) for i in (0, 1))
+            ix, iy = (sum(s[i] for s in instr["sums"].values()) for i in (0, 1))
+            print(f"  all seeds: offered {ox}, {oy} ({ox / max(oy, 1):.1f}x); instructions "
+                  f"{ix / 1e9:.1f} G, {iy / 1e9:.1f} G ({ix / max(iy, 1):.1f}x)")
             over = [c for c in both if 0 in base[c] and 0 in other[c] and
                     other[c][0]["t2"] > 1.05 * base[c][0]["t2"]]
             print(f"  seed 0, {b} more than 5% above {a}: {len(over)} of {len(both)}"
