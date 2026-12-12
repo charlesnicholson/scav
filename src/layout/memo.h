@@ -1,9 +1,8 @@
 #ifndef SCAV_LAYOUT_MEMO_H_INCLUDED
 #define SCAV_LAYOUT_MEMO_H_INCLUDED
 
-// A hash table from word keys to word values, the values back to back in one arena. A slot
-// holds its key's hash and fingerprint; test builds also keep the key and check each
-// match.
+// A hash table from word keys to word values, the values in one arena. A slot holds its
+// key's hash and fingerprint; test builds also keep the key and check each match.
 
 #include "scav/scav_layout.h"
 #include "scav_pod_vector.h"
@@ -19,14 +18,19 @@ uint32_t memo_serial();
 // A word names one profile.
 uint32_t memo_profile(scav_profile const &p);
 
-// A key's hash; any function is a correct probe hash, a constant one included.
-using MemoHash = uint64_t (*)(PodVector<uint32_t> const &key);
 uint64_t memo_hash(PodVector<uint32_t> const &key);
 uint64_t memo_hash(uint32_t const *key, size_t len);  // the same over `key[0..len)`
 
-// A hash independent of `memo_hash`. A memo takes two keys with equal hash and fingerprint
-// as one key.
-uint64_t memo_fingerprint(PodVector<uint32_t> const &key);
+// A key's probe hash, and a fingerprint independent of it.
+struct MemoDigest {
+  uint64_t hash;
+  uint64_t fingerprint;
+};
+
+// Any probe hash is correct, a constant one included; a memo takes two keys with equal
+// hash and fingerprint as one key.
+using MemoDigestFn = MemoDigest (*)(PodVector<uint32_t> const &key);
+MemoDigest memo_digest(PodVector<uint32_t> const &key);  // `memo_hash` and a fingerprint
 
 #ifdef SCAV_TESTING
 // Called with a memo's name when two of its keys share a hash and fingerprint; the default
@@ -101,10 +105,7 @@ class Memo {
 
   // `words` caps the words its entries hold; an insert past the cap empties the table
   // first.
-  Memo(char const *name,
-       size_t words,
-       MemoHash hash = memo_hash,
-       MemoHash fingerprint = memo_fingerprint);
+  Memo(char const *name, size_t words, MemoDigestFn digest = memo_digest);
   ~Memo();
   Memo(Memo const &) = delete;
   Memo &operator=(Memo const &) = delete;
@@ -129,8 +130,7 @@ class Memo {
   void grow();
 
   size_t budget;
-  MemoHash hash_of;
-  MemoHash fingerprint_of;
+  MemoDigestFn digest_of;
   PodVector<int32_t> values;
   PodVector<Slot> slots;
   uint32_t used{ 0 };

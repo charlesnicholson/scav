@@ -12,7 +12,18 @@ namespace {
 
 using namespace scav;
 
-uint64_t colliding(PodVector<uint32_t> const & /*key*/) { return 7; }
+// One hash for every key, each with its own fingerprint.
+MemoDigest one_hash(PodVector<uint32_t> const &key) {
+  return { .hash = 7, .fingerprint = memo_digest(key).fingerprint };
+}
+
+MemoDigest colliding(PodVector<uint32_t> const & /*key*/) {
+  return { .hash = 7, .fingerprint = 7 };
+}
+
+uint64_t fingerprint_of(PodVector<uint32_t> const &key) {
+  return memo_digest(key).fingerprint;
+}
 
 uint32_t collisions{ 0 };
 char const *collided{ nullptr };  // the name of the memo that last reported
@@ -85,7 +96,7 @@ TEST_CASE("memo: keys differing in one word or in length are different keys") {
 TEST_CASE("memo: every key sharing one hash, each is found by its fingerprint") {
   // One hash for every key: each lookup walks one probe run, through several doublings.
   RecordCollisions const record;
-  Memo m{ "test", size_t{ 1 } << 20, colliding };
+  Memo m{ "test", size_t{ 1 } << 20, one_hash };
   constexpr uint32_t N{ 3000 };
   for (uint32_t i = 0; i < N; ++i) { m.insert({ i, i ^ 0x5555U }, value_for(i)); }
   bool all{ true };
@@ -100,7 +111,7 @@ TEST_CASE("memo: every key sharing one hash, each is found by its fingerprint") 
 
 TEST_CASE("memo: two keys sharing a hash and fingerprint fail the key check, by name") {
   RecordCollisions const record;
-  Memo m{ "forced", 1024, colliding, colliding };
+  Memo m{ "forced", 1024, colliding };
   m.insert({ 1, 2 }, { 10 });
   PodVector<int32_t> got;
   CHECK_FALSE(lookup(m, { 3, 4 }, got));
@@ -130,7 +141,9 @@ TEST_CASE(
   b[8] = static_cast<uint32_t>(d >> 32U);
   b[9] = static_cast<uint32_t>(d);
   REQUIRE(memo_hash(a) == memo_hash(b));
-  CHECK(memo_fingerprint(a) != memo_fingerprint(b));
+  CHECK(memo_digest(a).hash == memo_hash(a));
+  CHECK(memo_digest(b).hash == memo_hash(b));
+  CHECK(memo_digest(a).fingerprint != memo_digest(b).fingerprint);
   RecordCollisions const record;
   Memo m{ "test", 1024 };
   m.insert(a, { 1 });
@@ -191,7 +204,7 @@ namespace {
 
 // True when flipping any one word of a key, or appending one, changes `f` at every
 // length up to 40.
-bool reads_every_word(MemoHash f) {
+bool reads_every_word(uint64_t (*f)(PodVector<uint32_t> const &)) {
   uint64_t s{ 99 };
   auto const next = [&s]() {
     s = (s * 6364136223846793005ULL) + 1442695040888963407ULL;
@@ -218,7 +231,7 @@ bool reads_every_word(MemoHash f) {
 
 TEST_CASE("memo: the hash and the fingerprint read every word of a key") {
   CHECK(reads_every_word(memo_hash));
-  CHECK(reads_every_word(memo_fingerprint));
+  CHECK(reads_every_word(fingerprint_of));
 }
 
 TEST_CASE("memo: every memo gives back its storage when the last layout ends") {

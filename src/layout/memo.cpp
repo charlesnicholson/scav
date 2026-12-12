@@ -17,28 +17,45 @@ namespace scav {
 
 namespace {
 
-// Mixes eight-word blocks into four lanes seeded `SEED` to `SEED + 3`, two words per lane,
-// then folds the lanes and the tail into one hash; a step multiplies by `K`, shifts by
-// `S`.
-template <uint64_t K, unsigned S, uint64_t SEED>
-uint64_t lane_hash(uint32_t const *key, size_t len) {
-  auto const mix = [](uint64_t h, uint64_t w) {
-    h = (h ^ w) * K;
-    return h ^ (h >> S);
-  };
-  std::array<uint64_t, 4> lane{ SEED, SEED + 1, SEED + 2, SEED + 3 };
+uint64_t hash_step(uint64_t h, uint64_t w) {
+  h = (h ^ w) * UINT64_C(0x9E37'79B9'7F4A'7C15);
+  return h ^ (h >> 29U);
+}
+
+uint64_t fingerprint_step(uint64_t h, uint64_t w) {
+  h = (h ^ w) * UINT64_C(0xC2B2'AE3D'27D4'EB4F);
+  return h ^ (h >> 32U);
+}
+
+// Mixes eight-word blocks into four lanes, two words per lane, then folds the lanes and
+// the tail into the hash; FINGERPRINT adds four lanes by `fingerprint_step`.
+template <bool FINGERPRINT>
+MemoDigest digest(uint32_t const *key, size_t len) {
+  std::array<uint64_t, 4> lane{ 1, 2, 3, 4 };
+  std::array<uint64_t, 4> fingerprint_lane{ 5, 6, 7, 8 };
   size_t const n{ len };
   size_t i{ 0 };
   for (; (i + 8) <= n; i += 8) {
     for (size_t l = 0; l < lane.size(); ++l) {
       uint64_t const w{ (uint64_t{ key[i + (2 * l)] } << 32U) | key[i + (2 * l) + 1] };
-      lane[l] = mix(lane[l], w);
+      lane[l] = hash_step(lane[l], w);
+      if constexpr (FINGERPRINT) {
+        fingerprint_lane[l] = fingerprint_step(fingerprint_lane[l], w);
+      }
     }
   }
-  uint64_t h{ n };
-  for (uint64_t const l : lane) { h = mix(h, l); }
-  for (; i < n; ++i) { h = mix(h, key[i]); }
-  return h;
+  MemoDigest d{ .hash = n, .fingerprint = n };
+  for (size_t l = 0; l < lane.size(); ++l) {
+    d.hash = hash_step(d.hash, lane[l]);
+    if constexpr (FINGERPRINT) {
+      d.fingerprint = fingerprint_step(d.fingerprint, fingerprint_lane[l]);
+    }
+  }
+  for (; i < n; ++i) {
+    d.hash = hash_step(d.hash, key[i]);
+    if constexpr (FINGERPRINT) { d.fingerprint = fingerprint_step(d.fingerprint, key[i]); }
+  }
+  return d;
 }
 
 }  // namespace
@@ -48,11 +65,11 @@ uint64_t memo_hash(PodVector<uint32_t> const &key) {
 }
 
 uint64_t memo_hash(uint32_t const *key, size_t len) {
-  return lane_hash<UINT64_C(0x9E37'79B9'7F4A'7C15), 29U, 1U>(key, len);
+  return digest<false>(key, len).hash;
 }
 
-uint64_t memo_fingerprint(PodVector<uint32_t> const &key) {
-  return lane_hash<UINT64_C(0xC2B2'AE3D'27D4'EB4F), 32U, 5U>(key.data(), key.size());
+MemoDigest memo_digest(PodVector<uint32_t> const &key) {
+  return digest<true>(key.data(), key.size());
 }
 
 namespace {
@@ -91,13 +108,9 @@ void memo_test_on_collision(MemoCollision f) {
 }
 #endif
 
-Memo::Memo([[maybe_unused]] char const *name,
-           size_t words,
-           MemoHash hash,
-           MemoHash fingerprint)
+Memo::Memo([[maybe_unused]] char const *name, size_t words, MemoDigestFn digest)
     : budget(words),
-      hash_of(hash),
-      fingerprint_of(fingerprint)
+      digest_of(digest)
 #ifdef SCAV_TESTING
       ,
       memo_name(name)
@@ -214,7 +227,8 @@ void Memo::grow() {
 
 bool Memo::find(PodVector<uint32_t> const &key, int32_t const *&at, uint32_t &len) {
   if (slots.empty() || key.empty()) { return false; }
-  Slot const &slot{ slot_of(hash_of(key), fingerprint_of(key) | 1U, key) };
+  MemoDigest const d{ digest_of(key) };
+  Slot const &slot{ slot_of(d.hash, d.fingerprint | 1U, key) };
   if (slot.fingerprint == 0) { return false; }
   at = values.data() + slot.value_off;
   len = slot.value_len;
@@ -290,8 +304,9 @@ void Memo::insert(PodVector<uint32_t> const &key, PodVector<int32_t> const &valu
     used = 0;
   }
   if (((size_t{ used } + 1) * 2) > slots.size()) { grow(); }
-  uint64_t const hash{ hash_of(key) };
-  uint64_t const fingerprint{ fingerprint_of(key) | 1U };
+  MemoDigest const d{ digest_of(key) };
+  uint64_t const hash{ d.hash };
+  uint64_t const fingerprint{ d.fingerprint | 1U };
   slot_of(hash, fingerprint, key) = {
     .hash = hash,
     .fingerprint = fingerprint,

@@ -713,25 +713,9 @@ Outcome pruned(Local const &l, Scratch &s) {
   return strict.found ? strict : tier(false);
 }
 
-// `memo_hash`'s round taken two words at a time.
-uint64_t label_hash(PodVector<uint32_t> const &key) {
-  uint64_t h{ 0 };
-  size_t k{ 0 };
-  for (; (k + 1) < key.size(); k += 2) {
-    h = (h ^ (key[k] | (static_cast<uint64_t>(key[k + 1]) << 32U))) *
-        UINT64_C(0x9E37'79B9'7F4A'7C15);
-    h ^= h >> 29U;
-  }
-  if (k < key.size()) {
-    h = (h ^ key[k]) * UINT64_C(0x9E37'79B9'7F4A'7C15);
-    h ^= h >> 29U;
-  }
-  return h;
-}
-
 // Every box this thread has placed, keyed by `key_of`; capped at 2^20 words.
 Memo &memo() {
-  thread_local Memo m{ "label", size_t{ 1 } << 20, label_hash };
+  thread_local Memo m{ "label", size_t{ 1 } << 20 };
   return m;
 }
 
