@@ -209,14 +209,16 @@ struct SizeScratch {
   PodVector<scav_point> sub_local;
   PodVector<int32_t> seg_label_h, seg_label_w;
   PodVector<uint32_t> port_seg;
-  std::vector<PodVector<uint32_t>> states_at, subs_at;
   PodVector<scav_rect> kids;
   PodVector<uint32_t> ids;
   PodVector<Frame> work;
   PodVector<scav_extent> loop_label, loop_room;  // `loop_rooms`
+  // Of graph `graph`, a nonzero `SplitGraph::serial`, and the same for every pass over it.
+  uint32_t graph{ 0 };
+  std::vector<PodVector<uint32_t>> states_at, subs_at;  // live states and frames by depth
+  uint32_t depth{ 0 };                                  // the deepest state's depth
   PodVector<uint8_t> looped;  // per state, 1 where an outer self-loop leaves it
   PodVector<uint32_t> ends;   // `size_route_ends`
-  uint32_t graph{ 0 };  // the nonzero `SplitGraph::serial` `looped` and `ends` are of
   // What an `OwnerHole` sizing's first pass sized.
   SizedLayout first;
   PodVector<FrameDar> hole;  // `size_owner_holes` of `first`
@@ -2353,20 +2355,36 @@ bool size_pass(Chart const &c,
   PodVector<scav_point> &sub_local{ x.sub_local };
   sub_local.assign(c.submachines.size(), scav_point{});
 
-  uint32_t max_depth{ 0 };
-  for (uint32_t const d : g.state_depth) { max_depth = imax(max_depth, d); }
   std::vector<PodVector<uint32_t>> &states_at{ x.sc.states_at };
-  clear_buckets(states_at, max_depth + 1);
   std::vector<PodVector<uint32_t>> &subs_at{ x.sc.subs_at };
-  clear_buckets(subs_at, max_depth + 2);
-  for (uint32_t i = 0; i < c.states.size(); ++i) {
-    if (c.states[i].live != 0) { states_at[g.state_depth[i]].push_back(i); }
+#ifdef SCAV_TESTING
+  if (!test_size_cache) { x.sc.graph = 0; }
+#endif
+  if ((g.serial == 0) || (g.serial != x.sc.graph)) {
+    x.sc.depth = 0;
+    for (uint32_t const d : g.state_depth) { x.sc.depth = imax(x.sc.depth, d); }
+    clear_buckets(states_at, x.sc.depth + 1);
+    clear_buckets(subs_at, x.sc.depth + 2);
+    for (uint32_t i = 0; i < c.states.size(); ++i) {
+      if (c.states[i].live != 0) { states_at[g.state_depth[i]].push_back(i); }
+    }
+    for (uint32_t m = 0; m < c.submachines.size(); ++m) {
+      if (c.submachines[m].live == 0) { continue; }
+      StateId const owner{ c.submachines[m].owner };
+      subs_at[(owner.v == INVALID) ? 0 : g.state_depth[owner.v] + 1].push_back(m);
+    }
+    size_route_ends(c, g, x.ends);
+    x.looped.assign(c.states.size(), 0);
+    for (uint32_t t = 0; t < c.transitions.size(); ++t) {
+      Transition const &tr{ c.transitions[t] };
+      if ((t < g.trans_segments.size()) && (g.trans_segments[t].len != 0) &&
+          (tr.src == tr.dst) && !inner_loop(c, t)) {
+        x.looped[tr.src.v] = 1;
+      }
+    }
+    x.sc.graph = g.serial;
   }
-  for (uint32_t m = 0; m < c.submachines.size(); ++m) {
-    if (c.submachines[m].live == 0) { continue; }
-    StateId const owner{ c.submachines[m].owner };
-    subs_at[(owner.v == INVALID) ? 0 : g.state_depth[owner.v] + 1].push_back(m);
-  }
+  uint32_t const max_depth{ x.sc.depth };
 
   x.seg_label_h.assign(g.segments.size(), 0);
   x.seg_label_w.assign(g.segments.size(), 0);
@@ -2379,21 +2397,6 @@ bool size_pass(Chart const &c,
     x.seg_label_w[at] = imax(x.seg_label_w[at], down ? box.h : box.w);
   }
   loop_rooms(c, s, p, out.loop_place, x.loop_label, x.loop_room);
-#ifdef SCAV_TESTING
-  if (!test_size_cache) { x.sc.graph = 0; }
-#endif
-  if ((g.serial == 0) || (g.serial != x.sc.graph)) {
-    size_route_ends(c, g, x.ends);
-    x.looped.assign(c.states.size(), 0);
-    for (uint32_t t = 0; t < c.transitions.size(); ++t) {
-      Transition const &tr{ c.transitions[t] };
-      if ((t < g.trans_segments.size()) && (g.trans_segments[t].len != 0) &&
-          (tr.src == tr.dst) && !inner_loop(c, t)) {
-        x.looped[tr.src.v] = 1;
-      }
-    }
-    x.sc.graph = g.serial;
-  }
   x.port_seg.assign(g.ports.size(), INVALID);
   for (uint32_t seg = 0; seg < o.seg_port.size(); ++seg) {
     if (o.seg_port[seg] < x.port_seg.size()) { x.port_seg[o.seg_port[seg]] = seg; }
