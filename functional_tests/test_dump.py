@@ -103,9 +103,10 @@ class TestDump(unittest.TestCase):
 
     def test_the_flags_a_layout_rests_on_lay_it_out_again_unsearched(self) -> None:
         # The printed `rests on` flags plus `--no-search` reproduce the geometry;
-        # a non-default profile and `--no-text` lead them.
+        # a non-default profile and `--no-text` lead them, then a search schedule.
         for given, lead in (([], "--portfolio-row"),
-                            (["--profile", "compact", "--no-text"], "--profile")):
+                            (["--profile", "compact", "--no-text"], "--profile"),
+                            (["--search", "fast"], "--search")):
             with self.subTest(given=given):
                 shipped = self.run_dump("--layout", *given, CHART.as_posix())
                 self.assertEqual(0, shipped.returncode)
@@ -228,6 +229,7 @@ class TestDump(unittest.TestCase):
         for bad in (["--rank", "1"], ["--cut", "a:b"], ["--end", "1:0:2:0"],
                     ["--portfolio-row", "99"], ["--no-search", "--no-search"],
                     ["--no-text", "--no-text"], ["--profile"], ["--orient", "x"],
+                    ["--search"], ["--search", "slow"],
                     ["--fold", "0:3"], ["--fold", "0"], ["--fold", "0:3:1"],
                     ["--fold", "0:1:x"], ["--fold", "0:1:"], ["--end"],
                     ["--end", "6:1:0"], ["--end", "6:1:2:0"], ["--end", "6:1:0:4"],
