@@ -30,12 +30,12 @@
   <ol>
     <li>Validate the profile, space tables and router name; reject on failure.</li>
     <li>Decompose and order once.</li>
-    <li><b>Level 2</b>: lay out the schedule's rows in parallel, each a whole-chart setting of four sizing knobs. The default schedule, <code>fast</code>, lays out 8.</li>
-    <li><b>Level 1</b>: steepest descent over pins, one move per round, until nothing improves. <code>fast</code> searches only the row whose unsearched drawing costs least; the deeper schedules search every row they lay out.</li>
+    <li><b>Level 2</b>: lay out the schedule's rows in parallel, each a whole-chart setting of four sizing knobs. The default schedule, <code>fast</code>, lays out row 0 alone; the deeper schedules lay out 8 or 16.</li>
+    <li><b>Level 1</b>: steepest descent over pins from each row, one move per round, until nothing improves.</li>
     <li><b>Kicks</b>: structural changes, each searched to convergence and kept only if the result is cheaper. The deeper schedules then search their rows again with fold moves.</li>
     <li>Ship the cheapest result (ties to the lower row) with its geometry, labels and diagnostics.</li>
   </ol>
-  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 144 searches that offer about 37,500 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
+  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 137 searches that offer about 27,000 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
 
   <h3>When routing fails</h3>
   <p>If a net is unreachable, the <a href="#route">inflation retry</a> widens spacing and reruns phases 2 and 3, up to 8 times. Anything still unroutable is drawn as a straight line with a <code>RouteDegraded</code> diagnostic; the run still succeeds.</p>
@@ -141,9 +141,9 @@ SX.register('pipeline', function (sec) {
       } else if (cur === 'size' || cur === 'facing') {
         var fold = ST.sizing.passes[0].filter(function (e) { return e.kind === 'piece_packed'; });
         var foldNames = [];
-        fold.forEach(function (pc) {
+        fold.forEach(function (pc) { var fr = FR[pc.frame], nm = fr.owner == null ? 'root' : fr.name || frameName(fr); if (foldNames.indexOf(nm) < 0) foldNames.push(nm); });
+        fold.slice().reverse().forEach(function (pc) {   // outer frames first, so inner pieces stay on top
           var fr = FR[pc.frame], org = fr.rect;
-          if (foldNames.indexOf(fr.name) < 0) foldNames.push(fr.name);
           tip(h.rect([org[0] + pc.at[0], org[1] + pc.at[1], pc.size[0], pc.size[1]], { fill: 'none', stroke: 'var(--hl)', 'stroke-width': u * 2.5, 'stroke-dasharray': (u * 8) + ' ' + (u * 5) }),
             '<b>fold piece</b> of frame ' + pc.frame + ' (' + frameName(fr) + ') starting at rank ' + pc.rank + '<br>packed at (' + pc.at.join(', ') + ') in the frame, ' + pc.size.join(' × ') + ' units');
         });

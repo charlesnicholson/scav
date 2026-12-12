@@ -17,7 +17,7 @@ def build(scav: X.Scav) -> dict:
                          "draw": "scav render [flags], parsed per element (class scav-state|trans|sub scav-id-N), paint order in z",
                          "ranks": "scav dump --json --layout --trace (shipped scope): rank_assigned/rank_pinned per frame, in-rank order by node_placed cross coordinate",
                          "text": "the shipped drawing: the default schedule, fast",
-                         "nosearch": "--no-search: the cheapest of the schedule's rows as the stages draw it, no moves",
+                         "nosearch": "--no-search: the schedule's cheapest row as the stages draw it, no moves; under fast, row 0",
                          "culled": "--search culled: the deeper schedule, every row searched"},
            "charts": {}}
     for name in CHARTS:

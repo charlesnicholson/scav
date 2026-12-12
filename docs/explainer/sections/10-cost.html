@@ -180,7 +180,7 @@ window.SXcostWeights = function (sec) {
     var by = (q.rows.indexOf(B.shipped_row) >= 0 ? ['fast'] : []).concat(q.g.pins === culledPins ? ['culled'] : []);
     return { label: 'row ' + q.rows[0] + (by.length ? ' · ' + by.join(' and ') + ' ships this' : ''), g: q.g, rows: q.rows.slice(1).join(', ') };
   });
-  var f = SX.figure(sec.querySelector('[data-fig="cost-weights"]'), { caption: '<b>Slide a weight</b> and watch which of the ' + cands.length + ' drawings brew\'s rows search to costs least. <code>fast</code> searches only row ' + B.shipped_row + ', the row that starts cheapest; <code>culled</code> searches every row and ships row ' + B.culled.row + '\'s. Try <code>w_area</code> at 2 or <code>w_length</code> at 32.' });
+  var f = SX.figure(sec.querySelector('[data-fig="cost-weights"]'), { caption: '<b>Slide a weight</b> and watch which of the ' + cands.length + ' drawings brew\'s rows search to costs least; each row is searched here as <code>fast</code> searches row ' + B.shipped_row + '. <code>fast</code> lays out and searches row ' + B.shipped_row + ' alone. <code>culled</code> searches all 8 rows more deeply and ships row ' + B.culled.row + ' at ' + SX.fmt(B.culled.cost.t2) + (cands.some(function (q) { return q.g.pins === culledPins; }) ? '' : ', a drawing not among these') + '. Try <code>w_area</code> at 2 or <code>w_length</code> at 32.' });
   var LADDER = [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 111, 128, 192, 256, 384, 512, 768, 1024];
   C.TERMS.forEach(function (k) { if (LADDER.indexOf(C.W[k]) < 0) LADDER.push(C.W[k]); });  // every readable weight is a stop
   LADDER.sort(function (a, b) { return a - b; });
@@ -257,14 +257,16 @@ window.SXcostShares = function (sec) {
       var part = SHOW.map(function (k) { return mode === 'em' ? C.W[k] * C.cdiv(terms[k], C.UNIT[k]) : C.W[k] * terms[k]; });
       var whole = 0; C.TERMS.forEach(function (k) { whole += mode === 'em' ? C.W[k] * C.cdiv(terms[k], C.UNIT[k]) : C.W[k] * terms[k]; });
       svg.appendChild(SX.svg('text', { x: m.l - 8, y: y + rowH * 0.62, 'text-anchor': 'end', fill: SX.css('--text-secondary'), text: n }));
-      var x = m.l;
+      var x = m.l, thin = [];
       SHOW.forEach(function (k, i) {
         var bp = mode === 'em' ? cost.shares_bp[k] : Math.floor(part[i] * 10000 / whole);
         var wd = (W - m.l - m.r) * part[i] / whole; if (wd <= 0) return;
-        var rect = SX.svg('rect', { x: x, y: y + 5, width: Math.max(wd - 1, 0.6), height: rowH - 10, fill: COL[i] });
+        var rect = SX.svg('rect', { x: x, y: y + 5, width: Math.max(wd - 1, 3), height: rowH - 10, fill: COL[i] });  // at least 3 wide, so a sliver can be hovered
         SX.tipOn(rect, '<b>' + n + ' · ' + k + '</b><br>' + SX.fmt(bp) + ' bp of t2 (' + (bp / 100).toFixed(2) + '%)<br>weighted ' + SX.fmt(part[i]) + ' of ' + SX.fmt(whole) + (mode === 'em' ? '<br><span class="m">scav\'s logged share</span>' : '<br><span class="m">' + SX.fmt(terms[k]) + ' raw × ' + C.W[k] + '</span>'));
-        svg.appendChild(rect); x += wd;
+        if (wd < 4) thin.push(rect); else svg.appendChild(rect);
+        x += wd;
       });
+      thin.forEach(function (r) { svg.appendChild(r); });  // slivers on top of their neighbours
       svg.appendChild(SX.svg('text', { x: W - m.r + 6, y: y + rowH * 0.62, fill: SX.css('--text-primary'), text: SX.fmt(whole) }));
     });
     f.stage.innerHTML = '';

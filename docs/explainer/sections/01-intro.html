@@ -64,7 +64,7 @@
 
   <h3>Layout is a library</h3>
   <p>scav owns the model, the layout, and what layout and drawing must agree on: the draw list, space requests and text metrics. The application owns appearance and the render loop. The interface is a flat <code>extern "C"</code> ABI with no callbacks, shipped as <code>libscav</code> with Python bindings; its main user is a build system running <code>scav render</code>, <code>scav fmt --check</code> and <code>scav check</code>.</p>
-  <p>Layout's only inputs are the model, a <b>profile</b> of 60 integer settings, and three tables of <b>space requests</b>. It never sees a font or a string.</p>
+  <p>Layout's only inputs are the model, a <b>profile</b> of 59 integer settings, and three tables of <b>space requests</b>. It never sees a font or a string.</p>
   <ul>
     <li><code>BoxSpace</code>, per state and submachine: the width its text needs, and four bands around its children: above, below, before and after.</li>
     <li><code>PathClear</code>, per transition: the least length of each end leg, for the arrowhead.</li>

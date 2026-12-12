@@ -13,7 +13,7 @@ METHOD = {
     "order": "(a) the trace: `scav dump --json --layout --trace --trace-search` of the shipped run, under the default schedule, fast. Every Level 1 round's candidates are emitted back to back (candidate_scored + candidate_terms) after the round is scored, so a round is a run of consecutive candidate events; the last `taken` in a round is the move the round takes (`taken` marks each new running best in enumeration order). row_searched ends the row's Level 1 search; each kick round ends with one kick_scored per kick, then kick_taken for what the row took.",
     "geometry": "(b) every step is re-derived with `--portfolio-row R --no-search` plus its pins; `verified` says the re-derived t0/t2 equal the trace's score for that move. A start (the row unsearched, or a kick's warm start) has no score in the trace, so it carries no `verified` unless the search from it took nothing.",
     "kicks": "A kick is not a candidate_scored event. It drops the kicked frame's rank, cut, end, fold and loop pins from the incumbent's, adds its own pin (a reversal, a turn to run down, a fold flip or a growth), and searches that frame to convergence; fast keeps the search inside the frame. kick_scored gives each kick's converged cost; `start` is its warm start laid out with --no-search, for the first kick round. The taken kick's moves are the pins the shipped drawing adds to its warm start, ordered by the trace rounds that took them.",
-    "list": "fast's candidate list scores every rank move and, of the n other moves, all of them if n <= 16, else the max(16, n/10) whose subject carries the most Tier 2 in the incumbent (`charge`), ties to enumeration order. list_round is round 1 of the shipped row under `--search culled`, which scores every move; `listed` marks the moves fast's list holds, and `matches_fast` checks that set against fast's own round 1 in the shipped trace."}
+    "list": "fast's candidate list scores, of a round's n moves, all of them if n <= 16, else the max(16, n/10) whose subject carries the most Tier 2 in the incumbent (`charge`), ties to enumeration order; rank moves are ranked by charge like the rest. list_round is round 1 of the shipped row under `--search culled`, which scores every move; `listed` marks the moves fast's list holds, `charge_rank` is a move's place by charge, and `matches_fast` checks the listed set against fast's own round 1 in the shipped trace."}
 FACE = {0: "left", 1: "right", 2: "top", 3: "bottom"}
 LIST_LEAST = 16  # layout.cpp CANDIDATE_LIST_LEAST
 LIST_PERMILLE = 100  # the fast schedule's candidate_list
@@ -238,18 +238,17 @@ def list_round(scav: X.Scav, name: str, row: int, fast_first: dict, model: dict)
     """Round 1 of `row` under culled, every move scored, marked with what fast's list holds."""
     rounds, _, _ = scav.search_rounds(name, ["--portfolio-row", str(row), "--search", "culled"])
     c = [dict(x, what=describe(x, model)) for x in rounds[0]["cands"]]
-    others = [i for i, x in enumerate(c) if x["move"] != "rank"]
-    n = len(others)
+    n = len(c)
     keep = n if n <= LIST_LEAST else max(LIST_LEAST, n * LIST_PERMILLE // 1000)
-    top = set(sorted(others, key=lambda i: (-c[i].get("charge", 0), i))[:keep])
-    for i, x in enumerate(c):
-        x["listed"] = x["move"] == "rank" or i in top
-        x["charge_rank"] = (sorted(others, key=lambda j: (-c[j].get("charge", 0), j)).index(i) + 1) if i in others else None
+    by = sorted(range(n), key=lambda i: (-c[i].get("charge", 0), i))  # most charged first, ties to index
+    for k, i in enumerate(by):
+        c[i]["listed"] = k < keep
+        c[i]["charge_rank"] = k + 1
     viable = [x for x in c if x["verdict"] not in ("not_viable", "inflated", "degraded")]
     best = min(viable, key=lambda x: (x["t0"], x["t2"]))
     best_listed = min((x for x in viable if x["listed"]), key=lambda x: (x["t0"], x["t2"]))
     fast_set = {move_key(x) for x in fast_first["cands"]}
-    return {"row": row, "n": len(c), "others": n, "kept": keep, "candidates": c,
+    return {"row": row, "n": n, "kept": keep, "candidates": c,
             "best": {k: v for k, v in best.items() if k != "share"},
             "best_listed": {k: v for k, v in best_listed.items() if k != "share"},
             "matches_fast": fast_set == {move_key(x) for x in c if x["listed"]}}
@@ -281,7 +280,7 @@ def brew(scav: X.Scav) -> dict:
         steps.append(s)
 
     step(f"row {row} as Level 2 lays it out, no moves", [], "start",
-         note=f"the cheapest of the 8 rows fast lays out, unsearched")
+         note="the only row fast lays out, unsearched")
     l1_pins, l1_n = level1(scav, name, rounds, outline, model, base, step)
     last_take = max(i for i in range(l1_n) if taken_of(rounds[i]))
     conv = {"trace_rounds": list(range(last_take + 1, l1_n)),
@@ -327,7 +326,7 @@ def brew(scav: X.Scav) -> dict:
             pins = pins + [pin_of(m)]
             step(f"kick search round {n + 1}: best of {len(rounds[ri]['cands'])} moves", pins, "kick_search",
                  ri, m, (m["t0"], m["t2"]))
-    else:
+    elif takes:  # with no kick taken, the last Level 1 step is the shipped drawing
         step("after the kick rounds and the settling search", pins_of(shipped), "shipped",
              expect=(shipped["cost"]["t0"], shipped["cost"]["t2"]),
              note="the kick phase is not decomposed into steps here")

@@ -3,7 +3,7 @@
   <h2>The search: rows, moves and kicks</h2>
   <p class="lede">The search lays a chart out many times with different choices and ships the drawing the <a href="#cost">cost</a> rates cheapest.</p>
 
-  <p>Ordering, sizing and routing each decide by rule and produce one drawing. The search treats that pipeline as a generator of <a href="#pipeline">candidates</a>: it overrides the stages' decisions one at a time, lays out each variant whole, and keeps the one the exact cost prefers. It is for real trade-offs. What is plainly right, such as a straight line between facing states, the stages build in. How much of the search runs is set by a <a href="#fast">schedule</a>; the default, <code>fast</code>, runs the parts described here on one row.</p>
+  <p>Ordering, sizing and routing each decide by rule and produce one drawing. The search treats that pipeline as a generator of <a href="#pipeline">candidates</a>: it overrides the stages' decisions one at a time, lays out each variant whole, and keeps the one the exact cost prefers. It is for real trade-offs. What is plainly right, such as a straight line between facing states, the stages build in. How much of the search runs is set by a <a href="#fast">schedule</a>; the default, <code>fast</code>, runs the parts described here on row 0 alone.</p>
 
   <h3>What the search varies</h3>
   <p>A drawing is a function of the profile, a <b>row</b> and a set of <b>pins</b>. A row is one entry in a fixed table of whole-chart sizing knobs. A pin records one choice that overrides a stage's rule. Pins are inputs to the stages, not patches to their output: a move adds a pin and lays the chart out again, and undoing a move means laying out without it, so the search keeps no rollback state. Pins name states, transitions and <b>legs</b> (a leg is one <a href="#decompose">segment</a> of a transition), never internal node indices, which change between layouts.</p>
@@ -30,8 +30,8 @@
     <tr><td class="num">2</td><td>ratio source</td><td>each frame packs toward 16:10, or toward its owner's interior</td></tr>
     <tr><td class="num">3</td><td>fold</td><td>fold where the scale measure prefers, or wherever a run is long</td></tr>
   </table>
-  <p><b>Level 2</b> lays out, in parallel, every row its schedule admits: the 8 rows without compaction under <code>fast</code> and <code>culled</code>, all 16 under <code>full</code>. Each row is scored under the caller's profile, so all rows compare on one scale. An unviable row 0 fails the run, and rows that differ only in knobs no sizing of the chart reads reduce to one row and are searched once.</p>
-  <p>A row's starting cost is a poor guide to where its search ends. On <code>tcp</code>, row 1 starts cheapest, at 14,046, and searched it reaches 6,267. Row 0 starts at 19,004, yet searched it reaches 5,358. <code>culled</code> and <code>full</code> search every row they lay out for this reason. <code>fast</code> searches only the row that starts cheapest, which is most of its <a href="#fast">saving</a>.</p>
+  <p><b>Level 2</b> lays out, in parallel, every row its schedule admits: row 0 alone under <code>fast</code>, the 8 rows without compaction under <code>culled</code>, and all 16 under <code>full</code>. Each row is scored under the caller's profile, so all rows compare on one scale. An unviable row 0 fails the run, and rows that differ only in knobs no sizing of the chart reads reduce to one row and are searched once.</p>
+  <p>A row's starting cost is a poor guide to where its search ends, so <code>culled</code> and <code>full</code> search every row they lay out. On <code>tcp</code>, row 1 starts cheapest, at 14,046, and <code>fast</code>'s search takes it to 6,743. Row 4 starts at 19,004, yet the same search takes it to 6,179. <code>fast</code> lays out and searches row 0 alone, which is most of its <a href="#fast">saving</a>.</p>
   <div data-fig="search-rows"></div>
 
   <h3>Level 1: steepest descent over pins</h3>
@@ -64,7 +64,7 @@
   <div data-fig="search-path"></div>
 
   <h3>The refold pass</h3>
-  <p><code>culled</code> and <code>full</code> end with a <b>refold pass</b>: a second Level 1 search from each searched row's pins, with fold moves that shift where a folded frame cuts. Each row keeps the cheaper of its two results. The run then ships the cheapest row, ties to the lower index.</p>
+  <p><code>culled</code> and <code>full</code> end with a <b>refold pass</b>: a second Level 1 search from each row's pins, with fold moves that shift where a folded frame cuts. Each row keeps the cheaper of its two results. The run then ships the cheapest row, ties to the lower index.</p>
 
   <div class="callout why"><span class="t">Rejected</span>Searching in-rank order (the sweeps already reach a local optimum, almost always with zero crossings); turns, folds and growths as greedy moves (the first improving one led to a worse basin); a frame-mirror move (15% more evaluations, and one chart grew much larger); uphill moves on a temperature schedule (nothing measured sets the schedule); skipping a move that scored invalid before; discarding moves worse on area and crossings before routing; a lower bound inside a row's search (it pruned nothing, because a local search's neighbours are near-ties); and shortcuts such as capping a kick's depth, keeping a kicked frame's pins, screening kicks by their starting cost or a budget per round, each measured and lost.</div>
 </section>
@@ -101,9 +101,9 @@ window.SXsearchStructure = function (sec) {
   var k1 = K[0], took = k1.taken[0], won = took && k1.kicks.filter(function (k) { return k.verdict === 'improves' && k.t0 === took.t0 && k.t2 === took.t2; })[0];
   var later = K.slice(1).map(function (r) { return r.kicks.length; });
   var S = [
-    { x: 10, w: 150, title: 'Level 2', sub: 'the row table', body: 'Lay out the schedule\'s rows, no pins: 8 under fast and culled, 16 under full.', brew: 'Unsearched, the 8 rows give ' + Object.keys(hashes).length + ' different drawings. Row ' + B.row + ' is cheapest, at ' + H.shortCost(start) + ', so fast searches it alone.' },
-    { x: 200, w: 160, title: 'Level 1', sub: 'steepest descent', body: 'Score every move in parallel; take the single best strict improvement; repeat until none improves.', brew: 'Row ' + B.row + ': ' + [start].concat(l1.map(function (s) { return s.cost; })).map(H.shortCost).join(' → ') + ' in ' + l1.length + ' moves. The first clears all ' + start.t0 + ' Tier 0 violations. The next ' + B.level1_converged.rounds.length + ' rounds find nothing.' },
-    { x: 400, w: 210, title: 'Kicks', sub: 'iterated local search', body: 'Change one frame (reverse, orient, fold, grow), search to convergence, keep only if cheaper; combine frames\' best kicks; repeat; then settle.', brew: 'Round 1 tries ' + k1.kicks.length + ' kicks' + (won ? '; ' + won.what + ' converges to ' + SX.fmt(won.t2) + ' and is taken' : '') + '. ' + (later.length ? 'Round 2\'s ' + later[0] + ' kicks' : 'No later round') + ' and the settling search find nothing.' },
+    { x: 10, w: 150, title: 'Level 2', sub: 'the row table', body: 'Lay out the schedule\'s rows, no pins: row 0 under fast, 8 under culled, 16 under full.', brew: 'fast lays out row ' + B.row + ' alone, at ' + H.shortCost(start) + '. Unsearched, culled\'s 8 rows give ' + Object.keys(hashes).length + ' different drawings.' },
+    { x: 200, w: 160, title: 'Level 1', sub: 'steepest descent', body: 'Score every move in parallel; take the single best strict improvement; repeat until none improves.', brew: 'Row ' + B.row + ': ' + [start].concat(l1.map(function (s) { return s.cost; })).map(H.shortCost).join(' → ') + ' in ' + l1.length + ' moves.' + (start.t0 && !l1[0].cost.t0 ? ' The first clears all ' + start.t0 + ' Tier 0 violations.' : '') + ' The next ' + B.level1_converged.rounds.length + ' rounds find nothing.' },
+    { x: 400, w: 210, title: 'Kicks', sub: 'iterated local search', body: 'Change one frame (reverse, orient, fold, grow), search to convergence, keep only if cheaper; combine frames\' best kicks; repeat; then settle.', brew: 'Round 1 tries ' + k1.kicks.length + ' kicks' + (won ? '; ' + won.what + ' converges to ' + SX.fmt(won.t2) + ' and is taken. ' + (later.length ? 'Round 2\'s ' + later[0] + ' kicks' : 'No later round') + ' and the settling search find nothing.' : took ? ' and takes ' + took.how + ' kicks.' : ', and none converges below the incumbent, so the Level 1 result stands.') },
     { x: 650, w: 150, title: 'Refold', sub: 'culled and full', body: 'Search each row again from its pins with fold moves added; keep the cheaper result.', brew: 'fast has no refold pass.' },
     { x: 840, w: 150, title: 'argmin', sub: 'over rows', body: 'Ship the least cost; ties go to the lower row.', brew: 'fast searched one row, so row ' + B.row + ' ships at ' + SX.fmt(B.shipped_cost.t2) + '. culled searches all 8 and ships row ' + R.culled.row + ' at ' + SX.fmt(R.culled.cost.t2) + '.' }
   ];
@@ -136,10 +136,10 @@ window.SXsearchStructure = function (sec) {
 };
 </script>
 <script>
-// Figure: the 8 rows fast lays out, unsearched and each searched alone.
+// Figure: the 8 rows culled lays out, unsearched and each searched alone as fast searches.
 window.SXsearchRows = function (sec) {
   var H = SXsearch, ALL = SX.data('rows').charts;
-  var f = SX.figure(sec.querySelector('[data-fig="search-rows"]'), { caption: '<b>Pick a chart</b> and <b>toggle</b> between each row unsearched and searched alone; <b>hover</b> a cell for its bits, cost and pins. fast searches only the row that starts cheapest (orange); the dashed cell is the row culled ships.' });
+  var f = SX.figure(sec.querySelector('[data-fig="search-rows"]'), { caption: '<b>Pick a chart</b> and <b>toggle</b> between each row unsearched and searched alone; <b>hover</b> a cell for its bits, cost and pins. These are the 8 rows culled lays out, each searched here as fast searches row 0. fast lays out and searches row 0 alone (orange); the dashed cell is the row culled ships.' });
   var chart = 'tcp', mode = 'unsearched';
   f.ctrl.appendChild(SX.choice({ options: [{ value: 'tcp', label: 'tcp' }, { value: 'brew', label: 'brew' }], value: chart, onChange: function (v) { chart = v; draw(); } }).el);
   f.ctrl.appendChild(SX.choice({ options: [{ value: 'unsearched', label: 'Unsearched (Level 2)' }, { value: 'searched', label: 'Each searched alone' }], value: mode, onChange: function (v) { mode = v; draw(); } }).el);
@@ -189,7 +189,7 @@ window.SXsearchRows = function (sec) {
 // Figure: every candidate of one Level 1 round, by move kind, and the one taken.
 window.SXsearchRound = function (sec) {
   var H = SXsearch, S = SX.data('search').charts;
-  var f = SX.figure(sec.querySelector('[data-fig="search-round"]'), { caption: '<b>Switch</b> rounds and <b>hover</b> a candidate for its move and cost. Each round is one of fast\'s, so it holds every rank move and the most charged others. Hollow marks break Tier 0; the ringed mark is the move taken (log scale).' });
+  var f = SX.figure(sec.querySelector('[data-fig="search-round"]'), { caption: '<b>Switch</b> rounds and <b>hover</b> a candidate for its move and cost. Each round is one of fast\'s, so it holds the most charged tenth of the round\'s moves, at least 16. Hollow marks break Tier 0; the ringed mark is the move taken (log scale).' });
   var R = {
     b1: { r: S.brew.round_1_candidates, inc: S.brew.steps[0].cost, name: 'brew, round 1 (from row ' + S.brew.row + ' unsearched)' },
     b2: { r: S.brew.round_2_candidates, inc: S.brew.steps[1].cost, name: 'brew, round 2' },
@@ -251,29 +251,22 @@ window.SXsearchRound = function (sec) {
 };
 </script>
 <script>
-// Figure: brew's shipped search, one accepted move or kick per step, and its kick rounds.
+// Figure: a chart's shipped search, one accepted move or kick per step, and its kick rounds.
 window.SXsearchPath = function (sec) {
-  var H = SXsearch, B = SX.data('search').charts.brew, steps = B.steps, C = window.SXcost;
-  var f = SX.figure(sec.querySelector('[data-fig="search-path"]'), { caption: '<b>Step</b> through brew\'s search under <code>fast</code>: its Level 1 moves, then the kick that won and the moves its search took. The orange element is the one each step\'s pin names. The tables list every kick of each round.' });
+  var H = SXsearch, ALL = SX.data('search').charts, C = window.SXcost;
+  var f = SX.figure(sec.querySelector('[data-fig="search-path"]'), { caption: '<b>Pick a chart</b> and <b>step</b> through its search under <code>fast</code>: the Level 1 moves, then what the kick rounds did. The orange element is the one each step\'s pin names. The tables list every kick of each round.' });
+  var chart = 'brew', st = null;
+  f.ctrl.appendChild(SX.choice({ options: [{ value: 'brew', label: 'brew' }, { value: 'tcp', label: 'tcp' }], value: chart, onChange: function (v) { chart = v; build(); } }).el);
+  var stHost = SX.el('span'); f.ctrl.appendChild(stHost);
   var row = SX.el('div', { class: 'fig-row' });
   var left = SX.el('div', { style: { flex: '3 1 540px' } }), right = SX.el('div', { style: { flex: '2 1 360px' } });
   row.appendChild(left); row.appendChild(right);
   var desc = SX.el('div', { class: 'callout', style: { maxWidth: 'none', minHeight: '96px' } });
-  var chartHost = SX.el('div', { style: { maxWidth: '900px' } }), deltaHost = SX.el('div');
+  var chartHost = SX.el('div', { style: { maxWidth: '900px' } }), deltaHost = SX.el('div'), kickHost = SX.el('div');
   right.appendChild(deltaHost);
-  f.stage.appendChild(desc); f.stage.appendChild(row); f.stage.appendChild(chartHost);
+  f.stage.appendChild(desc); f.stage.appendChild(row); f.stage.appendChild(chartHost); f.stage.appendChild(kickHost);
   var KIND = { start: 'start', level1: 'Level 1 move', kick: 'kick', kick_search: 'search inside the kick', shipped: 'shipped' };
-  var pts = steps.map(function (s, i) { return [i, s.cost.t2, (s.cost.t0 ? 't0 ' + s.cost.t0 + ' · ' : '') + KIND[s.kind]]; });
-  chartHost.appendChild(SX.el('div', { style: { fontSize: '13px', color: 'var(--text-secondary)' }, text: 't2 at each step (hover to jump); t0 is marked where it is not 0' }));
-  var lineHost = SX.el('div'); chartHost.appendChild(lineHost);
-  var lc = SX.lineChart(lineHost, { series: [{ name: 't2', points: pts }], xLabel: 'step', markers: true, height: 200, xTicks: steps.map(function (s, i) { return i; }), onHover: function (p) { st.go(p[0]); } });
-  var curDot = SX.svg('circle', { r: 8, fill: 'none', stroke: SX.css('--hl'), 'stroke-width': 2.5, 'pointer-events': 'none' });
-  lc.svg.appendChild(curDot);
-  function words(s) {
-    if (s.kind === 'start') return 'Row ' + B.row + ' laid out whole with no pins, the cheapest of the 8 rows fast lays out.' + (s.cost.t0 ? ' It breaks Tier 0 (' + H.tier0Text(s.cost) + '), so t0 is ' + s.cost.t0 + '.' : '');
-    if (s.kind === 'kick') return s.label.replace(/^kick: /, 'Kick: ') + '. ' + s.note + '.';
-    return s.what ? s.what.charAt(0).toUpperCase() + s.what.slice(1) + '.' : (s.note || '');
-  }
+  var less = function (a, b) { return a.t0 !== b.t0 ? a.t0 < b.t0 : a.t2 < b.t2; };
   function delta(a, b) {
     var t = SX.el('table', { class: 'sx-table', style: { fontSize: '12.5px', margin: '6px 0 0' } });
     t.appendChild(SX.el('tr', null, SX.el('th', { text: 'term (raw)' }), SX.el('th', { class: 'num', text: 'before' }), SX.el('th', { class: 'num', text: 'after' }), SX.el('th', { class: 'num', text: 'Δ t2' })));
@@ -290,40 +283,69 @@ window.SXsearchPath = function (sec) {
     });
     return any ? t : SX.el('p', { class: 'note', text: 'No weighted term changed.' });
   }
-  function onStep(i) {
-    var s = steps[i], g = s.geometry, pa = s.pins_added, tgt = null;
-    if (s.kind === 'kick') {  // the kick's own pin is the last one added
-      tgt = H.pinTarget(pa[pa.length - 2], pa[pa.length - 1]);
-    } else if (pa.length) tgt = H.pinTarget(pa[pa.length - 2], pa[pa.length - 1]);
-    var h = SX.chart(left, g, { maxHeight: 360, pad: 220 });
-    if (tgt && i > 0) h.mark(tgt.kind, tgt.id);
-    var r = s.round;
-    desc.innerHTML = '<span class="t">Step ' + i + ' · ' + s.label + '</span>' + words(s) +
-      (r && s.kind !== 'kick' ? ' <span style="color:var(--text-secondary)">(' + r.n + ' candidates: ' + Object.keys(r.by_move).map(function (k) { return r.by_move[k] + ' ' + k; }).join(', ') + ')</span>' : '') +
-      '<br>Cost <b>' + H.costText(s.cost) + '</b>' + (s.verified ? ' <span class="pill">re-derived from pins, equals the trace</span>' : '') +
-      '<br><span class="note">pins: <code>' + H.pinsText(g) + '</code></span>';
-    curDot.setAttribute('cx', lc.X(i)); curDot.setAttribute('cy', lc.Y(s.cost.t2));
-    deltaHost.innerHTML = '';
-    if (i > 0) { deltaHost.appendChild(SX.el('div', { class: 'note', text: 'What changed from step ' + (i - 1) + ':' })); deltaHost.appendChild(delta(steps[i - 1], s)); }
-  }
-  var st = SX.stepper({ steps: steps.length, interval: 2200, onStep: onStep, label: function (i) { return 'step ' + i + ' / ' + (steps.length - 1); } });
-  f.ctrl.appendChild(st.el);
-  // Every kick of each round: its warm start (round 1), its converged cost and what the round did with it.
-  var inc = steps.filter(function (s) { return s.kind === 'level1'; }).pop().cost;
-  B.kick_rounds.forEach(function (rd) {
-    var took = rd.taken[0], won = -1;
-    rd.kicks.forEach(function (k, j) { if (won < 0 && took && took.how === 'single' && k.verdict === 'improves' && k.t0 === took.t0 && k.t2 === took.t2) won = j; });
-    var starts = rd.kicks.some(function (k) { return k.start; });
-    var kt = SX.el('table', { class: 'sx-table', style: { fontSize: '13px' } });
-    kt.appendChild(SX.el('tr', null, SX.el('th', { text: 'kick round ' + rd.round + ' (incumbent ' + H.shortCost(inc) + ')' }), starts ? SX.el('th', { class: 'num', text: 'warm start' }) : null, SX.el('th', { class: 'num', text: 'converged' }), SX.el('th', { text: 'outcome' })));
-    rd.kicks.forEach(function (k, j) {
-      var out = j === won ? 'the best single kick: taken' : k.verdict === 'improves' ? 'improves, but not the best' : k.verdict === 'not_viable' ? 'not viable' : 'no cheaper than the incumbent';
-      kt.appendChild(SX.el('tr', { class: j === won ? 'hl' : '' }, SX.el('td', { text: k.what }), starts ? SX.el('td', { class: 'num', text: k.start ? H.shortCost(k.start) : '' }) : null, SX.el('td', { class: 'num', text: H.shortCost(k) }), SX.el('td', { text: out })));
+  function build() {
+    var B = ALL[chart], steps = B.steps;
+    function words(s) {
+      if (s.kind === 'start') return 'Row ' + B.row + ' laid out whole with no pins, the only row fast lays out.' + (s.cost.t0 ? ' It breaks Tier 0 (' + H.tier0Text(s.cost) + '), so t0 is ' + s.cost.t0 + '.' : '');
+      if (s.kind === 'kick') return s.label.replace(/^kick: /, 'Kick: ') + '. ' + s.note + '.';
+      if (s.kind === 'shipped') return 'The drawing that ships, after the kick rounds and the settling search. The tables below list what each round tried.';
+      return s.what ? s.what.charAt(0).toUpperCase() + s.what.slice(1) + '.' : (s.note || '');
+    }
+    chartHost.innerHTML = '';
+    var pts = steps.map(function (s, i) { return [i, s.cost.t2, (s.cost.t0 ? 't0 ' + s.cost.t0 + ' · ' : '') + KIND[s.kind]]; });
+    chartHost.appendChild(SX.el('div', { style: { fontSize: '13px', color: 'var(--text-secondary)' }, text: 't2 at each step (hover to jump); t0 is marked where it is not 0' }));
+    var lineHost = SX.el('div'); chartHost.appendChild(lineHost);
+    var lc = SX.lineChart(lineHost, { series: [{ name: 't2', points: pts }], xLabel: 'step', markers: true, height: 200, xTicks: steps.map(function (s, i) { return i; }), onHover: function (p) { stp.go(p[0]); } });
+    var curDot = SX.svg('circle', { r: 8, fill: 'none', stroke: SX.css('--hl'), 'stroke-width': 2.5, 'pointer-events': 'none' });
+    lc.svg.appendChild(curDot);
+    function onStep(i) {
+      var s = steps[i], g = s.geometry, pa = s.pins_added, tgt = null;
+      if (pa.length && s.kind !== 'shipped') tgt = H.pinTarget(pa[pa.length - 2], pa[pa.length - 1]);  // the last pin added
+      var h = SX.chart(left, g, { maxHeight: 360, pad: 220 });
+      if (tgt && i > 0) h.mark(tgt.kind, tgt.id);
+      var r = s.round;
+      desc.innerHTML = '<span class="t">Step ' + i + ' · ' + s.label + '</span>' + words(s) +
+        (r && s.kind !== 'kick' ? ' <span style="color:var(--text-secondary)">(' + r.n + ' candidates: ' + Object.keys(r.by_move).map(function (k) { return r.by_move[k] + ' ' + k; }).join(', ') + ')</span>' : '') +
+        '<br>Cost <b>' + H.costText(s.cost) + '</b>' + (s.verified ? ' <span class="pill">re-derived from pins, equals the trace</span>' : '') +
+        '<br><span class="note">pins: <code>' + H.pinsText(g) + '</code></span>';
+      curDot.setAttribute('cx', lc.X(i)); curDot.setAttribute('cy', lc.Y(s.cost.t2));
+      deltaHost.innerHTML = '';
+      if (i > 0) { deltaHost.appendChild(SX.el('div', { class: 'note', text: 'What changed from step ' + (i - 1) + ':' })); deltaHost.appendChild(delta(steps[i - 1], s)); }
+    }
+    var stp = SX.stepper({ steps: steps.length, interval: 2200, onStep: onStep, label: function (i) { return 'step ' + i + ' / ' + (steps.length - 1); } });
+    if (st) st.stop();
+    st = stp; stHost.innerHTML = ''; stHost.appendChild(stp.el); stp.el.style.margin = '0';
+    // Every kick of each round: its warm start (round 1), its converged cost and what the round did with it.
+    kickHost.innerHTML = '';
+    var inc = steps.filter(function (s) { return s.kind === 'level1'; }).pop().cost, above = 0, starts = 0;
+    B.kick_rounds.forEach(function (rd) {
+      var took = rd.taken[0], won = -1, best = {};
+      rd.kicks.forEach(function (k, j) {
+        if (won < 0 && took && took.how === 'single' && k.verdict === 'improves' && k.t0 === took.t0 && k.t2 === took.t2) won = j;
+        if (k.verdict === 'improves' && (best[k.frame] == null || less(k, rd.kicks[best[k.frame]]))) best[k.frame] = j;
+        if (k.start) { starts++; if (less(inc, k.start)) above++; }
+      });
+      var tops = {}; Object.keys(best).forEach(function (fr) { tops[best[fr]] = 1; });
+      var withStart = rd.kicks.some(function (k) { return k.start; });
+      var kt = SX.el('table', { class: 'sx-table', style: { fontSize: '13px' } });
+      kt.appendChild(SX.el('tr', null, SX.el('th', { text: 'kick round ' + rd.round + ' (incumbent ' + H.shortCost(inc) + ')' }), withStart ? SX.el('th', { class: 'num', text: 'warm start' }) : null, SX.el('th', { class: 'num', text: 'converged' }), SX.el('th', { text: 'outcome' })));
+      rd.kicks.forEach(function (k, j) {
+        var hl = j === won || (took && took.how === 'together' && tops[j]);
+        var out = j === won ? 'the best single kick: taken'
+          : hl ? 'its frame\'s best: searched together with the others, and taken'
+          : k.verdict === 'improves' ? (tops[j] ? 'its frame\'s best' : 'improves, but not its frame\'s best')
+          : k.verdict === 'not_viable' ? 'not viable' : 'no cheaper than the incumbent';
+        kt.appendChild(SX.el('tr', { class: hl ? 'hl' : '' }, SX.el('td', { text: k.what }), withStart ? SX.el('td', { class: 'num', text: k.start ? H.shortCost(k.start) : '' }) : null, SX.el('td', { class: 'num', text: H.shortCost(k) }), SX.el('td', { text: out })));
+      });
+      kickHost.appendChild(kt);
+      if (took) inc = took;
     });
-    f.stage.appendChild(kt);
-    if (took) inc = took;
-  });
-  f.stage.appendChild(SX.el('p', { class: 'note', text: 'Warm starts are laid out with --no-search; most start well above the incumbent and only their search brings them back down. After the last round, one whole-chart settling search finds nothing cheaper.' }));
+    var settled = B.settle && B.settle.search_rounds;
+    kickHost.appendChild(SX.el('p', { class: 'note', text: 'Warm starts are laid out with --no-search; ' + above + ' of ' + starts + ' start above the incumbent, and only their search can bring them below it.' +
+      (settled ? ' After the last round, one whole-chart settling search ' + (B.settle.taken ? 'takes a move.' : 'finds nothing cheaper.') : ' No kick was taken, so nothing is settled and the Level 1 result ships.') }));
+    stp.go(0);
+  }
+  build();
 };
 SX.register('search', function (sec) {
   SXsearchStructure(sec);

@@ -7,16 +7,15 @@
   <p>A <b>schedule</b> is a named set of the profile's search fields. A caller picks one with <code>--search NAME</code> or <code>scav_profile_search</code>, and both shipped profiles carry <code>fast</code>. Budgets are counts of moves, kicks and rounds, never a clock, so a schedule gives the same drawing on every machine. The thread count, <code>-j N</code>, changes the wall-clock time and nothing else.</p>
   <table class="sx-table">
     <tr><th>schedule</th><th><a href="#search">rows</a></th><th>Level 1</th><th>kicks</th><th>refold</th></tr>
-    <tr><td><code>fast</code> (default)</td><td>8, no compaction rows; only the one whose unsearched drawing costs least is searched</td><td>every rank move, and each round's most charged tenth of the other moves, at least 16</td><td>at most 8 rounds of the 16 most charged, each kept inside its frame</td><td>none</td></tr>
+    <tr><td><code>fast</code> (default)</td><td>row 0 alone</td><td>each round's most charged tenth of its moves, at least 16, less don't-look skips</td><td>at most 8 rounds of the 16 most charged, each kept inside its frame</td><td>none</td></tr>
     <tr><td><code>culled</code></td><td>8, no compaction rows; every one searched</td><td>every move, less don't-look skips</td><td>the 4 cheapest rows, each kick also searching outward</td><td>rows that repeat no other</td></tr>
     <tr><td><code>full</code></td><td>16, every one searched</td><td>every move</td><td>every row, searching outward</td><td>every row</td></tr>
-    <tr><td><code>--no-search</code></td><td>the schedule's rows; the cheapest ships</td><td>none</td><td>none</td><td>none</td></tr>
+    <tr><td><code>--no-search</code></td><td>the schedule's rows, unsearched; the cheapest ships</td><td>none</td><td>none</td><td>none</td></tr>
   </table>
-  <p><code>fast</code> runs the same stages and cost as the deeper schedules and stops sooner. Its three cuts are below. <code>full</code> is the reference that <code>culled</code> is checked against.</p>
+  <p><code>fast</code> runs the same stages and cost as the deeper schedules and stops sooner: one row, candidate lists, capped kicks and no refold. <code>full</code> is the reference that <code>culled</code> is checked against.</p>
 
   <h3>Candidate lists</h3>
-  <p>A move's <b>charge</b> is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a loop move, it is every transition ending at its state or a descendant. For a fold, it is its frame's segments. A <b>candidate list</b> holds every rank move and the most charged tenth of the others, at least 16. The rest wait: a round that takes nothing is followed by a round of just the moves it left, so the search still stops only where nothing it enumerates improves.</p>
-  <p>Rank moves are not ranked by charge, because a rank move's gain lies mostly in other states' routes and in the chart's extent, which no charge holds. On the gauntlet chart <code>corner</code>, the best first move raises a state whose charge ranks 37th of the round's 61 moves. On <code>fanwide</code>, a kick's best move raises a state that carries no charge.</p>
+  <p>A move's <b>charge</b> is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is every transition ending at its state or a descendant. For a fold, it is its frame's segments. A <b>candidate list</b> holds a round's most charged tenth of its moves, at least 16, ties to enumeration order. The rest wait: a round that takes nothing is followed by a round of just the moves it left, so the search still stops only where nothing it enumerates improves.</p>
   <div data-fig="fast-list"></div>
 
   <h3>Don't-look bits</h3>
@@ -26,9 +25,14 @@
   <p><code>fast</code> runs at most 8 <a href="#search">kick rounds</a>. Each round tries the 16 kicks charged most, counting the charge of the kicked frame's segments and, for a reversal, of its own transition. Each kick's search stays inside its frame instead of also searching the frames around it, and there is no refold pass.</p>
 
   <h3>Why <code>fast</code> is the default</h3>
-  <p>Deeper search finds cheaper drawings, but readers did not rank them better. In a blind comparison over the 14 corpus charts, a reader ranked an earlier <code>fast</code>, which searched row 0 alone and ranked rank moves by charge like the others, alike with <code>culled</code>: a mean rank of 1.29 each, and each first on 10 of the 14. <code>culled</code> drew clearly better only on <code>bottler</code>, <code>kiln</code> and <code>tcp</code>, where its drawings cost much less. The comparison has not been rerun on the current <code>fast</code>.</p>
-  <p>Over the corpus, the current <code>fast</code> takes about an eighth of <code>culled</code>'s wall time (1.46 s against 12.2 s at the default thread count on a loaded 12-core machine) and a tenth of its CPU time (13.7 s against 136 s). Its drawings cost about 7% more by Tier 2. Depth also exposes what the objective fails to price, and the fix for that is a <a href="#cost">cost</a> term, not more search.</p>
-  <p>Some search is needed for correctness, not just polish. With no search, the stages alone leave Tier 0 violations on 5 or 6 of the 14 corpus charts.</p>
+  <p>Deeper search finds cheaper drawings, but readers did not rank them better. Two blind comparisons ranked each chart's drawings, 1 for the best:</p>
+  <ul>
+    <li>Over the 14 corpus charts, <code>fast</code> and <code>culled</code> ranked alike: a mean rank of 1.29 each, and each first on 10 of the 14.</li>
+    <li>Over the 11 charts where they draw differently, <code>fast</code> ranked 1.64 and <code>culled</code> 1.82. A third entry, a <code>fast</code> that searched the cheapest-starting of 8 rows and scored every rank move, ranked last at 2.18. It held the straight runs and one-turn exits below by search, at 1.6 times <code>fast</code>'s CPU time, and was set aside.</li>
+  </ul>
+  <p><code>culled</code> drew clearly better only on <code>bottler</code>, <code>kiln</code> and <code>tcp</code>, where its drawings cost much less. Over the corpus, <code>fast</code> takes about a twelfth of <code>culled</code>'s wall time and a sixteenth of its CPU time, and draws most charts dearer by Tier 2. Depth also exposes what the objective fails to price, and the fix for that is a <a href="#cost">cost</a> term, not more search.</p>
+  <p>Some search is needed for correctness, not just polish. With no search, row 0 as the stages draw it breaks Tier 0 on 6 of the 14 corpus charts with real text.</p>
+  <p><code>culled</code> still reaches some drawings <code>fast</code> does not. On the gauntlet chart <code>unfolded</code> it lays a folded run out straight, on <code>corner</code> its exits from a composite turn once instead of twice, and on <code>fanwide</code> it seats the start dot by its state. Building straight runs and one-turn exits into the stages is the next step. Until then, tests hold these charts to the properties under <code>culled</code>.</p>
   <div data-fig="fast-schedules"></div>
 
   <h3>Speed that changes nothing</h3>
@@ -64,19 +68,14 @@ window.SXfastList = function (sec) {
   var H = SXsearch, B = SX.data('search').charts.brew, L = B.list_round, C = L.candidates, n = C.length;
   var f = SX.figure(sec.querySelector('[data-fig="fast-list"]'), { caption: '<b>Switch</b> the order and <b>hover</b> a move for its charge and cost. This is brew\'s first round on row ' + L.row + ' under <code>culled</code>, which scores all ' + n + ' moves; <code>fast</code> scores the ones not faded. Hollow marks break Tier 0; the ring is the round\'s best move.' });
   var mode = 'charge';
-  f.ctrl.appendChild(SX.choice({ options: [{ value: 'charge', label: 'Rank moves, then by charge' }, { value: 'enum', label: 'Enumeration order' }], value: mode, onChange: function (v) { mode = v; draw(); } }).el);
-  var ranks = C.filter(function (c) { return c.move === 'rank'; }).length;
+  f.ctrl.appendChild(SX.choice({ options: [{ value: 'charge', label: 'By charge' }, { value: 'enum', label: 'Enumeration order' }], value: mode, onChange: function (v) { mode = v; draw(); } }).el);
   var keyOf = function (c) { return [c.move, c.trans, c.leg, c.end, c.face, c.side, c.state_id, c.rank].join(':'); };
-  var bestKey = keyOf(L.best), pickKey = keyOf(L.best_listed);
+  var bestKey = keyOf(L.best), pickKey = keyOf(L.best_listed), inc = B.steps[0].cost;
   function draw() {
     var order = C.map(function (c, i) { return i; });
-    if (mode === 'charge') order.sort(function (a, b) {
-      var ra = C[a].move === 'rank', rb = C[b].move === 'rank';
-      if (ra !== rb) return ra ? -1 : 1;
-      return ra ? a - b : C[a].charge_rank - C[b].charge_rank;
-    });
+    if (mode === 'charge') order.sort(function (a, b) { return C[a].charge_rank - C[b].charge_rank; });
     var W = 1000, Hh = 320, m = { l: 64, r: 16, t: 28, b: 26 };
-    var t2s = C.map(function (c) { return c.t2; }).concat([B.steps[0].cost.t2]);
+    var t2s = C.map(function (c) { return c.t2; }).concat([inc.t2]);
     var lo = Math.min.apply(null, t2s) * 0.85, hi = Math.max.apply(null, t2s) * 1.1;
     var X = function (k) { return m.l + (k + 0.5) / n * (W - m.l - m.r); };
     var Y = function (v) { return Hh - m.b - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) * (Hh - m.t - m.b); };
@@ -86,31 +85,29 @@ window.SXfastList = function (sec) {
       svg.appendChild(SX.svg('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: SX.css('--grid'), 'stroke-width': 1 }));
       svg.appendChild(SX.svg('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end', fill: SX.css('--text-muted'), text: SX.fmt(v) }));
     });
-    if (mode === 'charge') {  // where the list ends: the rank moves, then the kept others
-      [[ranks, 'rank moves (' + ranks + ')'], [ranks + L.kept, 'the ' + L.kept + ' most charged others']].forEach(function (b, j) {
-        var x = m.l + b[0] / n * (W - m.l - m.r), x0 = m.l + (j ? ranks : 0) / n * (W - m.l - m.r);
-        svg.appendChild(SX.svg('line', { x1: x, x2: x, y1: m.t - 6, y2: Hh - m.b, stroke: SX.css('--axis'), 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
-        svg.appendChild(SX.svg('text', { x: (x0 + x) / 2, y: m.t - 12, 'text-anchor': 'middle', fill: SX.css('--text-secondary'), text: b[1] }));
-      });
-      svg.appendChild(SX.svg('text', { x: (m.l + (ranks + L.kept) / n * (W - m.l - m.r) + W - m.r) / 2, y: m.t - 12, 'text-anchor': 'middle', fill: SX.css('--text-muted'), text: 'wait for a later round (' + (L.others - L.kept) + ')' }));
+    if (mode === 'charge') {  // where the list ends
+      var x = m.l + L.kept / n * (W - m.l - m.r);
+      svg.appendChild(SX.svg('line', { x1: x, x2: x, y1: m.t - 6, y2: Hh - m.b, stroke: SX.css('--axis'), 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
+      svg.appendChild(SX.svg('text', { x: x - 6, y: m.t - 12, 'text-anchor': 'end', fill: SX.css('--text-secondary'), text: 'listed (' + L.kept + ')' }));
+      svg.appendChild(SX.svg('text', { x: (x + W - m.r) / 2, y: m.t - 12, 'text-anchor': 'middle', fill: SX.css('--text-muted'), text: 'wait for a later round (' + (n - L.kept) + ')' }));
     }
-    svg.appendChild(SX.svg('line', { x1: m.l, x2: W - m.r, y1: Y(B.steps[0].cost.t2), y2: Y(B.steps[0].cost.t2), stroke: SX.css('--text-secondary'), 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
-    svg.appendChild(SX.svg('text', { x: (W + m.l) / 2, y: Hh - 6, 'text-anchor': 'middle', fill: SX.css('--text-muted'), text: (mode === 'charge' ? 'rank moves in enumeration order, then the others by charge' : 'candidate, in enumeration order') + '; y: t2 (log scale)' }));
+    svg.appendChild(SX.svg('line', { x1: m.l, x2: W - m.r, y1: Y(inc.t2), y2: Y(inc.t2), stroke: SX.css('--text-secondary'), 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+    svg.appendChild(SX.svg('text', { x: (W + m.l) / 2, y: Hh - 6, 'text-anchor': 'middle', fill: SX.css('--text-muted'), text: (mode === 'charge' ? 'moves by charge, most charged first' : 'moves in enumeration order') + '; y: t2 (log scale)' }));
     order.forEach(function (i, k) {
       var c = C[i], col = SX.css('--series-' + (H.KINDS.indexOf(c.move) + 1));
       var dot = SX.svg('circle', { cx: X(k), cy: Y(c.t2), r: 4.5, fill: c.t0 ? SX.css('--surface-1') : col, stroke: col, 'stroke-width': 1.8, opacity: c.listed ? 1 : 0.3 });
       svg.appendChild(dot);
-      SX.tipOn(dot, '<b>' + c.move + '</b>: ' + c.what + '<br>' + H.costText(c) + '<br><span class="m">' + (c.move === 'rank' ? 'a rank move: always listed' : 'charge ' + SX.fmt(c.charge || 0) + ', ' + c.charge_rank + ' of ' + L.others + ' others: ' + (c.listed ? 'listed' : 'waits')) + '</span>' + (keyOf(c) === bestKey ? '<br><b>the round\'s best move</b>' : ''));
+      SX.tipOn(dot, '<b>' + c.move + '</b>: ' + c.what + '<br>' + H.costText(c) + '<br><span class="m">charge ' + SX.fmt(c.charge || 0) + ', ' + c.charge_rank + ' of ' + n + ': ' + (c.listed ? 'listed' : 'waits') + '</span>' + (keyOf(c) === bestKey ? '<br><b>the round\'s best move</b>' : ''));
       if (keyOf(c) === bestKey) svg.appendChild(SX.svg('circle', { cx: X(k), cy: Y(c.t2), r: 10, fill: 'none', stroke: SX.css('--text-primary'), 'stroke-width': 2.5, 'pointer-events': 'none' }));
     });
     var kinds = H.KINDS.filter(function (k) { return C.some(function (c) { return c.move === k; }); });
     var legend = SX.el('div', { class: 'legend' }, kinds.map(function (k) { return SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--series-' + (H.KINDS.indexOf(k) + 1) + ')' } }), k); }),
       SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--text-muted)', opacity: 0.3 } }), 'not in fast\'s list'),
-      SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'none', borderTop: '2px dashed var(--text-secondary)', height: '0' } }), 'incumbent, ' + H.costText(B.steps[0].cost)));
-    var same = bestKey === pickKey;
-    var sum = SX.el('p', { class: 'note', html: 'fast scores ' + (ranks + L.kept) + ' of these ' + n + ' moves: all ' + ranks + ' rank moves and the ' + L.kept + ' most charged of the ' + L.others + ' others. ' +
-      'The round\'s best move, <b>' + L.best.what + '</b> (' + H.costText(L.best) + '), is ' + (L.best.move === 'rank' ? 'a rank move, so the list holds it' : (same ? 'in the list' : 'not in the list; fast takes ' + L.best_listed.what)) + '. ' +
-      (B.steps[0].cost.t0 ? 'The incumbent breaks Tier 0 (' + H.tier0Text(B.steps[0].cost) + '), so every filled mark, at t0 0, beats it whatever its t2. ' : '') +
+      SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'none', borderTop: '2px dashed var(--text-secondary)', height: '0' } }), 'incumbent, ' + H.costText(inc)));
+    var listedKinds = {}; C.forEach(function (c) { if (c.listed) listedKinds[c.move] = (listedKinds[c.move] || 0) + 1; });
+    var sum = SX.el('p', { class: 'note', html: 'fast scores the ' + L.kept + ' most charged of these ' + n + ' moves (' + Object.keys(listedKinds).map(function (k) { return listedKinds[k] + ' ' + k; }).join(', ') + '). ' +
+      'The round\'s best move, <b>' + L.best.what + '</b> (' + H.costText(L.best) + '), ranks ' + L.best.charge_rank + ' by charge' + (bestKey === pickKey ? ', inside the list.' : ', so it waits; fast takes <b>' + L.best_listed.what + '</b> (' + H.costText(L.best_listed) + ') instead.') + ' ' +
+      (inc.t0 ? 'The incumbent breaks Tier 0 (' + H.tier0Text(inc) + '), so every filled mark, at t0 0, beats it whatever its t2. ' : '') +
       (L.matches_fast ? 'fast\'s own first round, in the shipped trace, scores exactly the moves not faded.' : 'MISMATCH with fast\'s own first round.') });
     f.stage.innerHTML = ''; f.stage.appendChild(legend); f.stage.appendChild(svg); f.stage.appendChild(sum);
   }

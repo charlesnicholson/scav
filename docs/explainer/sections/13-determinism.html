@@ -6,7 +6,7 @@
   <h3>Three hashes</h3>
   <p>Every laid-out chart carries three 32-bit xxHash32 digests, computed byte by byte so every machine agrees:</p>
   <ul>
-    <li><b>Inputs digest</b>: everything that is not geometry. That is the profile's 60 fields, the router's name and version, and a digest of the space requests, which stands in for the font. The packer choice, the <a href="#fast">schedule</a> and the jitter seed are profile fields, so choosing them moves this digest. The thread count is not an input and never moves it. A golden is reproducible only against a stated measurement policy, and this digest names it.</li>
+    <li><b>Inputs digest</b>: everything that is not geometry. That is the profile's 59 fields, the router's name and version, and a digest of the space requests, which stands in for the font. The packer choice, the <a href="#fast">schedule</a> and the jitter seed are profile fields, so choosing them moves this digest. The thread count is not an input and never moves it. A golden is reproducible only against a stated measurement policy, and this digest names it.</li>
     <li><b>Structural hash</b>: each route's point count and the direction of each step, then each port's side and border depth. It is seeded with the model's own digest, so two models that lay out alike still hash differently.</li>
     <li><b>Coordinate hash</b>: every rectangle, route point and port position.</li>
   </ul>
@@ -74,10 +74,10 @@ window.SXdet = (function () {
 window.SXdetHashes = function (sec) {
   var D = SXdet, estop = SX.data('charts').charts.estop.notext, led = window.SXdetLed;
   var models = { estop: SX.data('charts').charts.estop.model, led: SX.data('charts').charts.led.model };
-  var GOLD = { estop: ['7d5ac8c5', '54fe3996', 'ad0c589b'], led: ['7d5ac8c5', 'c5553683', 'ad0c589b'] };   // corpus_hashes.txt
+  var GOLD = { estop: ['78b1c643', '54fe3996', 'ad0c589b'], led: ['78b1c643', 'c5553683', 'ad0c589b'] };   // corpus_hashes.txt
   var DIGEST = { estop: 0x3bb958ea, led: 0xfd1a03f5 };   // each model's own digest, from `scav dump --hash`
   var f = SX.figure(sec.querySelector('[data-fig="det-hashes"]'), { caption: '<b>Hover</b> a hash for what it covers: estop and led share all but the structural hash. Below, the page computes the structural and coordinate hashes from estop\'s drawing as scav does; <b>slide</b> the drawing or <b>switch</b> the model digest to see which one moves.' });
-  var WHAT = ['<b>inputs digest</b>: the profile\'s 60 fields (packer choice, schedule and jitter seed among them), the router\'s name and version, a digest of the space requests', '<b>structural hash</b>: each route\'s point count and step directions, then each port\'s side and border depth; seeded with the model\'s own digest', '<b>coordinate hash</b>: every rectangle, route point and port position'];
+  var WHAT = ['<b>inputs digest</b>: the profile\'s 59 fields (packer choice, schedule and jitter seed among them), the router\'s name and version, a digest of the space requests', '<b>structural hash</b>: each route\'s point count and step directions, then each port\'s side and border depth; seeded with the model\'s own digest', '<b>coordinate hash</b>: every rectangle, route point and port position'];
   var NAMES = ['inputs', 'structural', 'coordinate'];
   var top = SX.el('div', { class: 'fig-row' });
   ['estop', 'led'].forEach(function (n) {
@@ -140,7 +140,7 @@ window.SXdetHashes = function (sec) {
 };
 </script>
 <script>
-// Figure: the 8 rows fast lays out for brew, on the pool at each thread count, under simulated delays.
+// Figure: the 8 rows culled lays out for brew, on the pool at each thread count, under simulated delays.
 window.SXdetThreads = function (sec) {
   var B = SX.data('rows').charts.brew, rows = B.rows, H = SXdet;
   function less(a, b) { return a.t0 !== b.t0 ? a.t0 < b.t0 : a.t2 < b.t2; }
@@ -148,7 +148,7 @@ window.SXdetThreads = function (sec) {
   var index = 0; COST.forEach(function (c, i) { if (less(c, COST[index])) index = i; });   // least cost, ties to the lower row
   var tied = rows.filter(function (r, i) { return !less(COST[index], COST[i]); }).map(function (r) { return r.row; });
   var apart = rows.filter(function (r) { return tied.indexOf(r.row) >= 0 && r.searched.hash.coordinate !== rows[index].searched.hash.coordinate; }).map(function (r) { return r.row; });
-  var f = SX.figure(sec.querySelector('[data-fig="det-threads"]'), { caption: '<b>Pick a thread count</b> and <b>reseed the delays</b>, which are simulated. <code>fast</code> lays out brew\'s ' + rows.length + ' rows unsearched and searches the cheapest. Rows ' + tied.slice(0, -1).join(', ') + ' and ' + tied[tied.length - 1] + ' tie: picking in row order always takes row ' + tied[0] + ', picking in finish order does not' + (apart.length ? ', and rows ' + apart.join(' and ') + ' search to a different drawing.' : '.') });
+  var f = SX.figure(sec.querySelector('[data-fig="det-threads"]'), { caption: '<b>Pick a thread count</b> and <b>reseed the delays</b>, which are simulated. <code>culled</code> lays out brew\'s ' + rows.length + ' rows in parallel, and with <code>--no-search</code> ships the cheapest unsearched. Rows ' + tied.slice(0, -1).join(', ') + ' and ' + tied[tied.length - 1] + ' tie: picking in row order always takes row ' + tied[0] + ', picking in finish order does not. The tied rows draw alike unsearched, but the row is part of the result' + (apart.length ? ', and searched alone rows ' + apart.join(' and ') + ' reach a different drawing.' : '.') });
   var COUNTS = [1, 2, 3, 5, 8, 13], threads = 8, seed = 3;
   var tc = SX.choice({ options: COUNTS.map(function (n) { return { value: n, label: n + (n === 1 ? ' thread' : '') }; }), value: threads, onChange: function (v) { threads = v; draw(); } });
   f.ctrl.appendChild(tc.el);
@@ -191,7 +191,7 @@ window.SXdetThreads = function (sec) {
     f.stage.appendChild(SX.el('div', { class: 'legend' }, GROUPS.map(function (c, k) { return SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--series-' + (k + 1) + ')' } }), 'unsearched ' + costText(COST[T2.indexOf(c)])); })));
     f.stage.appendChild(svg);
     var tbl = SX.el('table', { class: 'sx-table', style: { fontSize: '13.5px' } });
-    tbl.appendChild(SX.el('tr', null, SX.el('th', { text: 'pick' }), SX.el('th', { text: 'row' }), SX.el('th', { text: 'searched, it ships (real text: structural · coordinate)' })));
+    tbl.appendChild(SX.el('tr', null, SX.el('th', { text: 'pick' }), SX.el('th', { text: 'row' }), SX.el('th', { text: 'that row searched alone (real text: structural · coordinate)' })));
     tbl.appendChild(SX.el('tr', { class: 'hl' }, SX.el('td', { text: 'scav: least cost in row order, ties to the lower row' }), SX.el('td', { text: 'row ' + rows[index].row }), SX.el('td', null, SX.el('span', { text: costText(g.cost) + ' · ' }), SX.el('code', { text: hx(g.hash.structural) + ' · ' + hx(g.hash.coordinate) }))));
     tbl.appendChild(SX.el('tr', null, SX.el('td', { text: 'first least cost to finish (not scav)' }), SX.el('td', { text: 'row ' + rows[arrival].row + (arrival !== index ? ' (moved with the schedule)' : '') }), SX.el('td', null, SX.el('span', { text: costText(a.cost) + ' · ' }), SX.el('code', { text: hx(a.hash.structural) + ' · ' + hx(a.hash.coordinate) }))));
     f.stage.appendChild(tbl);
