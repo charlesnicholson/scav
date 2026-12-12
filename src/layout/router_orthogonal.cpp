@@ -2043,6 +2043,8 @@ thread_local OrthoSlideCheck test_slide_last{};
 }  // namespace
 
 SCAV_INTERNAL_BEGIN
+// The largest `f` a one-piece slide search pops on any route drawn under `before`;
+// INT64_MAX where the drawn route may fold back over its lead or tail.
 Wide ortho_slide_limit(OrthoGrid const &g,
                        PodVector<uint32_t> const &starts,
                        scav_point seat,
