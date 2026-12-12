@@ -14,13 +14,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "tools"))
 
+import annotate  # noqa: E402
 import scavtest  # noqa: E402
 
 BREW = Path("test_data/charts/brew.scav")
 VAC = Path("test_data/charts/vac.scav")
 PRINTER = Path("test_data/charts/printer.scav")
+ESTOP = Path("test_data/charts/estop.scav")
 DATA = re.compile(r'<script type="application/json" id="data">(.*?)</script>', re.S)
 
 
@@ -133,6 +137,116 @@ class TestPage(Context, unittest.TestCase):
         self.assertEqual(["--no-text"], data["flags"])
         self.assertEqual(geom["rests_on"], data["charts"][0]["pins"])
         self.assertEqual(f"{geom['coordinate_hash']:08x}", data["charts"][0]["coordinate"])
+
+
+class TestRouteMeasures(unittest.TestCase):
+    def test_bends_count_turns_not_points(self) -> None:
+        self.assertEqual(0, annotate.bends([[0, 0], [0, 100]]))
+        self.assertEqual(1, annotate.bends([[0, 0], [0, 100], [50, 100]]))
+        self.assertEqual(2, annotate.bends([[0, 0], [0, 100], [50, 100], [50, 300]]))
+        self.assertEqual(0, annotate.bends([[0, 0], [100, 0], [250, 0], [400, 0]]))
+        self.assertEqual(1, annotate.bends([[0, 0], [0, 100], [0, 100], [50, 100]]))
+
+    def test_length_sums_the_legs(self) -> None:
+        self.assertEqual(150, annotate.length([[0, 0], [0, 100], [50, 100]]))
+        self.assertEqual(5, annotate.length([[0, 0], [3, 4]]))
+
+    def test_face_is_the_box_side_a_point_lies_on(self) -> None:
+        box = [100, 200, 400, 300]
+        self.assertEqual("left", annotate.face(box, [100, 300]))
+        self.assertEqual("right", annotate.face(box, [500, 300]))
+        self.assertEqual("top", annotate.face(box, [300, 200]))
+        self.assertEqual("bottom", annotate.face(box, [300, 500]))
+
+
+def box_text(r: list[int]) -> str:
+    return f"{r[0]},{r[1]} {r[2]}x{r[3]}"
+
+
+class TestReport(Context, unittest.TestCase):
+    geom: dict
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.geom = cls.dump(BREW)["geometry"]
+
+    def notes(self, coordinate: str | None = None, marks: list[dict] = (),
+              reviewed: bool = False) -> Path:
+        """A notes file as the page copies it, for brew and an untouched estop."""
+        brew = {"path": BREW.as_posix(), "reviewed": reviewed, "note": "too tall",
+                "pins": self.geom["rests_on"],
+                "coordinate": coordinate or f"{self.geom['coordinate_hash']:08x}",
+                "marks": list(marks)}
+        estop = {"path": ESTOP.as_posix(), "reviewed": False, "note": "", "pins": "",
+                 "coordinate": "", "marks": []}
+        path = self.scratch / "notes.json"
+        path.write_text(json.dumps({"page": "p", "commit": "c", "scav": "scav", "flags": [],
+                                    "charts": {"brew.scav": brew, "estop.scav": estop}}))
+        return path
+
+    def report(self, notes: Path) -> list[str]:
+        result = self.annotate("report", notes, "--scav", self.exe)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout.splitlines()
+
+    def test_the_drawing_is_checked_and_its_replay_printed(self) -> None:
+        lines = self.report(self.notes())
+        coordinate = f"{self.geom['coordinate_hash']:08x}"
+        self.assertIn(f"  drawing unchanged: coordinate {coordinate}", lines)
+        exe = annotate.shown(self.exe)
+        self.assertIn(f"  replay: {exe} render -o brew.svg {self.geom['rests_on']} --no-search "
+                      f"{BREW.as_posix()}", lines)
+        self.assertIn("  note: too tall", lines)
+        self.assertIn("not reviewed: estop.scav", lines)
+
+    def test_a_changed_drawing_is_flagged(self) -> None:
+        lines = self.report(self.notes(coordinate="00000000"))
+        coordinate = f"{self.geom['coordinate_hash']:08x}"
+        self.assertIn(f"  drawing CHANGED: recorded 00000000, now {coordinate}; the geometry "
+                      f"below is the current drawing's", lines)
+
+    def test_a_reviewed_chart_without_marks_reads_as_fine(self) -> None:
+        lines = self.report(self.notes(reviewed=True))
+        self.assertIn(f"brew.scav  {BREW.as_posix()}  reviewed, fine", lines)
+
+    def test_each_marked_element_is_described(self) -> None:
+        mark = {"elements": [
+                    {"kind": "trans", "id": 2, "name": 'SelfCheck -> Standby "ok"',
+                     "file": BREW.as_posix(), "line": 13},
+                    {"kind": "state", "id": 1, "name": "Standby (old name)",
+                     "file": BREW.as_posix(), "line": 8}],
+                "region": None, "move": None, "tags": ["should be straight", "too long"],
+                "note": "straight down"}
+        lines = self.report(self.notes(marks=[mark]))
+        self.assertIn(f"brew.scav  {BREW.as_posix()}  1 mark", lines)
+        self.assertIn("  #1 should be straight, too long: straight down", lines)
+        self.assertIn(f'    trans 2 SelfCheck -> Standby "ok"  {BREW.as_posix()}:13', lines)
+        route = self.geom["route"][2]
+        self.assertIn("      route " + " ".join(f"({x},{y})" for x, y in route), lines)
+        at = lines.index("      route " + " ".join(f"({x},{y})" for x, y in route))
+        self.assertRegex(lines[at + 1], r"^      \d+ bends?, length \d+, leaves SelfCheck "
+                                        r"(top|bottom|left|right), enters Standby "
+                                        r"(top|bottom|left|right)$")
+        label = self.geom["placed"][self.geom["placed_subject"].index(2)]
+        self.assertEqual(f"      label {box_text(label)}", lines[at + 2])
+        self.assertIn(f"    state 1 Standby  normal  {BREW.as_posix()}:8  box "
+                      f"{box_text(self.geom['state'][1])}  (recorded as Standby (old name))",
+                      lines)
+
+    def test_a_region_lists_every_element_it_meets(self) -> None:
+        x, y, w, h = self.geom["state"][4]  # Brewing:water/Heating, inside Brewing
+        region = [x - 50, y - 50, w + 100, h + 100]
+        mark = {"elements": [{"kind": "state", "id": 4, "name": "Brewing:water/Heating",
+                              "file": BREW.as_posix(), "line": 20}],
+                "region": region, "move": None, "tags": ["whitespace"], "note": ""}
+        lines = self.report(self.notes(marks=[mark]))
+        self.assertIn("  #1 whitespace", lines)
+        self.assertIn(f"    region {box_text(region)}", lines)
+        meets = next(line for line in lines if line.startswith("    region meets: "))
+        self.assertIn("state 3 Brewing (encloses)", meets)
+        self.assertIn("state 4 Brewing:water/Heating (inside)", meets)
+        self.assertNotIn("state 0 Off", meets)
 
 
 class Chrome:

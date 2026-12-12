@@ -11,12 +11,18 @@ as given. On the page a click starts a mark on an element, shift-click adds or r
 one, and a drag marks a region with the elements in it. Marks take category chips and a
 note; each chart takes a note and a "reviewed, fine" box. Marks stay in the browser, and
 Copy gives them as JSON for `report`.
+
+`report` replays each marked chart from its pins with the current binary, says whether
+the drawing is unchanged by coordinate hash, prints the replay command, and describes
+each mark's elements: names, kinds, source lines, boxes, routes and labels. Coordinates
+are scav units, 1/16 pt, as in `scav dump --layout`.
 """
 
 import argparse
 import hashlib
 import html
 import json
+import math
 import re
 import subprocess
 import sys
@@ -357,7 +363,7 @@ def scav_out(scav: Path, *args: str) -> str:
     p = subprocess.run([str(scav), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        text=True, cwd=REPO_ROOT)
     if p.returncode != 0:
-        raise SystemExit(f"scav {' '.join(args)} failed:\n{p.stderr}")
+        raise RuntimeError(f"scav {' '.join(args)} failed:\n{p.stderr.strip()}")
     return p.stdout
 
 
@@ -397,22 +403,20 @@ def source_lines(text: str, doc: dict) -> dict[tuple[str, int], tuple[str, int]]
 
     walk(doc["chart"]["root_submachine"])
     if [k for k, _ in order] != [k for k, _, _ in found]:
-        raise SystemExit("scav dump's model lines no longer follow the JSON model's order")
+        raise RuntimeError("scav dump's model lines no longer follow the JSON model's order")
     return {o: (f, n) for o, (_, f, n) in zip(order, found)}
 
 
-def chart_record(scav: Path, chart: Path, flags: list[str]) -> tuple[dict, str]:
-    """A chart's page data and SVG. The SVG and names come from replaying the pins the
-    flagged layout rests on, so they show the same drawing."""
+def chart_data(scav: Path, chart: Path, flags: list[str]) -> dict:
+    """A chart's drawing under `flags`: pins, coordinate hash, and each element's name,
+    source line and geometry. Names come from replaying the pins, checked by hash."""
     path = shown(chart)
     doc = json.loads(scav_out(scav, "dump", "--layout", "--json", *flags, path))
     geom = doc["geometry"]
-    pins = replay(geom["rests_on"])
-    svg = scav_out(scav, "render", *pins, path)
-    text = scav_out(scav, "dump", "--layout", *pins, path)
+    text = scav_out(scav, "dump", "--layout", *replay(geom["rests_on"]), path)
     coordinate = f"{geom['coordinate_hash']:08x}"
     if f" coordinate {coordinate}\n" not in text:
-        raise SystemExit(f"{path}: replaying its pins does not give the same drawing")
+        raise RuntimeError(f"{path}: replaying its pins does not give the same drawing")
     lines = source_lines(text, doc)
     geometry = text.split("\ngeometry ", 1)[1].splitlines()
     live = [i for i, s in enumerate(doc["states"]) if s["live"]]
@@ -431,23 +435,24 @@ def chart_record(scav: Path, chart: Path, flags: list[str]) -> tuple[dict, str]:
         name = f"{path_of.get(t['src'])} -> {path_of.get(t['dst'])}"
         trans.append(None if not t["live"] else
                      {"name": name + (f' "{t["label"]}"' if t["label"] else ""),
-                      **where("trans", i), "route": geom["route"][i], "label": labels.get(i)})
+                      **where("trans", i), "src": t["src"], "dst": t["dst"],
+                      "route": geom["route"][i], "label": labels.get(i)})
     subs = []
     for m, s in enumerate(doc["submachines"]):
         owner = "(root)" if s["owner"] is None else f"{path_of[s['owner']]}:{s['name'] or s['ordinal']}"
         subs.append(None if not s["live"] else
                     {"name": owner, **where("submachine", m), "box": geom["sub"][m]})
-    record = {"name": chart.name, "path": path, "pins": geom["rests_on"],
-              "coordinate": coordinate, "states": states, "trans": trans, "subs": subs}
-    return record, re.sub(r"^<\?xml[^>]*>\s*", "", svg)
+    return {"name": chart.name, "path": path, "pins": geom["rests_on"],
+            "coordinate": coordinate, "states": states, "trans": trans, "subs": subs}
 
 
 def build_page(charts: list[Path], out: Path, scav: Path, flags: list[str]) -> None:
     records, svgs = [], []
     for chart in charts:
-        record, svg = chart_record(scav, chart, flags)
+        record = chart_data(scav, chart, flags)
+        svg = scav_out(scav, "render", *replay(record["pins"]), record["path"])
         records.append(record)
-        svgs.append(svg)
+        svgs.append(re.sub(r"^<\?xml[^>]*>\s*", "", svg))
     names = [r["name"] for r in records]
     if len(set(names)) != len(names):
         raise SystemExit("two charts share a file name; the page keys charts by it")
@@ -483,6 +488,135 @@ def build_page(charts: list[Path], out: Path, scav: Path, flags: list[str]) -> N
     print(f"{out}: {len(records)} charts")
 
 
+def box_text(r: list[int]) -> str:
+    return f"{r[0]},{r[1]} {r[2]}x{r[3]}"
+
+
+def meets(a: list[int], b: list[int]) -> bool:
+    return a[0] <= b[0] + b[2] and b[0] <= a[0] + a[2] and a[1] <= b[1] + b[3] and b[1] <= a[1] + a[3]
+
+
+def encloses(a: list[int], b: list[int]) -> bool:
+    return a[0] <= b[0] and a[1] <= b[1] and a[0] + a[2] >= b[0] + b[2] and a[1] + a[3] >= b[1] + b[3]
+
+
+def span(p: list[int], q: list[int]) -> list[int]:
+    """The box two points span."""
+    return [min(p[0], q[0]), min(p[1], q[1]), abs(p[0] - q[0]), abs(p[1] - q[1])]
+
+
+def bends(route: list[list[int]]) -> int:
+    """Turns along a route: changes of direction between legs, repeated points skipped."""
+    legs = [((q[0] > p[0]) - (q[0] < p[0]), (q[1] > p[1]) - (q[1] < p[1]))
+            for p, q in zip(route, route[1:]) if p != q]
+    return sum(a != b for a, b in zip(legs, legs[1:]))
+
+
+def length(route: list[list[int]]) -> int:
+    return round(sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(route, route[1:])))
+
+
+def face(box: list[int], p: list[int]) -> str:
+    """The side of a box nearest a point."""
+    x, y, w, h = box
+    gaps = {"left": abs(p[0] - x), "right": abs(p[0] - x - w), "top": abs(p[1] - y),
+            "bottom": abs(p[1] - y - h)}
+    return min(gaps, key=gaps.get)
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def element_lines(el: dict, data: dict) -> list[str]:
+    """One marked element as the current drawing has it."""
+    kind, i = el["kind"], el["id"]
+    items = {"state": data["states"], "trans": data["trans"], "sub": data["subs"]}[kind]
+    cur = items[i] if i < len(items) else None
+    if cur is None:
+        return [f"    {kind} {i} {el['name']}: not in the current drawing"]
+    renamed = f"  (recorded as {el['name']})" if el["name"] != cur["name"] else ""
+    where = f"{cur['file']}:{cur['line']}"
+    if kind == "state":
+        return [f"    state {i} {cur['name']}  {cur['kind']}  {where}  box {box_text(cur['box'])}"
+                f"{renamed}"]
+    if kind == "sub":
+        return [f"    sub {i} {cur['name']}  {where}  box {box_text(cur['box'])}{renamed}"]
+    out = [f"    trans {i} {cur['name']}  {where}{renamed}"]
+    route, src, dst = cur["route"], data["states"][cur["src"]], data["states"][cur["dst"]]
+    if route:
+        out.append("      route " + " ".join(f"({x},{y})" for x, y in route))
+        out.append(f"      {plural(bends(route), 'bend')}, length {length(route)}, leaves "
+                   f"{src['name']} {face(src['box'], route[0])}, enters {dst['name']} "
+                   f"{face(dst['box'], route[-1])}")
+    else:
+        out.append("      no route")
+    out.append(f"      label {box_text(cur['label'])}" if cur["label"] else "      no label")
+    return out
+
+
+def region_meets(data: dict, r: list[int]) -> list[str]:
+    """Every state and transition a region meets, each with how."""
+    out = []
+    for i, s in enumerate(data["states"]):
+        if s and meets(s["box"], r):
+            how = ("inside" if encloses(r, s["box"]) else
+                   "encloses" if encloses(s["box"], r) else "overlaps")
+            out.append(f"state {i} {s['name']} ({how})")
+    for i, t in enumerate(data["trans"]):
+        if not t:
+            continue
+        if any(meets(span(p, q), r) for p, q in zip(t["route"], t["route"][1:])):
+            how = "inside" if all(encloses(r, [*p, 0, 0]) for p in t["route"]) else "crosses"
+        elif t["label"] and meets(t["label"], r):
+            how = "label"
+        else:
+            continue
+        out.append(f"trans {i} {t['name']} ({how})")
+    return out
+
+
+def report(notes_path: Path, scav: Path) -> None:
+    notes = json.loads(notes_path.read_text(encoding="utf-8"))
+    print(f"notes: page {notes['page']}, commit {notes['commit']}, flags "
+          f"{' '.join(notes['flags']) or '(shipped)'}")
+    print(f"scav: {shown(scav)}; coordinates in scav units, 1/16 pt")
+    skipped = []
+    for name, chart in notes["charts"].items():
+        marks = chart["marks"]
+        if not (marks or chart["reviewed"] or chart["note"]):
+            skipped.append(name)
+            continue
+        status = ("reviewed, fine" if chart["reviewed"] and not marks else
+                  plural(len(marks), "mark") + (", reviewed" if chart["reviewed"] else ""))
+        print(f"\n{name}  {chart['path']}  {status}")
+        try:
+            data = chart_data(scav, REPO_ROOT / chart["path"], replay(chart["pins"]))
+        except RuntimeError as e:
+            print(f"  replay failed: {e}")
+            continue
+        if data["coordinate"] == chart["coordinate"]:
+            print(f"  drawing unchanged: coordinate {data['coordinate']}")
+        else:
+            print(f"  drawing CHANGED: recorded {chart['coordinate']}, now "
+                  f"{data['coordinate']}; the geometry below is the current drawing's")
+        print(f"  replay: {shown(scav)} render -o {Path(chart['path']).stem}.svg "
+              f"{' '.join(replay(chart['pins']))} {chart['path']}")
+        if chart["note"]:
+            print(f"  note: {chart['note']}")
+        for n, mark in enumerate(marks, 1):
+            print(f"  #{n} {', '.join(mark['tags']) or 'untagged'}"
+                  + (f": {mark['note']}" if mark["note"] else ""))
+            if mark["region"]:
+                print(f"    region {box_text(mark['region'])}")
+                print("    region meets: " + (", ".join(region_meets(data, mark["region"]))
+                                              or "nothing"))
+            for el in mark["elements"]:
+                print("\n".join(element_lines(el, data)))
+    if skipped:
+        print("\nnot reviewed: " + ", ".join(skipped))
+
+
 def main() -> int:
     argv = sys.argv[1:]
     flags: list[str] = []
@@ -496,12 +630,21 @@ def main() -> int:
     page.add_argument("charts", nargs="*", type=Path, help="defaults to the corpus")
     page.add_argument("-o", "--out", type=Path)
     page.add_argument("--scav", type=Path, help="defaults to the newest under out/")
+    notes = verbs.add_parser("report", help="describe the marks in a notes file")
+    notes.add_argument("notes", type=Path, help="the JSON the page's Copy gave")
+    notes.add_argument("--scav", type=Path, help="defaults to the newest under out/")
     args = ap.parse_args(argv)
     scav = (args.scav or find_scav()).resolve()
-    if args.verb == "page":
-        charts = args.charts or sorted(CORPUS.glob("*.scav"))
-        out = args.out or REPO_ROOT / ".context/annotate" / f"{commit()}.html"
-        build_page(charts, out, scav, flags)
+    try:
+        if args.verb == "page":
+            charts = args.charts or sorted(CORPUS.glob("*.scav"))
+            out = args.out or REPO_ROOT / ".context/annotate" / f"{commit()}.html"
+            build_page(charts, out, scav, flags)
+        else:
+            report(args.notes, scav)
+    except RuntimeError as e:
+        print(e, file=sys.stderr)
+        return 1
     return 0
 
 
