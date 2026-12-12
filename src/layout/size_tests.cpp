@@ -2439,8 +2439,9 @@ bool same_sized(SizedLayout const &a, SizedLayout const &b) {
          (a.chart == b.chart);
 }
 
-// One sizing of `x` and its trace, or no trace where `traced` is false.
+// One sizing of `x` under spaces `sp` and its trace, or no trace where `traced` is false.
 Traced size_of(Sample const &x,
+               scav_spaces const &sp,
                SubmachineOrders const &o,
                scav_profile const &p,
                DarSource dar,
@@ -2450,8 +2451,7 @@ Traced size_of(Sample const &x,
   TraceRecord t{ x.c };
   if (traced) { trace_sink_set(&t); }
   std::vector<Diagnostic> diags;
-  out.ok =
-      size_layout(x.c, x.g, o, x.spaces(), p, out.z, diags, dar, Compaction::On, fold);
+  out.ok = size_layout(x.c, x.g, o, sp, p, out.z, diags, dar, Compaction::On, fold);
   trace_sink_set(nullptr);
   out.trace = t.json();
   return out;
@@ -2460,7 +2460,8 @@ Traced size_of(Sample const &x,
 }  // namespace
 
 // Sizings in sequence on one thread reuse what earlier passes computed; each must match a
-// pass that recomputes everything.
+// pass that recomputes everything. The walk changes the pins, the profile or the path
+// boxes one at a time.
 TEST_CASE("size: a pass that reuses earlier passes' setup sizes as one that recomputes") {
   struct Guard {
     Guard() = default;
@@ -2484,15 +2485,29 @@ TEST_CASE("size: a pass that reuses earlier passes' setup sizes as one that reco
     for (SearchPins const &pins : moves_of(x)) {
       orders.push_back(order_submachines(x.c, x.g, x.spaces(), p, 1, pins));
     }
+    std::vector<scav_path_box> larger{ x.path };
+    for (scav_path_box &b : larger) {
+      b.w += 5;
+      b.h += 7;
+    }
+    scav_spaces const given{ x.spaces() };
+    scav_spaces grown{ given };
+    grown.path_box = larger.data();
     for (bool const traced : { false, true }) {
       std::vector<Traced> runs[2];
       for (bool const cached : { true, false }) {
         size_test_cache(cached);
-        for (SubmachineOrders const &o : orders) {
-          for (scav_profile const &q : { p, wide }) {
+        for (size_t k = 0; k < orders.size(); ++k) {
+          // A Gray code over (profile, boxes), reversed on odd `k`.
+          for (uint32_t i = 0; i < 4; ++i) {
+            uint32_t const step{ ((k % 2) == 0) ? i : (3 - i) };
+            uint32_t const gray{ step ^ (step >> 1U) };
+            scav_profile const &q{ ((gray & 2U) == 0) ? p : wide };
+            scav_spaces const &sp{ ((gray & 1U) == 0) ? given : grown };
             for (DarSource const dar : { DarSource::Profile, DarSource::OwnerHole }) {
               for (Fold const fold : { Fold::Scale, Fold::Always }) {
-                runs[cached ? 0 : 1].push_back(size_of(x, o, q, dar, fold, traced));
+                runs[cached ? 0 : 1].push_back(
+                    size_of(x, sp, orders[k], q, dar, fold, traced));
               }
             }
           }

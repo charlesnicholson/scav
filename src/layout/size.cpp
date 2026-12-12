@@ -19,6 +19,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -225,6 +226,11 @@ struct SizeScratch {
   PodVector<uint32_t> ids;
   PodVector<Frame> work;
   PodVector<scav_extent> loop_label, loop_room;  // `loop_rooms`
+  // The inputs `loop_room` was computed from: a nonzero graph serial, the profile's
+  // `memo_profile` word, the path boxes and the loop room placements.
+  uint32_t room_graph{ 0 }, room_profile{ 0 };
+  PodVector<scav_path_box> room_boxes;
+  PodVector<uint8_t> room_place;
   // Of graph `graph`, a nonzero `SplitGraph::serial`, and the same for every pass over it.
   uint32_t graph{ 0 };
   std::vector<PodVector<uint32_t>> states_at, subs_at;  // live states and frames by depth
@@ -285,6 +291,13 @@ void clear_layers(std::vector<PodVector<uint32_t>> &layers,
   }
   vec_resize(layers, n);
   for (PodVector<uint32_t> &l : layers) { l.clear(); }
+}
+
+// Whether `v` holds the `n` rows at `rows`, byte for byte.
+template <typename T>
+bool holds(PodVector<T> const &v, T const *rows, size_t n) {
+  return (v.size() == n) &&
+         ((n == 0) || (std::memcmp(v.data(), rows, n * sizeof(T)) == 0));
 }
 
 // One sizing pass: what its frames and states share, and what it has sized so far.
@@ -2428,7 +2441,19 @@ bool size_pass(Chart const &c,
     x.seg_label_h[at] = imax(x.seg_label_h[at], down ? box.w : box.h);
     x.seg_label_w[at] = imax(x.seg_label_w[at], down ? box.h : box.w);
   }
-  loop_rooms(c, s, p, out.loop_place, x.loop_label, x.loop_room);
+#ifdef SCAV_TESTING
+  if (!test_size_cache) { x.sc.room_graph = 0; }
+#endif
+  if ((g.serial == 0) || (g.serial != x.sc.room_graph) ||
+      (x.profile_word != x.sc.room_profile) ||
+      !holds(x.sc.room_boxes, s.path_box, s.n_path_box) ||
+      !holds(x.sc.room_place, out.loop_place.data(), out.loop_place.size())) {
+    loop_rooms(c, s, p, out.loop_place, x.loop_label, x.loop_room);
+    x.sc.room_graph = g.serial;
+    x.sc.room_profile = x.profile_word;
+    x.sc.room_boxes.assign(s.path_box, s.path_box + s.n_path_box);
+    x.sc.room_place = out.loop_place;
+  }
   x.port_seg.assign(g.ports.size(), INVALID);
   for (uint32_t seg = 0; seg < o.seg_port.size(); ++seg) {
     if (o.seg_port[seg] < x.port_seg.size()) { x.port_seg[o.seg_port[seg]] = seg; }
