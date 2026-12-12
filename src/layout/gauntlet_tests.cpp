@@ -2223,28 +2223,43 @@ TEST_CASE(
   }
 }
 
+namespace {
+
+// `fanwide`'s spaces under the CLI's real text, held in `rows` and `clear`: a title on
+// each state, `Fault`'s title width, and an arrowhead at each transition's end.
+scav_spaces fanwide_text(Chart const &c,
+                         std::vector<scav_box_space> &rows,
+                         std::vector<scav_path_clear> &clear) {
+  rows.assign(c.states.size(), {});
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if (c.states[st].kind == StateKind::Normal) { rows[st].h_before = 397; }
+  }
+  uint32_t const fault{ state_named(c, "Fault") };
+  REQUIRE(fault != INVALID);
+  rows[fault].min_w = 832;
+  clear.assign(c.transitions.size(), { .src = 0, .dst = 96 });
+  scav_spaces s{ spaces_of(rows) };
+  s.path_clear = clear.data();
+  s.n_path_clear = static_cast<uint32_t>(clear.size());
+  s.path_clear_stride = static_cast<uint32_t>(sizeof(scav_path_clear));
+  return s;
+}
+
+}  // namespace
+
 TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
   // `fanwide` under the CLI's real-text spaces. The orient kick's second move takes `S0`
   // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot under `S0`.
   scav_profile const p{ readable() };
   Chart const probe{ loaded("fanwide.scav") };
-  std::vector<scav_box_space> rows(probe.states.size());
-  for (uint32_t st = 0; st < probe.states.size(); ++st) {
-    if (probe.states[st].kind == StateKind::Normal) { rows[st].h_before = 397; }  // title
-  }
+  std::vector<scav_box_space> rows;
+  std::vector<scav_path_clear> clear;
+  scav_spaces const s{ fanwide_text(probe, rows, clear) };
   uint32_t const fault{ state_named(probe, "Fault") };
   uint32_t const s0{ state_named(probe, "S0") };
   uint32_t const s1{ state_named(probe, "S1") };
-  REQUIRE(fault != INVALID);
   REQUIRE(s0 != INVALID);
   REQUIRE(s1 != INVALID);
-  rows[fault].min_w = 832;  // `Fault`'s title
-  std::vector<scav_path_clear> clear(probe.transitions.size(),
-                                     { .src = 0, .dst = 96 });  // arrowheads
-  scav_spaces s{ spaces_of(rows) };
-  s.path_clear = clear.data();
-  s.n_path_clear = static_cast<uint32_t>(clear.size());
-  s.path_clear_stride = static_cast<uint32_t>(sizeof(scav_path_clear));
 
   SearchPins const runner_up{ .ranks = { { .state = StateId{ fault }, .rank = 5 },
                                          { .state = StateId{ s1 }, .rank = 3 } },
@@ -2470,6 +2485,98 @@ TEST_CASE(
     CHECK((by[static_cast<uint32_t>(MoveListed::Unlisted)] == 0) == listed);
     CHECK((by[static_cast<uint32_t>(MoveListed::Held)] > 0) == listed);
     CHECK((by[static_cast<uint32_t>(MoveListed::Waited)] > 0) == listed);
+  }
+}
+
+namespace {
+
+// The Level 1 rounds in `events` from index `from`: each run of `CandidateScored` events.
+std::vector<std::vector<TraceEvent>> rounds_from(std::vector<TraceEvent> const &events,
+                                                 size_t from) {
+  std::vector<std::vector<TraceEvent>> out;
+  bool open{ false };
+  for (size_t i = from; i < events.size(); ++i) {
+    TraceKind const k{ events[i].kind };
+    if (k == TraceKind::CandidateTerms) { continue; }
+    if (k != TraceKind::CandidateScored) {
+      open = false;
+      continue;
+    }
+    if (!open) { out.emplace_back(); }
+    open = true;
+    out.back().push_back(events[i]);
+  }
+  return out;
+}
+
+// The score in `round` of the move of state `state` to rank `rank`, or null.
+TraceEvent const *rank_scored(std::vector<TraceEvent> const &round,
+                              uint32_t state,
+                              uint32_t rank) {
+  auto const at{ std::ranges::find_if(round, [&](TraceEvent const &e) {
+    return (e.score.move == TRACE_MOVE_RANK) && (e.score.state == state) &&
+           (e.score.rank == rank);
+  }) };
+  return (at == round.end()) ? nullptr : &*at;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "gauntlet: a candidate list scores every rank move, however little its state "
+    "carries") {
+  // A rank move's gain lies in other states' routes and the chart's extent, which its
+  // state's charge leaves out. The fast schedule's list, on row 0.
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("fast", p));
+  REQUIRE(p.candidate_list != 0);
+  p.portfolio_m = 1;
+  auto const held = [](TraceEvent const *e) {
+    return (e != nullptr) && (e->score.listed == static_cast<uint16_t>(MoveListed::Held));
+  };
+  SUBCASE("corner: the first round's best move") {
+    // `First` to rank 2 lines the route out of `Box` up with `Second`.
+    Chart c;
+    std::vector<TraceEvent> const events{ searched("corner.scav", p, {}, c) };
+    std::vector<std::vector<TraceEvent>> const rounds{ rounds_from(events, 0) };
+    REQUIRE_FALSE(rounds.empty());
+    TraceEvent const *const first{ rank_scored(rounds[0], state_named(c, "First"), 2) };
+    REQUIRE(held(first));
+    for (TraceEvent const &e : rounds[0]) {
+      auto const verdict{ static_cast<MoveVerdict>(e.pass) };
+      if ((verdict == MoveVerdict::Taken) || (verdict == MoveVerdict::NotBetter)) {
+        CHECK(first->score.t0 <= e.score.t0);
+        CHECK(first->score.t2 <= e.score.t2);
+      }
+    }
+  }
+  SUBCASE("fanwide: the orient kick's second round") {
+    // `S0` to rank 2, which carries no charge, and its near-tied runner-up `S1` to rank 3.
+    Chart const probe{ loaded("fanwide.scav") };
+    std::vector<scav_box_space> rows;
+    std::vector<scav_path_clear> clear;
+    scav_spaces const s{ fanwide_text(probe, rows, clear) };
+    Chart c;
+    std::vector<TraceEvent> const events{ searched("fanwide.scav", p, s, c) };
+    auto const row{ std::ranges::find_if(events, [](TraceEvent const &e) {
+      return e.kind == TraceKind::RowSearched;
+    }) };
+    REQUIRE(row != events.end());
+    auto const kick{ std::ranges::find_if(row, events.end(), [](TraceEvent const &e) {
+      return e.kind == TraceKind::KickScored;
+    }) };
+    REQUIRE(kick != events.end());
+    CHECK(kick->search.move == TRACE_MOVE_ORIENT);
+    std::vector<std::vector<TraceEvent>> const rounds{
+      rounds_from(events, static_cast<size_t>(row - events.begin()))
+    };
+    REQUIRE(rounds.size() >= 2);
+    TraceEvent const *const s0{ rank_scored(rounds[1], state_named(c, "S0"), 2) };
+    TraceEvent const *const s1{ rank_scored(rounds[1], state_named(c, "S1"), 3) };
+    CHECK(held(s0));
+    CHECK(held(s1));
+    REQUIRE(s0 != nullptr);
+    CHECK(s0->score.charge == 0);
   }
 }
 

@@ -117,7 +117,8 @@ void kick_order(PodVector<uint32_t> &rest,
                 PodVector<int64_t> const &jit);
 // Flags in `top` the `keep` entries of `charge` charged most, ties to the lower index.
 void most_charged(PodVector<Wide> const &charge, uint32_t keep, PodVector<uint8_t> &top);
-// The moves a candidate list of `permille` holds from a round of `n`: at least 16, or all.
+// The moves a candidate list of `permille` holds from a round's `n` other than rank moves:
+// at least 16, or all.
 uint32_t candidate_list_size(uint32_t n, int32_t permille);
 // The highest cost that nearly ties `best`: its Tier 2 raised by the near-tie fraction.
 Cost near_tie_limit(Cost best);
@@ -2541,20 +2542,24 @@ Improved run_search(Chart const &c,
         }
       }
       if (culled_search) { round.resize(looked); }
-      // A candidate list scores the round's most charged moves; the rest wait in
-      // `skipped`.
+      // A candidate list scores every rank move and the round's most charged other moves;
+      // the rest wait in `skipped`.
       if (listed) {
         charge_states();
         listed_charge.resize(round.size());
+        uint32_t ranked{ 0 };
         for (uint32_t i = 0; i < round.size(); ++i) {
-          listed_charge[i] = charge_of(round[i]);
+          bool const rank{ round[i].kind == MoveKind::Rank };
+          listed_charge[i] = rank ? Wide{ -1 } : charge_of(round[i]);  // sorts last
+          ranked += rank ? 1U : 0U;
         }
-        uint32_t const keep{ candidate_list_size(static_cast<uint32_t>(round.size()),
-                                                 objective.candidate_list) };
-        most_charged(listed_charge, keep, listed_top);
+        uint32_t const others{ static_cast<uint32_t>(round.size()) - ranked };
+        most_charged(listed_charge,
+                     candidate_list_size(others, objective.candidate_list),
+                     listed_top);
         uint32_t listed_n{ 0 };
         for (uint32_t i = 0; i < round.size(); ++i) {
-          if (listed_top[i] != 0) {
+          if ((listed_top[i] != 0) || (round[i].kind == MoveKind::Rank)) {
             round[listed_n++] = round[i];
           } else {
             skipped.push_back(round[i]);
