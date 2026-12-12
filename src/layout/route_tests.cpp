@@ -28,6 +28,16 @@
 #include <utility>
 #include <vector>
 
+namespace scav {
+
+// Test-only prototypes of the slide test switches in `router_orthogonal.cpp`.
+void ortho_test_slide_verify(bool on);
+uint64_t ortho_test_slide_checked();
+uint64_t ortho_test_slide_stopped();
+uint64_t ortho_test_slide_mismatches();
+
+}  // namespace scav
+
 namespace {
 
 using namespace scav;
@@ -1993,4 +2003,52 @@ TEST_CASE("route: an outer loop's face is traced with its segment and transition
   }
   CHECK(faced == 1);
   CHECK(r.degraded() == 0);
+}
+
+TEST_CASE("route: a bounded slide search takes what the unbounded one takes") {
+  // Each slide search also runs unbounded: readable, and compact with arrowhead clears.
+  struct VerifyGuard {
+    ~VerifyGuard() { ortho_test_slide_verify(false); }
+  } const guard;
+  std::vector<std::string> names{ "brew.scav",
+                                  "dock.scav",
+                                  "estop.scav",
+                                  "kiln.scav",
+                                  "led.scav" };
+  for (char const *g : scav::test::GAUNTLET) {
+    if (scav::test::corpus_light()) { break; }  // the gauntlet runs in the full tier
+    names.push_back(std::string{ "gauntlet/" } + g);
+  }
+  uint64_t checked{ 0 };
+  uint64_t stopped{ 0 };
+  for (bool const compact : { false, true }) {
+    scav_profile p{};
+    REQUIRE(profile_named(compact ? "compact" : "readable", p));
+    for (std::string const &name : names) {
+      if (scav::test::search_skipped(name)) { continue; }
+      CAPTURE(compact);
+      CAPTURE(name);
+      Chart c;
+      load_corpus_chart(name.c_str(), c);
+      std::vector<scav_path_clear> const clear(
+          c.transitions.size(),
+          scav_path_clear{ .src = 0, .dst = compact ? ((p.font_size_grid + 1) / 2) : 0 });
+      scav_spaces const s{ .box_state_stride = sizeof(scav_box_space),
+                           .box_sub_stride = sizeof(scav_box_space),
+                           .path_clear = clear.data(),
+                           .n_path_clear = static_cast<uint32_t>(clear.size()),
+                           .path_clear_stride = sizeof(scav_path_clear),
+                           .path_box_stride = sizeof(scav_path_box) };
+      scav_layout_opts const opts{ .profile = p, .router = 0, .threads = 0 };
+      std::vector<scav_placed> placed;
+      std::vector<Diagnostic> diags;
+      ortho_test_slide_verify(true);
+      REQUIRE(layout_run(c, s, opts, placed, diags));
+      checked += ortho_test_slide_checked();
+      stopped += ortho_test_slide_stopped();
+      CHECK(ortho_test_slide_mismatches() == 0);
+    }
+  }
+  CHECK(checked > 0);
+  CHECK(stopped > 0);
 }

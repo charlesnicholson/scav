@@ -19,6 +19,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -40,7 +41,16 @@ void size_owner_holes(Chart const &c,
                       PodVector<FrameDar> &hole);
 SCAV_INTERNAL_END
 
+#ifdef SCAV_TESTING
+// Test switch: off, every sizing pass recomputes what it would reuse.
+void size_test_cache(bool on);
+#endif
+
 namespace {
+
+#ifdef SCAV_TESTING
+bool test_size_cache{ true };
+#endif
 
 // Clamps `v` to COORD_MAX + 1, which the box formula still rejects.
 int32_t saturate(Wide v) { return static_cast<int32_t>(imin(v, Wide{ COORD_MAX } + 1)); }
@@ -51,7 +61,7 @@ scav_box_space box_of(scav_box_space const *rows, uint32_t count, uint32_t i) {
 
 // Per-thread memo of `lay_out_sub` results; holds up to 2^20 words.
 Memo &frame_memo() {
-  thread_local Memo m{ size_t{ 1 } << 20 };
+  thread_local Memo m{ "size frame", size_t{ 1 } << 20 };
   return m;
 }
 
@@ -194,17 +204,37 @@ struct Frame {
   int32_t x, y;
 };
 
+// The border faces a port sits on: `Unset` until the pass computes it, `None` where no
+// node of its state's inner frame seats it.
+enum class PortFace : uint8_t { Unset, None, Sides, TopBottom };
+
+// A port's offset from its state's centre across the frame's ranks, and its faces.
+struct PortOffset {
+  int32_t at{ 0 };
+  PortFace face{ PortFace::Unset };
+};
+static_assert(sizeof(PortOffset) == 8);
+
 // Every buffer a sizing pass uses, per thread, reassigned in place; one frame at a time.
 struct SizeScratch {
   // The pass, and the states it sizes.
   PodVector<scav_point> sub_local;
   PodVector<int32_t> seg_label_h, seg_label_w;
   PodVector<uint32_t> port_seg;
-  std::vector<PodVector<uint32_t>> states_at, subs_at;
+  PodVector<PortOffset> port_offsets;  // per port, `Sizer::offset_of`
   PodVector<scav_rect> kids;
   PodVector<uint32_t> ids;
   PodVector<Frame> work;
   PodVector<scav_extent> loop_label, loop_room;  // `loop_rooms`
+  // The inputs `loop_room` was computed from: a nonzero graph serial, the profile's
+  // `memo_profile` word, the path boxes and the loop room placements.
+  uint32_t room_graph{ 0 }, room_profile{ 0 };
+  PodVector<scav_path_box> room_boxes;
+  PodVector<uint8_t> room_place;
+  // Of graph `graph`, a nonzero `SplitGraph::serial`, and the same for every pass over it.
+  uint32_t graph{ 0 };
+  std::vector<PodVector<uint32_t>> states_at, subs_at;  // live states and frames by depth
+  uint32_t depth{ 0 };                                  // the deepest state's depth
   PodVector<uint8_t> looped;  // per state, 1 where an outer self-loop leaves it
   PodVector<uint32_t> ends;   // `size_route_ends`
   // What an `OwnerHole` sizing's first pass sized.
@@ -263,6 +293,13 @@ void clear_layers(std::vector<PodVector<uint32_t>> &layers,
   for (PodVector<uint32_t> &l : layers) { l.clear(); }
 }
 
+// Whether `v` holds the `n` rows at `rows`, byte for byte.
+template <typename T>
+bool holds(PodVector<T> const &v, T const *rows, size_t n) {
+  return (v.size() == n) &&
+         ((n == 0) || (std::memcmp(v.data(), rows, n * sizeof(T)) == 0));
+}
+
 // One sizing pass: what its frames and states share, and what it has sized so far.
 struct Sizer {
   Chart const &c;
@@ -287,6 +324,7 @@ struct Sizer {
   // Per port, the segment on the border's inner side, whose boundary node is
   // where the router seats that port's slot.
   PodVector<uint32_t> &port_seg{ sc.port_seg };
+  PodVector<PortOffset> &port_offsets{ sc.port_offsets };
   PodVector<scav_extent> &loop_label{ sc.loop_label };
   PodVector<scav_extent> &loop_room{ sc.loop_room };
   PodVector<uint8_t> &looped{ sc.looped };
@@ -355,8 +393,7 @@ struct Sizer {
     if (!above || (room.h == 0)) { return 0; }
     return room.h + ((packed_h > 0) ? p.sub_sep : 0);
   }
-  [[nodiscard]] int32_t attach_at(uint32_t seg, uint32_t state, bool down) const;
-  [[nodiscard]] bool port_at(uint32_t seg, uint32_t state, bool down, int32_t &at) const;
+  [[nodiscard]] int32_t attach_at(uint32_t seg, uint32_t state, bool down);
   // Whether `seg` meets `state` at a port on its border, on any face.
   [[nodiscard]] bool ported(uint32_t seg, uint32_t state) const {
     if (seg >= g.segments.size()) { return false; }
@@ -365,7 +402,17 @@ struct Sizer {
     }
     return false;
   }
-  void trace_ports(uint32_t m, bool down) const;
+  // Sets `at` as `attach_at` returns it; true when `seg` meets `state` at a port on the
+  // faces this frame's edges arrive at.
+  [[nodiscard]] bool port_at(uint32_t seg, uint32_t state, bool down, int32_t &at) {
+    at = 0;
+    return ported(seg, state) && port_offset(seg, state, down, at);
+  }
+  // `port_at` for a `seg` `ported` to `state`; `at` is untouched where it returns false.
+  [[nodiscard]] bool port_offset(uint32_t seg, uint32_t state, bool down, int32_t &at);
+  // `port`'s offset and faces, from its state's sizing.
+  [[nodiscard]] SCAV_NOINLINE PortOffset offset_of(uint32_t port) const;
+  void trace_ports(uint32_t m, bool down);
   [[nodiscard]] uint32_t connected_components(Span span, Span espan);
   void count_turns(ChunkView const &v);
   void step_layers(ChunkView const &v, PodVector<TraceGap> &lanes);
@@ -405,50 +452,60 @@ struct Sizer {
 
 // Where `seg` meets `state`, across the ranks from its centre: its port's boundary node,
 // or zero for the box itself or a frame inside running the other way.
-int32_t Sizer::attach_at(uint32_t seg, uint32_t state, bool down) const {
+int32_t Sizer::attach_at(uint32_t seg, uint32_t state, bool down) {
   int32_t at{ 0 };
   static_cast<void>(port_at(seg, state, down, at));
   return at;
 }
 
-// Sets `at` as `attach_at` returns it; true when `seg` meets `state` at a port on the
-// faces this frame's edges arrive at.
-bool Sizer::port_at(uint32_t seg, uint32_t state, bool down, int32_t &at) const {
-  at = 0;
-  if (seg >= g.segments.size()) { return false; }  // a hand-built frame
+// Fills a port's `port_offsets` entry on first use in a pass, after its state is sized.
+bool Sizer::port_offset(uint32_t seg, uint32_t state, bool down, int32_t &at) {
   SplitSegment const &sg{ g.segments[seg] };
+  PortFace const want{ down ? PortFace::TopBottom : PortFace::Sides };
   for (uint32_t const port : { sg.src_port, sg.dst_port }) {
     if ((port >= g.ports.size()) || (g.ports[port].state.v != state)) { continue; }
-    uint32_t const inner{ port_seg[port] };
-    if ((inner == INVALID) || (inner >= o.seg_node.size())) { continue; }
-    uint32_t const node{ o.seg_node[inner] };
-    uint32_t const frame{ g.segments[inner].frame.v };
-    if ((node >= out.node.size()) || (frame >= c.submachines.size()) ||
-        (c.submachines[frame].owner.v != state)) {
-      continue;
-    }
-    // Top or bottom border: a rank-border port of a frame running down, or a cross-border
-    // port of one running across.
-    bool const top_or_bottom{ runs_down(frame) != (cross_of(inner) != 0) };
-    if (top_or_bottom != down) { continue; }
-    scav_box_space const b{ box_of(s.box_state, s.n_box_state, state) };
-    Wide const pad{ bare(b, state) ? 0 : p.pad };
-    std::array<int32_t, 4> const gap{ band_gaps(b, state) };
-    if (down) {
-      Wide const x{ pad + b.w_before + gap[0] + sub_local[frame].x + out.node[node].x };
-      at = static_cast<int32_t>(x - (out.state[state].w / 2));
-      return true;
-    }
-    Wide const y{ Wide{ pad } + b.h_before + gap[2] + room_shift(state, 1) +
-                  sub_local[frame].y + out.node[node].y };
-    at = static_cast<int32_t>(y - (out.state[state].h / 2));
+    PortOffset &off{ port_offsets[port] };
+#ifdef SCAV_TESTING
+    if (!test_size_cache) { off.face = PortFace::Unset; }
+#endif
+    if (off.face == PortFace::Unset) { off = offset_of(port); }
+    if (off.face != want) { continue; }
+    at = off.at;
     return true;
   }
   return false;
 }
 
+PortOffset Sizer::offset_of(uint32_t port) const {
+  uint32_t const state{ g.ports[port].state.v };
+  uint32_t const inner{ port_seg[port] };
+  if ((inner == INVALID) || (inner >= o.seg_node.size())) {
+    return { .at = 0, .face = PortFace::None };
+  }
+  uint32_t const node{ o.seg_node[inner] };
+  uint32_t const frame{ g.segments[inner].frame.v };
+  if ((node >= out.node.size()) || (frame >= c.submachines.size()) ||
+      (c.submachines[frame].owner.v != state)) {
+    return { .at = 0, .face = PortFace::None };
+  }
+  scav_box_space const b{ box_of(s.box_state, s.n_box_state, state) };
+  Wide const pad{ bare(b, state) ? 0 : p.pad };
+  std::array<int32_t, 4> const gap{ band_gaps(b, state) };
+  // Top or bottom border: a rank-border port of a frame running down, or a cross-border
+  // port of one running across.
+  if (runs_down(frame) != (cross_of(inner) != 0)) {
+    Wide const x{ pad + b.w_before + gap[0] + sub_local[frame].x + out.node[node].x };
+    return { .at = static_cast<int32_t>(x - (out.state[state].w / 2)),
+             .face = PortFace::TopBottom };
+  }
+  Wide const y{ Wide{ pad } + b.h_before + gap[2] + room_shift(state, 1) +
+                sub_local[frame].y + out.node[node].y };
+  return { .at = static_cast<int32_t>(y - (out.state[state].h / 2)),
+           .face = PortFace::Sides };
+}
+
 // Traces each edge end that meets a composite at a port off its centre.
-void Sizer::trace_ports(uint32_t m, bool down) const {
+void Sizer::trace_ports(uint32_t m, bool down) {
   if (trace_sink() == nullptr) { return; }
   Span const espan{ o.sub_edges[m] };
   for (uint32_t k = 0; k < espan.len; ++k) {
@@ -2134,13 +2191,13 @@ void Sizer::size_sub(uint32_t m) {
     put(has ? seg_label_w[e.segment] : 0);
     for (uint32_t const end : { e.src, e.dst }) {
       OrderNode const &nd{ o.nodes[end] };
-      bool const state{ nd.kind == OrderKind::State };
+      bool const at_port{ (nd.kind == OrderKind::State) && ported(e.segment, nd.subject) };
       int32_t at{ 0 };
       int32_t across_at{ 0 };
-      bool const faced{ state && port_at(e.segment, nd.subject, down, at) };
-      bool const flat_faced{ state && port_at(e.segment, nd.subject, !down, across_at) };
-      key.push_back(((state && ported(e.segment, nd.subject)) ? 1U : 0U) |
-                    (faced ? 2U : 0U) | (flat_faced ? 4U : 0U));
+      bool const faced{ at_port && port_offset(e.segment, nd.subject, down, at) };
+      bool const flat_faced{ at_port &&
+                             port_offset(e.segment, nd.subject, !down, across_at) };
+      key.push_back((at_port ? 1U : 0U) | (faced ? 2U : 0U) | (flat_faced ? 4U : 0U));
       put(at);
       put(across_at);
     }
@@ -2343,20 +2400,36 @@ bool size_pass(Chart const &c,
   PodVector<scav_point> &sub_local{ x.sub_local };
   sub_local.assign(c.submachines.size(), scav_point{});
 
-  uint32_t max_depth{ 0 };
-  for (uint32_t const d : g.state_depth) { max_depth = imax(max_depth, d); }
   std::vector<PodVector<uint32_t>> &states_at{ x.sc.states_at };
-  clear_buckets(states_at, max_depth + 1);
   std::vector<PodVector<uint32_t>> &subs_at{ x.sc.subs_at };
-  clear_buckets(subs_at, max_depth + 2);
-  for (uint32_t i = 0; i < c.states.size(); ++i) {
-    if (c.states[i].live != 0) { states_at[g.state_depth[i]].push_back(i); }
+#ifdef SCAV_TESTING
+  if (!test_size_cache) { x.sc.graph = 0; }
+#endif
+  if ((g.serial == 0) || (g.serial != x.sc.graph)) {
+    x.sc.depth = 0;
+    for (uint32_t const d : g.state_depth) { x.sc.depth = imax(x.sc.depth, d); }
+    clear_buckets(states_at, x.sc.depth + 1);
+    clear_buckets(subs_at, x.sc.depth + 2);
+    for (uint32_t i = 0; i < c.states.size(); ++i) {
+      if (c.states[i].live != 0) { states_at[g.state_depth[i]].push_back(i); }
+    }
+    for (uint32_t m = 0; m < c.submachines.size(); ++m) {
+      if (c.submachines[m].live == 0) { continue; }
+      StateId const owner{ c.submachines[m].owner };
+      subs_at[(owner.v == INVALID) ? 0 : g.state_depth[owner.v] + 1].push_back(m);
+    }
+    size_route_ends(c, g, x.ends);
+    x.looped.assign(c.states.size(), 0);
+    for (uint32_t t = 0; t < c.transitions.size(); ++t) {
+      Transition const &tr{ c.transitions[t] };
+      if ((t < g.trans_segments.size()) && (g.trans_segments[t].len != 0) &&
+          (tr.src == tr.dst) && !inner_loop(c, t)) {
+        x.looped[tr.src.v] = 1;
+      }
+    }
+    x.sc.graph = g.serial;
   }
-  for (uint32_t m = 0; m < c.submachines.size(); ++m) {
-    if (c.submachines[m].live == 0) { continue; }
-    StateId const owner{ c.submachines[m].owner };
-    subs_at[(owner.v == INVALID) ? 0 : g.state_depth[owner.v] + 1].push_back(m);
-  }
+  uint32_t const max_depth{ x.sc.depth };
 
   x.seg_label_h.assign(g.segments.size(), 0);
   x.seg_label_w.assign(g.segments.size(), 0);
@@ -2368,20 +2441,24 @@ bool size_pass(Chart const &c,
     x.seg_label_h[at] = imax(x.seg_label_h[at], down ? box.w : box.h);
     x.seg_label_w[at] = imax(x.seg_label_w[at], down ? box.h : box.w);
   }
-  loop_rooms(c, s, p, out.loop_place, x.loop_label, x.loop_room);
-  size_route_ends(c, g, x.ends);
-  x.looped.assign(c.states.size(), 0);
-  for (uint32_t t = 0; t < c.transitions.size(); ++t) {
-    Transition const &tr{ c.transitions[t] };
-    if ((t < g.trans_segments.size()) && (g.trans_segments[t].len != 0) &&
-        (tr.src == tr.dst) && !inner_loop(c, t)) {
-      x.looped[tr.src.v] = 1;
-    }
+#ifdef SCAV_TESTING
+  if (!test_size_cache) { x.sc.room_graph = 0; }
+#endif
+  if ((g.serial == 0) || (g.serial != x.sc.room_graph) ||
+      (x.profile_word != x.sc.room_profile) ||
+      !holds(x.sc.room_boxes, s.path_box, s.n_path_box) ||
+      !holds(x.sc.room_place, out.loop_place.data(), out.loop_place.size())) {
+    loop_rooms(c, s, p, out.loop_place, x.loop_label, x.loop_room);
+    x.sc.room_graph = g.serial;
+    x.sc.room_profile = x.profile_word;
+    x.sc.room_boxes.assign(s.path_box, s.path_box + s.n_path_box);
+    x.sc.room_place = out.loop_place;
   }
   x.port_seg.assign(g.ports.size(), INVALID);
   for (uint32_t seg = 0; seg < o.seg_port.size(); ++seg) {
     if (o.seg_port[seg] < x.port_seg.size()) { x.port_seg[o.seg_port[seg]] = seg; }
   }
+  x.port_offsets.assign(g.ports.size(), PortOffset{});
 
   // Levels interleave: the submachines whose children sit at this depth, then
   // the states one level up that wrap them; level 0 sizes the document roots.
@@ -2862,5 +2939,9 @@ bool size_layout(Chart const &c,
   size_owner_holes(c, first, p.sub_sep, hole);
   return size_pass(c, g, o, s, p, hole, compaction, fold, out, diags);
 }
+
+#ifdef SCAV_TESTING
+void size_test_cache(bool on) { test_size_cache = on; }
+#endif
 
 }  // namespace scav

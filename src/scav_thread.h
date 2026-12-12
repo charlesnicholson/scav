@@ -14,8 +14,8 @@ using ShardFn = void (*)(void *ctx, uint32_t shard);
 // How many workers this host can run at once, at least 1; 1 in the null backend.
 uint32_t thread_concurrency();
 
-// Runs fn(ctx, s) once for each s in [0, shards) and returns when all finish.
-// `threads` 1 runs them on the caller in index order; others use the process-wide pool.
+// Runs fn(ctx, s) once for each s in [0, shards) and returns when all finish. `threads`
+// 1 runs them on the caller in index order, N on at most N threads, 0 on every core.
 void parallel_for(uint32_t shards, uint32_t threads, ShardFn fn, void *ctx);
 
 // The same over a functor, erased to the overload above by a capture-free

@@ -95,6 +95,24 @@ std::vector<uint32_t> run_hits(uint32_t shards, uint32_t threads) {
   return hits;
 }
 
+// The threads `threads` gives: every core for 0, and never more than the host has.
+uint32_t bound_of(uint32_t threads) {
+  uint32_t const cores{ thread_concurrency() };
+  return std::min((threads == 0U) ? cores : threads, cores);
+}
+
+// Records the calling thread under `m` and returns how many distinct threads it has seen.
+uint32_t record(Mutex &m, std::set<std::thread::id> &seen) {
+  ScopedLock const held{ m };
+  seen.insert(std::this_thread::get_id());
+  return static_cast<uint32_t>(seen.size());
+}
+
+void dwell(std::chrono::microseconds d) {
+  auto const until{ std::chrono::steady_clock::now() + d };
+  while (std::chrono::steady_clock::now() < until) { std::this_thread::yield(); }
+}
+
 }  // namespace
 
 TEST_CASE("thread: no shards calls the body at no thread count") {
@@ -265,6 +283,47 @@ TEST_CASE("thread: a spawn limit caps the threads that claim shards") {
     parallel_for(shards, threads, body);
     CHECK(seen.size() == want);
     CHECK(thread_test_participants() == ((want > 1U) ? want : 0U));
+  }
+}
+
+TEST_CASE("thread: `threads` N runs shards on N threads at most, the caller included") {
+  // The bound falls after every core and rises again.
+  for (uint32_t threads : { 2U, 0U, 3U, 2U, 5U, 0U, 1U, 64U, 2U }) {
+    CAPTURE(threads);
+    uint32_t const want{ bound_of(threads) };
+    // Each shard waits up to 10 s for `want` threads to arrive, then dwells 500 us.
+    Mutex m;
+    std::set<std::thread::id> seen;
+    std::atomic<uint32_t> arrived{ 0 };
+    auto body = [&](uint32_t /*shard*/) {
+      arrived.store(record(m, seen));
+      auto const deadline{ std::chrono::steady_clock::now() + std::chrono::seconds(10) };
+      while ((arrived.load() < want) && (std::chrono::steady_clock::now() < deadline)) {
+        std::this_thread::yield();
+      }
+      dwell(std::chrono::microseconds(500));
+    };
+    parallel_for(64U, threads, body);
+    CHECK(seen.size() == want);
+  }
+}
+
+TEST_CASE("thread: calls nested in a shard stay on the outermost call's threads") {
+  for (uint32_t threads : { 2U, 3U }) {
+    for (uint32_t inner : { threads, 0U }) {
+      CAPTURE(threads);
+      CAPTURE(inner);
+      Mutex m;
+      std::set<std::thread::id> seen;
+      parallel_for(6U, threads, [&](uint32_t /*o*/) {
+        record(m, seen);
+        parallel_for(16U, inner, [&](uint32_t /*i*/) {
+          record(m, seen);
+          dwell(std::chrono::microseconds(200));
+        });
+      });
+      CHECK(seen.size() <= bound_of(threads));
+    }
   }
 }
 

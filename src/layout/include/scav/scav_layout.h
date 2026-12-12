@@ -32,6 +32,10 @@ uint32_t spaces_digest(scav_spaces const &s);
 // unknown name, writing nothing.
 bool profile_named(char const *name, scav_profile &out);
 
+// Sets `out`'s search fields from a named schedule: "culled", which both shipped profiles
+// carry, "full" or "fast". False for an unknown name, writing nothing.
+bool profile_search(char const *name, scav_profile &out);
+
 // True when every field is within the bound its `scav_profile` comment gives.
 bool profile_validate(scav_profile const &p);
 
@@ -194,7 +198,7 @@ struct SearchStats;
 // `row`: runs that row alone, ignoring `portfolio_m`; `INVALID` searches, any other
 // value must be below `LAYOUT_SEARCH_ROWS`.
 // `moves`: how many more pins the drawing rests on than the seed `pins`.
-// `taken`: every pin the drawing rests on.
+// `taken`: the pins the drawing was laid from, before the facing pass turns its ports.
 // `pins`: a prior run's `taken`, seeding phase 1. With that run's row in `row` and
 // `portfolio_k` 0 it reproduces that run; a nonzero `portfolio_k` searches on from it.
 // `stats`: gains this run's search counts.

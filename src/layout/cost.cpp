@@ -45,6 +45,7 @@ int32_t cost_through_boxes(Chart const &c,
 int64_t cost_crossings(PodVector<Piece> const &pieces, PodVector<uint32_t> &per_trans);
 Wide cost_corridor(Routes const &r, PodVector<Piece> const &pieces);
 Wide cost_crowding(PodVector<Piece> const &pieces, int32_t em);
+void cost_sort_keys(PodVector<uint64_t> &key, PodVector<uint64_t> &spare);
 // The fewest axis changes from box `s` through `via` in order to box `t`; a face below 4
 // is left square outward at `s` or entered square inward at `t`.
 int32_t cost_path_turns(scav_rect const &s,
@@ -202,14 +203,13 @@ struct Lane {
   uint32_t piece;
 };
 
-// Ascending LSD radix sort of distinct keys, one counting scatter per byte via `spare`; a
-// byte every key shares skips its pass.
+// Ascending sort of distinct keys via `spare`: a merge sort below RADIX_MIN keys, else an
+// LSD radix sort, one counting scatter per byte; a byte every key shares skips its pass.
 void sort_keys(PodVector<uint64_t> &key, PodVector<uint64_t> &spare) {
+  constexpr size_t RADIX_MIN{ 128 };
   size_t const n{ key.size() };
-  if (n <= SCAV_SORT_SMALL) {
-    scav_insertion_sort(key.data(), key.data() + n, [](uint64_t x, uint64_t y) {
-      return x < y;
-    });
+  if (n < RADIX_MIN) {
+    scav_stable_sort(key, spare, [](uint64_t x, uint64_t y) { return x < y; });
     return;
   }
   constexpr uint32_t DIGITS{ 8 };
@@ -1309,6 +1309,11 @@ void cost_grid_query(ChildGrid const &g,
 
 [[maybe_unused]] Wide cost_crowding(PodVector<Piece> const &pieces, int32_t em) {
   return crowding_over(pieces, lanes_of(pieces), em, {});
+}
+
+[[maybe_unused]] void cost_sort_keys(PodVector<uint64_t> &key,
+                                     PodVector<uint64_t> &spare) {
+  sort_keys(key, spare);
 }
 
 [[maybe_unused]] int32_t cost_path_turns(scav_rect const &s,

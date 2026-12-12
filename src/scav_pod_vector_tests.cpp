@@ -357,6 +357,55 @@ TEST_CASE("pod_vector: assign and resize from an element of the same vector") {
   CHECK(r == PodVector<uint32_t>{ 2, 3, 4 });
 }
 
+TEST_CASE("pod_vector: resize and assign up to capacity keep the storage") {
+  PodVector<uint32_t> v{ 1, 2, 3, 4 };
+  uint32_t const *const at{ v.data() };
+  v.resize(1);
+  v.resize(4);
+  CHECK(v == PodVector<uint32_t>{ 1, 0, 0, 0 });
+  v.resize(2);
+  v.resize(4, v[0]);
+  CHECK(v == PodVector<uint32_t>{ 1, 0, 1, 1 });
+  v.assign(3, v[1]);
+  CHECK(v == PodVector<uint32_t>{ 0, 0, 0 });
+  std::array<uint32_t, 5> const src{ 5, 6, 7, 8, 9 };
+  v.assign(src.data(), src.data() + 4);
+  CHECK(v == PodVector<uint32_t>{ 5, 6, 7, 8 });
+  v.assign(v.begin() + 1, v.end());
+  CHECK(v == PodVector<uint32_t>{ 6, 7, 8 });
+  v.assign(v.end(), v.end());
+  CHECK(v.empty());
+  v.assign(0, 3);
+  CHECK(v.empty());
+  CHECK(v.data() == at);
+  CHECK(v.capacity() == 4);
+
+  v.assign(src.data(), src.data() + 5);
+  CHECK(v == PodVector<uint32_t>{ 5, 6, 7, 8, 9 });
+  CHECK(v.capacity() == 5);
+  v.resize(6);
+  CHECK(v.capacity() == 10);
+  v.assign(11, v[4]);
+  CHECK(v == PodVector<uint32_t>(11, 9));
+  CHECK(v.capacity() == 11);
+
+  auto i{ full<Init>({ make<Init>(1), make<Init>(2), make<Init>(3) }) };
+  Init const *const iat{ i.data() };
+  i.resize(1);
+  i.resize(3);
+  CHECK(i[0] == make<Init>(1));
+  CHECK(i[1] == Init{});
+  CHECK(i[2] == Init{});
+  CHECK(i.data() == iat);
+
+  auto b{ full<B3>({ make<B3>(1), make<B3>(2), make<B3>(3) }) };
+  b.resize(0);
+  b.resize(3, make<B3>(4));
+  CHECK(b == PodVector<B3>(3, make<B3>(4)));
+  b.assign(3, b[1]);
+  CHECK(b == PodVector<B3>(3, make<B3>(4)));
+}
+
 TEST_CASE("pod_vector: insert a range of the same vector, with and without room") {
   auto v{ full<uint32_t>({ 1, 2, 3 }) };
   v.insert(v.begin() + 1, v.begin(), v.end());

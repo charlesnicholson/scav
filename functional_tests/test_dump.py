@@ -16,6 +16,7 @@ import scavtest  # noqa: E402
 
 CHART = Path("test_data/charts/brew.scav")
 GOLDEN = Path("test_data/golden/dump/brew.txt")
+GAUNTLET = Path("test_data/charts/gauntlet")
 NETWORK = Path("test_data/charts/vac.scav")
 NETWORK_GOLDEN = Path("test_data/golden/dump/vac.txt")
 MILL = Path("test_data/charts/mill.scav")
@@ -101,11 +102,34 @@ class TestDump(unittest.TestCase):
         self.assertEqual([], json.loads(
             self.run_dump("--json", NETWORK.as_posix()).stdout)["columns"])
 
+    def test_the_profile_carries_every_search_field(self) -> None:
+        # Each schedule's fields, in the text profile line and the JSON profile object.
+        shipped = {"portfolio_m": 16, "search_cull": 1, "kick_rows": 4, "refold_pass": 1,
+                   "candidate_list": 0, "kick_outward": 1, "kick_rounds": 0,
+                   "kicks_per_round": 0}
+        for search, fields in ((None, shipped),
+                               ("full", shipped | {"search_cull": 0}),
+                               ("fast", shipped | {"portfolio_m": 1, "refold_pass": 0,
+                                                   "candidate_list": 100, "kick_outward": 0,
+                                                   "kick_rounds": 8, "kicks_per_round": 16})):
+            flags = ["--search", search] if search else []
+            with self.subTest(search=search):
+                doc = json.loads(self.run_dump("--layout", "--json", "--no-search", *flags,
+                                               CHART.as_posix()).stdout)
+                self.assertEqual(fields, {k: doc["geometry"]["profile"].get(k) for k in fields})
+                text = self.run_dump("--layout", "--no-search", *flags, CHART.as_posix()).stdout
+                words = next(ln for ln in text.splitlines()
+                             if ln.startswith("  profile ")).split()[1:]
+                pairs = dict(zip(words[::2], words[1::2]))
+                self.assertEqual({k: str(v) for k, v in fields.items()},
+                                 {k: pairs.get(k) for k in fields})
+
     def test_the_flags_a_layout_rests_on_lay_it_out_again_unsearched(self) -> None:
         # The printed `rests on` flags plus `--no-search` reproduce the geometry;
-        # a non-default profile and `--no-text` lead them.
+        # a non-default profile and `--no-text` lead them, then a search schedule.
         for given, lead in (([], "--portfolio-row"),
-                            (["--profile", "compact", "--no-text"], "--profile")):
+                            (["--profile", "compact", "--no-text"], "--profile"),
+                            (["--search", "fast"], "--search")):
             with self.subTest(given=given):
                 shipped = self.run_dump("--layout", *given, CHART.as_posix())
                 self.assertEqual(0, shipped.returncode)
@@ -120,6 +144,34 @@ class TestDump(unittest.TestCase):
                             if ln.startswith("geometry ")]
                 self.assertEqual(geometry, [ln for ln in again.stdout.splitlines()
                                             if ln.startswith("geometry ")])
+
+    @scavtest.full_only
+    def test_every_chart_lays_out_again_from_the_flags_it_rests_on(self) -> None:
+        # `--no-search` plus the `rests on` flags dumps every line but the profile's again,
+        # at both scales and under `--search fast`; heavy charts run under `fast` only.
+        charts = sorted((self.cfg.repo_root / "test_data/charts").glob("*.scav"))
+        charts += sorted((self.cfg.repo_root / GAUNTLET).glob("*.scav"))
+        self.assertTrue(charts)
+
+        def lines(out: str) -> list[str]:
+            return [ln for ln in out.splitlines() if not ln.startswith("  profile ")]
+
+        fast = ["--search", "fast"]
+        for given in ([], ["--no-text"], fast):
+            for chart in charts:
+                if (given != fast) and scavtest.cli_skipped(chart.name):
+                    continue
+                with self.subTest(given=given, chart=chart.name):
+                    shipped = self.run_dump("--layout", *given, chart.as_posix())
+                    self.assertEqual(0, shipped.returncode, shipped.stderr)
+                    rests = [ln for ln in shipped.stdout.splitlines()
+                             if ln.startswith("  rests on ")]
+                    self.assertEqual(1, len(rests))
+                    again = self.run_dump("--layout", "--no-search",
+                                          *rests[0][len("  rests on "):].split(),
+                                          chart.as_posix())
+                    self.assertEqual(0, again.returncode, again.stderr)
+                    self.assertEqual(lines(shipped.stdout), lines(again.stdout))
 
     def test_a_frame_turned_down_is_part_of_what_a_layout_rests_on(self) -> None:
         # A given `--orient F` is reported in `rests on`.
@@ -228,6 +280,7 @@ class TestDump(unittest.TestCase):
         for bad in (["--rank", "1"], ["--cut", "a:b"], ["--end", "1:0:2:0"],
                     ["--portfolio-row", "99"], ["--no-search", "--no-search"],
                     ["--no-text", "--no-text"], ["--profile"], ["--orient", "x"],
+                    ["--search"], ["--search", "slow"],
                     ["--fold", "0:3"], ["--fold", "0"], ["--fold", "0:3:1"],
                     ["--fold", "0:1:x"], ["--fold", "0:1:"], ["--end"],
                     ["--end", "6:1:0"], ["--end", "6:1:2:0"], ["--end", "6:1:0:4"],

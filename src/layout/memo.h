@@ -1,8 +1,8 @@
 #ifndef SCAV_LAYOUT_MEMO_H_INCLUDED
 #define SCAV_LAYOUT_MEMO_H_INCLUDED
 
-// A hash table from word keys to word values. Keys and values sit back to back in two
-// arenas, indexed by open-addressed slots; a hit compares the whole key.
+// A hash table from word keys to word values, the values in one arena. A slot holds its
+// key's hash and fingerprint; test builds also keep the key and check each match.
 
 #include "scav/scav_layout.h"
 #include "scav_pod_vector.h"
@@ -18,10 +18,26 @@ uint32_t memo_serial();
 // A word names one profile.
 uint32_t memo_profile(scav_profile const &p);
 
-// The probe hash; any function is correct, a constant one included.
-using MemoHash = uint64_t (*)(PodVector<uint32_t> const &key);
 uint64_t memo_hash(PodVector<uint32_t> const &key);
 uint64_t memo_hash(uint32_t const *key, size_t len);  // the same over `key[0..len)`
+
+// A key's probe hash, and a fingerprint independent of it.
+struct MemoDigest {
+  uint64_t hash;
+  uint64_t fingerprint;
+};
+
+// Any probe hash is correct, a constant one included; a memo takes two keys with equal
+// hash and fingerprint as one key.
+using MemoDigestFn = MemoDigest (*)(PodVector<uint32_t> const &key);
+MemoDigest memo_digest(PodVector<uint32_t> const &key);  // `memo_hash` and a fingerprint
+
+#ifdef SCAV_TESTING
+// Called with a memo's name when two of its keys share a hash and fingerprint; returns the
+// handler it replaces. Null reports nothing.
+using MemoCollision = void (*)(char const *name);
+MemoCollision memo_test_on_collision(MemoCollision f);
+#endif
 
 // An open-addressed index numbering word-string keys 0, 1, 2, ... in insertion order; keys
 // sit back to back in one arena, slots at their hash's high word, and a hit compares all.
@@ -69,9 +85,28 @@ class KeyIndex {
 };
 
 class Memo {
+  struct Slot {
+    uint64_t hash;
+    uint64_t fingerprint;           // odd in a full slot, 0 in an empty one
+    uint32_t value_off, value_len;  // -> values
+#ifdef SCAV_TESTING
+    uint32_t key_off, key_len;  // -> keys
+#endif
+  };
+#ifdef SCAV_TESTING
+  static_assert(sizeof(Slot) == 32);
+#else
+  static_assert(sizeof(Slot) == 24);
+#endif
+
  public:
-  // `words` caps both arenas together; an insert past the cap empties the table first.
-  explicit Memo(size_t words, MemoHash hash = memo_hash);
+  // Words in a slot. An entry holds two slots, the table being at most half full, its
+  // value and, in test builds, its key.
+  static constexpr size_t SLOT_WORDS{ sizeof(Slot) / sizeof(uint32_t) };
+
+  // `words` caps the words its entries hold; an insert past the cap empties the table
+  // first.
+  Memo(char const *name, size_t words, MemoDigestFn digest = memo_digest);
   ~Memo();
   Memo(Memo const &) = delete;
   Memo &operator=(Memo const &) = delete;
@@ -89,25 +124,21 @@ class Memo {
   void release();
 
   // Capacity of the arenas and slots, in words.
-  [[nodiscard]] size_t held() const {
-    return keys.capacity() + values.capacity() + (slots.capacity() * (sizeof(Slot) / 4));
-  }
+  [[nodiscard]] size_t held() const;
 
  private:
-  struct Slot {
-    uint64_t hash;
-    uint32_t key_off, key_len;  // `key_len` 0 is an empty slot
-    uint32_t value_off, value_len;
-  };
-  Slot &slot_of(uint64_t hash, PodVector<uint32_t> const &key);
+  Slot &slot_of(uint64_t hash, uint64_t fingerprint, PodVector<uint32_t> const &key);
   void grow();
 
   size_t budget;
-  MemoHash hash_of;
-  PodVector<uint32_t> keys;
+  MemoDigestFn digest_of;
   PodVector<int32_t> values;
   PodVector<Slot> slots;
   uint32_t used{ 0 };
+#ifdef SCAV_TESTING
+  char const *memo_name;
+  PodVector<uint32_t> keys;
+#endif
 };
 
 // Held for the length of a layout. When the last open run ends, every memo in the

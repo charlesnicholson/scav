@@ -1451,6 +1451,16 @@ uint32_t search_tuple_count(scav_profile const &p);
 uint32_t search_move_budget(scav_profile const &p);
 Row search_row(scav_profile const &p, uint32_t index);
 uint32_t search_argmin(PodVector<Cost> const &cost, PodVector<uint8_t> const &viable);
+// Phase 1, sizing and the facing pass from `pins`; a `layout.cpp` test hook.
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned);
 
 }  // namespace scav
 
@@ -1603,8 +1613,6 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
 
   for (uint32_t pin = 0; pin < LAYOUT_SEARCH_ROWS; ++pin) {
     CAPTURE(pin);
-    auto const [knobs, dar, pack, fold]{ search_row(p, pin) };
-
     Chart c;
     load_corpus("axis.scav", c);
     std::vector<scav_placed> placed;
@@ -1613,12 +1621,19 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
     SearchPins taken;
     REQUIRE(
         layout_run(c, {}, opts(p), placed, diags, nullptr, &got, pin, nullptr, &taken));
-    // The phases at the row's tuple with the run's reported pins; unsearched,
-    // those are the ports turned to face their routes' far ends.
-    SubmachineOrders const o{ order_submachines(reference, g, {}, knobs, 0, taken) };
+    // The phases at the row's tuple from the run's reported pins, with the facing pass.
+    SubmachineOrders o;
     SizedLayout z;
-    std::vector<Diagnostic> spilled;
-    REQUIRE(size_layout(reference, g, o, {}, knobs, z, spilled, dar, pack, fold));
+    SearchPins turned;
+    REQUIRE(layout_test_laid_ordering(reference,
+                                      g,
+                                      {},
+                                      p,
+                                      search_row(p, pin),
+                                      taken,
+                                      o,
+                                      z,
+                                      turned));
     // The run reports the pinned row as its tuple.
     CHECK(got == pin);
     for (uint32_t i = 0; i < z.state.size(); ++i) {
@@ -2131,6 +2146,48 @@ TEST_CASE("layout: a grow pin is among the pins a run rests on, and lays it out 
                      nullptr,
                      &taken));
   CHECK(layout_coordinate_hash(c) == coordinate);
+}
+
+TEST_CASE("layout: an unsearched layout lays out again from the pins it reports") {
+  // Two regions: a chain of three, and one state entering the chain's head.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const running{ build_state(c, root, "Running", StateKind::Normal, {}) };
+  SubmachineId const motor{ build_submachine(c, running, "motor", {}) };
+  SubmachineId const light{ build_submachine(c, running, "light", {}) };
+  StateId const stopped{ build_state(c, motor, "Stopped", StateKind::Normal, {}) };
+  StateId const spinning{ build_state(c, motor, "Spinning", StateKind::Normal, {}) };
+  StateId const braking{ build_state(c, motor, "Braking", StateKind::Normal, {}) };
+  StateId const dark{ build_state(c, light, "Dark", StateKind::Normal, {}) };
+  build_trans(c, stopped, spinning, TransKind::Default, {});
+  build_trans(c, spinning, braking, TransKind::Default, {});
+  build_trans(c, dark, stopped, TransKind::Default, {});
+  scav_profile p{ readable() };
+  p.portfolio_k = 0;
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  uint32_t row{ INVALID };
+  SearchPins taken;
+  REQUIRE(
+      layout_run(c, {}, opts(p), placed, diags, nullptr, &row, INVALID, nullptr, &taken));
+  uint32_t const structural{ layout_structural_hash(c) };
+  uint32_t const coordinate{ layout_coordinate_hash(c) };
+  SearchPins again;
+  REQUIRE(layout_run(c,
+                     {},
+                     opts(p),
+                     placed,
+                     diags,
+                     nullptr,
+                     nullptr,
+                     row,
+                     nullptr,
+                     &again,
+                     &taken));
+  CHECK(layout_structural_hash(c) == structural);
+  CHECK(layout_coordinate_hash(c) == coordinate);
+  CHECK(scav::test::corpus_pins_line("t", row, again, false) ==
+        scav::test::corpus_pins_line("t", row, taken, false));
 }
 
 TEST_CASE("layout: a leaf's aspect scored from the columns is the one sizing scored") {

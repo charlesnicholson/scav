@@ -40,6 +40,33 @@ TEXT = re.compile(
 CIRCLE = re.compile(
     r'<circle cx="(-?\d+)" cy="(-?\d+)" r="(\d+)"[^>]*class="scav-state scav-id-(\d+)"')
 
+# Each defect class and the count it is a share of.
+DEFECTS = {"segment not axis-aligned": "route segments",
+           "lanes closer than one line of text": "route segments",
+           "label sliced by its own route": "transition labels",
+           "label sliced by a region divider": "transition labels",
+           "attachment on a drawn corner": "state attachments",
+           "label not anchored to its own polyline": "placed label boxes",
+           "label outside its enclosing state": "transition labels",
+           "segment flush along a box": "route segments",
+           "segment nearer than pad to a border it runs along": "route segments",
+           "route start not on any border": "route starts",
+           "arrowhead not on any border": "arrowheads",
+           "an arrowhead over another route's end": "arrowheads",
+           "divider not axis-aligned": "region dividers",
+           "drawn outside the chart rect": "route segments",
+           "routes share a run": "route segments",
+           "label over a state box": "transition labels",
+           "label over another route": "transition labels",
+           "a foreign line inside a label's leader": "transition labels",
+           "texts overprint each other": "texts",
+           "mark outside its glyph": "marks in a glyph",
+           "sprawl": "charts"}
+
+SPRAWL = 0.10  # sprawl: content covers less than this share of the chart rect
+SPRAWL_ASPECT = 2.5  # a chart rect whose long side exceeds this many short sides is elongated
+SPRAWL_ELONGATED = 0.13  # sprawl in an elongated chart rect: content under this share
+
 
 def points(text):
     return [tuple(int(v) for v in p.split(",")) for p in text.split()]
@@ -194,6 +221,37 @@ def inner_loop(doc, trans):
     return edge["src"]
 
 
+def boxes_of(doc):
+    """Live non-empty state boxes of a layout dump."""
+    rects = doc["geometry"]["state"]
+    return [tuple(rects[i]) for i, st in enumerate(doc["states"])
+            if st["live"] and rects[i][2] and rects[i][3]]
+
+
+def content_area(doc):
+    """Area of live leaf state boxes, composite states' text bands and placed label boxes."""
+    g = doc["geometry"]
+    total = 0
+    for i, st in enumerate(doc["states"]):
+        if not st["live"]:
+            continue
+        rects = ([g[k][i] for k in ("state_before", "state_after", "state_lead", "state_trail")]
+                 if st["submachines"] else [g["state"][i]])
+        total += sum(w * h for _, _, w, h in rects)
+    return total + sum(w * h for _, _, w, h in g.get("placed") or [])
+
+
+def sprawl(doc):
+    """The chart rect's aspect, long side over short, and the share of it content covers."""
+    _, _, w, h = doc["geometry"]["chart"]
+    return max(w, h) / max(min(w, h), 1), content_area(doc) / max(w * h, 1)
+
+
+def sprawl_limit(aspect):
+    """The content share below which a chart rect of this aspect is sprawled."""
+    return SPRAWL_ELONGATED if aspect > SPRAWL_ASPECT else SPRAWL
+
+
 def geometry(chart, scav_bin, row=None):
     """Live non-empty state boxes, chart rect and layout dump of one candidate.
     `row` pins a portfolio row and must match the row the SVG was rendered at.
@@ -204,10 +262,7 @@ def geometry(chart, scav_bin, row=None):
     out = subprocess.run(cmd + [str(chart)],
                          capture_output=True, text=True, check=True).stdout
     doc = json.loads(out)
-    live = [i for i, st in enumerate(doc["states"]) if st["live"]]
-    rects = doc["geometry"]["state"]
-    boxes = [tuple(rects[i]) for i in live if rects[i][2] and rects[i][3]]
-    return boxes, tuple(doc["geometry"]["chart"]), doc
+    return boxes_of(doc), tuple(doc["geometry"]["chart"]), doc
 
 
 def audit(svg, every, chart, doc, verbose):
@@ -223,6 +278,12 @@ def audit(svg, every, chart, doc, verbose):
             marks.append((kind, tuple(at), detail))
         if verbose:
             notes.append(f"    {kind}: {detail}")
+
+    found["charts"] = 1
+    aspect, density = sprawl(doc)
+    if density < sprawl_limit(aspect):
+        note("sprawl", f"content covers {density:.3f} of the chart rect, under "
+             f"{sprawl_limit(aspect):.2f} at aspect {aspect:.2f}")
 
     cx, cy, cw, ch = chart
     # A route keeps `border_band`, one pad, from a state border it runs along.
@@ -542,27 +603,7 @@ def main():
             return 1
 
     # Counts first, then the findings, so the ratio is visible.
-    scale = {"segment not axis-aligned": "route segments",
-             "lanes closer than one line of text": "route segments",
-             "label sliced by its own route": "transition labels",
-             "label sliced by a region divider": "transition labels",
-             "attachment on a drawn corner": "state attachments",
-             "label not anchored to its own polyline": "placed label boxes",
-             "label outside its enclosing state": "transition labels",
-             "segment flush along a box": "route segments",
-             "segment nearer than pad to a border it runs along": "route segments",
-             "route start not on any border": "route starts",
-             "arrowhead not on any border": "arrowheads",
-             "an arrowhead over another route's end": "arrowheads",
-             "divider not axis-aligned": "region dividers",
-             "drawn outside the chart rect": "route segments",
-             "routes share a run": "route segments",
-             "label over a state box": "transition labels",
-             "label over another route": "transition labels",
-             "a foreign line inside a label's leader": "transition labels",
-             "texts overprint each other": "texts",
-             "mark outside its glyph": "marks in a glyph"}
-    for key in ("route segments", "route starts", "arrowheads", "state attachments",
+    for key in ("charts", "route segments", "route starts", "arrowheads", "state attachments",
                 "region dividers", "transition labels", "placed label boxes", "texts",
                 "marks in a glyph"):
         print(f"{key:<40} {total.get(key, 0)}")
@@ -572,7 +613,7 @@ def main():
     print(f"  {'merged trunks':<40} {total.get('merged trunks', 0)}")
     print(f"  {'merged trunk, grid units':<40} {total.get('merged trunk units', 0)}")
     clean = True
-    for key, over in scale.items():
+    for key, over in DEFECTS.items():
         count = total.get(key, 0)
         if count:
             clean = False

@@ -184,6 +184,7 @@ class TestAbiGolden(unittest.TestCase):
         params = {f["name"]: [p["name"] for p in f["params"]]
                   for header in abi["headers"] for f in header["functions"]}
         for entry, size in (("scav_profile_named", "out_size"),
+                            ("scav_profile_search", "profile_size"),
                             ("scav_profile_validate", "profile_size"),
                             ("scav_layout_run", "spaces_size"),
                             ("scav_layout_run", "opts_size"),
