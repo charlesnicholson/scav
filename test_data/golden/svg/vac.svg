@@ -1,112 +1,112 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="986" height="576" viewBox="-128 55 15766 9215">
+<svg xmlns="http://www.w3.org/2000/svg" width="910" height="576" viewBox="-128 -128 14550 9216">
   <style>text { font-family: "JetBrains Mono", monospace; font-kerning: none; }</style>
-  <rect x="5217" y="183" width="10293" height="5557" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-0"/>
-  <rect x="5381" y="6210" width="4993" height="2932" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-1"/>
-  <rect x="2196" y="6392" width="1895" height="922" rx="115" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-2"/>
-  <rect x="2196" y="7968" width="1319" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-3"/>
-  <rect x="0" y="2301" width="3245" height="3079" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-5"/>
-  <rect x="128" y="3754" width="973" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-6"/>
-  <rect x="1389" y="2954" width="1728" height="1306" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-7"/>
-  <rect x="928" y="4599" width="973" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-8"/>
-  <rect x="10370" y="2325" width="5012" height="3105" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-9"/>
-  <rect x="6795" y="1019" width="1088" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-10"/>
-  <rect x="5722" y="2325" width="3233" height="3105" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-11"/>
-  <rect x="6650" y="3161" width="1204" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-12"/>
-  <rect x="6650" y="4467" width="1434" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-13"/>
-  <rect x="8777" y="8361" width="896" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-14"/>
-  <rect x="6082" y="6863" width="1434" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-15"/>
-  <rect x="6255" y="8361" width="1088" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-16"/>
-  <rect x="11298" y="3161" width="896" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-17"/>
-  <rect x="13820" y="3161" width="1434" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-18"/>
-  <rect x="13993" y="4467" width="1088" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-19"/>
-  <line x1="5217" y1="644" x2="15510" y2="644" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-0"/>
-  <line x1="5381" y1="6671" x2="10374" y2="6671" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-1"/>
-  <line x1="2196" y1="6853" x2="4091" y2="6853" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-2"/>
-  <line x1="0" y1="2762" x2="3245" y2="2762" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-5"/>
-  <line x1="10370" y1="2786" x2="15382" y2="2786" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-9"/>
-  <line x1="5722" y1="2786" x2="8955" y2="2786" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-11"/>
-  <line x1="128" y1="4503" x2="3117" y2="4503" fill="none" stroke="#808080" stroke-width="16" stroke-dasharray="64,48" class="scav-sub scav-id-2"/>
-  <polyline points="1620,6853 2100,6853" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-0"/>
-  <polyline points="2999,7314 2999,7872" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-1"/>
-  <polyline points="614,3178 614,3658" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-2"/>
-  <polyline points="3117,3767 2861,3767 2861,4036 3021,4036" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-3"/>
-  <polyline points="3117,3607 3245,3607 5217,3607 5722,3607 6554,3607" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-4"/>
-  <polyline points="352,4925 832,4925" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-5"/>
-  <polyline points="6074,3367 6554,3367" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-6"/>
-  <polyline points="6731,3814 6731,4371" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-7"/>
-  <polyline points="8084,4793 8955,4793 10370,4793 13897,4793" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-8"/>
-  <polyline points="6219,1345 6699,1345" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-9"/>
-  <polyline points="7204,1672 7204,2229" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-10"/>
-  <polyline points="7473,2325 7473,1768" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-11"/>
-  <polyline points="9345,7785 9345,8265" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-12"/>
-  <polyline points="8873,8361 8873,7420 7612,7420" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-13"/>
-  <polyline points="6799,7516 6799,8265" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-14"/>
-  <polyline points="7343,8687 8681,8687" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-15"/>
-  <polyline points="10722,3487 11202,3487" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-16"/>
-  <polyline points="12194,3487 13724,3487" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-17"/>
-  <polyline points="14537,3814 14537,4371" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-18"/>
-  <polyline points="13993,4563 12098,4563 12098,3910" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-19"/>
-  <polygon points="2196,6853 2100,6901 2100,6805" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-0"/>
-  <polygon points="2999,7968 2951,7872 3047,7872" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-1"/>
-  <polygon points="614,3754 566,3658 662,3658" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-2"/>
-  <polygon points="3117,4036 3021,4084 3021,3988" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-3"/>
-  <polygon points="6650,3607 6554,3655 6554,3559" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-4"/>
-  <polygon points="928,4925 832,4973 832,4877" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-5"/>
-  <polygon points="6650,3367 6554,3415 6554,3319" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-6"/>
-  <polygon points="6731,4467 6683,4371 6779,4371" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-7"/>
-  <polygon points="13993,4793 13897,4841 13897,4745" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-8"/>
-  <polygon points="6795,1345 6699,1393 6699,1297" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-9"/>
-  <polygon points="7204,2325 7156,2229 7252,2229" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-10"/>
-  <polygon points="7473,1672 7521,1768 7425,1768" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-11"/>
-  <polygon points="9345,8361 9297,8265 9393,8265" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-12"/>
-  <polygon points="7516,7420 7612,7372 7612,7468" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-13"/>
-  <polygon points="6799,8361 6751,8265 6847,8265" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-14"/>
-  <polygon points="8777,8687 8681,8735 8681,8639" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-15"/>
-  <polygon points="11298,3487 11202,3535 11202,3439" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-16"/>
-  <polygon points="13820,3487 13724,3535 13724,3439" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-17"/>
-  <polygon points="14537,4467 14489,4371 14585,4371" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-18"/>
-  <polygon points="12098,3814 12146,3910 12050,3910" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-19"/>
-  <polygon points="13086,6210 14507,6735 13086,7260 11665,6735" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-4"/>
-  <text x="2090" y="7700" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-1">POWER_ON</text>
-  <text x="1677" y="3981" font-size="160" textLength="960" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-3">BUMP_RETRY</text>
-  <text x="3693" y="3821" font-size="160" textLength="1056" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-4">battery low</text>
-  <text x="6939" y="4200" font-size="160" textLength="1440" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-7">contacts closed</text>
-  <text x="9471" y="5007" font-size="160" textLength="384" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-8">full</text>
-  <text x="5767" y="2058" font-size="160" textLength="1248" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-10">vacuum docked</text>
-  <text x="7643" y="2058" font-size="160" textLength="1056" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-11">vacuum left</text>
-  <text x="7829" y="7634" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-13">charging</text>
-  <text x="6930" y="8035" font-size="160" textLength="672" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-14">charged</text>
-  <text x="7678" y="8901" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-15">undocked</text>
-  <text x="12641" y="3701" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-17">charging</text>
-  <text x="13733" y="4200" font-size="160" textLength="672" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-18">charged</text>
-  <text x="12239" y="4468" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-19">undocked</text>
-  <text x="10133" y="503" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-0">dock</text>
-  <text x="7647" y="6530" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-1">lamp</text>
-  <text x="2452" y="7109" font-size="192" textLength="1383" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-2">powered down</text>
-  <text x="2970" y="6712" font-size="192" textLength="346" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-2">Off</text>
-  <text x="2452" y="8288" font-size="192" textLength="807" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-3">Booting</text>
-  <text x="12568" y="6831" font-size="192" textLength="1037" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-4">PreConfig</text>
-  <text x="1507" y="2621" font-size="192" textLength="231" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-5">On</text>
-  <text x="384" y="4074" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-6">Idle</text>
-  <text x="1965" y="3274" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-7">Ready</text>
-  <text x="1184" y="4919" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-8">Idle</text>
-  <text x="12645" y="2645" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-9">lamp</text>
-  <text x="7051" y="1339" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-10">Empty</text>
-  <text x="7223" y="2645" font-size="192" textLength="231" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-11">On</text>
-  <text x="6906" y="3481" font-size="192" textLength="692" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-12">Seated</text>
-  <text x="6906" y="4787" font-size="192" textLength="922" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-13">Charging</text>
-  <text x="9052" y="8681" font-size="192" textLength="346" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-14">Off</text>
-  <text x="6338" y="7183" font-size="192" textLength="922" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-15">Blinking</text>
-  <text x="6511" y="8681" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-16">Solid</text>
-  <text x="11573" y="3481" font-size="192" textLength="346" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-17">Off</text>
-  <text x="14076" y="3481" font-size="192" textLength="922" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-18">Blinking</text>
-  <text x="14249" y="4787" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-19">Solid</text>
-  <circle cx="1508" cy="6853" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-20"/>
-  <circle cx="614" cy="3066" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-21"/>
-  <circle cx="240" cy="4925" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-22"/>
-  <circle cx="5962" cy="3367" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-23"/>
-  <circle cx="6107" cy="1345" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-24"/>
-  <circle cx="9345" cy="7673" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-25"/>
-  <circle cx="10610" cy="3487" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-26"/>
+  <rect x="4001" y="3403" width="10293" height="5557" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-0"/>
+  <rect x="4045" y="0" width="4993" height="2932" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-1"/>
+  <rect x="800" y="182" width="1895" height="922" rx="115" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-2"/>
+  <rect x="1088" y="1758" width="1319" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-3"/>
+  <rect x="0" y="4055" width="2029" height="4161" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-5"/>
+  <rect x="928" y="4708" width="973" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-6"/>
+  <rect x="128" y="5649" width="1728" height="1306" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-7"/>
+  <rect x="928" y="7435" width="973" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-8"/>
+  <rect x="9154" y="5545" width="5012" height="3105" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-9"/>
+  <rect x="5579" y="4239" width="1088" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-10"/>
+  <rect x="4506" y="5545" width="3233" height="3105" rx="128" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-11"/>
+  <rect x="5434" y="6381" width="1204" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-12"/>
+  <rect x="5434" y="7687" width="1434" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-13"/>
+  <rect x="7441" y="2151" width="896" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-14"/>
+  <rect x="4746" y="653" width="1434" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-15"/>
+  <rect x="4919" y="2151" width="1088" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-16"/>
+  <rect x="10082" y="6381" width="896" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-17"/>
+  <rect x="12604" y="6381" width="1434" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-18"/>
+  <rect x="12777" y="7687" width="1088" height="653" rx="81" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-19"/>
+  <line x1="4001" y1="3864" x2="14294" y2="3864" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-0"/>
+  <line x1="4045" y1="461" x2="9038" y2="461" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-1"/>
+  <line x1="800" y1="643" x2="2695" y2="643" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-2"/>
+  <line x1="0" y1="4516" x2="2029" y2="4516" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-5"/>
+  <line x1="9154" y1="6006" x2="14166" y2="6006" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-9"/>
+  <line x1="4506" y1="6006" x2="7739" y2="6006" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-11"/>
+  <line x1="128" y1="7339" x2="1901" y2="7339" fill="none" stroke="#808080" stroke-width="16" stroke-dasharray="64,48" class="scav-sub scav-id-2"/>
+  <polyline points="224,643 704,643" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-0"/>
+  <polyline points="1747,1104 1747,1662" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-1"/>
+  <polyline points="352,5034 832,5034" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-2"/>
+  <polyline points="1856,6462 1600,6462 1600,6731 1760,6731" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-3"/>
+  <polyline points="1856,6827 2029,6827 4001,6827 4506,6827 5338,6827" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-4"/>
+  <polyline points="352,7761 832,7761" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-5"/>
+  <polyline points="4858,6587 5338,6587" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-6"/>
+  <polyline points="5515,7034 5515,7591" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-7"/>
+  <polyline points="6868,8013 7739,8013 9154,8013 12681,8013" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-8"/>
+  <polyline points="5003,4565 5483,4565" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-9"/>
+  <polyline points="5988,4892 5988,5449" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-10"/>
+  <polyline points="6257,5545 6257,4988" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-11"/>
+  <polyline points="8009,1575 8009,2055" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-12"/>
+  <polyline points="7537,2151 7537,1210 6276,1210" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-13"/>
+  <polyline points="5463,1306 5463,2055" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-14"/>
+  <polyline points="6007,2477 7345,2477" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-15"/>
+  <polyline points="9506,6707 9986,6707" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-16"/>
+  <polyline points="10978,6707 12508,6707" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-17"/>
+  <polyline points="13321,7034 13321,7591" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-18"/>
+  <polyline points="12777,7783 10882,7783 10882,7130" fill="none" stroke="#1a1a1a" stroke-width="16" class="scav-trans scav-id-19"/>
+  <polygon points="800,643 704,691 704,595" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-0"/>
+  <polygon points="1747,1758 1699,1662 1795,1662" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-1"/>
+  <polygon points="928,5034 832,5082 832,4986" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-2"/>
+  <polygon points="1856,6731 1760,6779 1760,6683" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-3"/>
+  <polygon points="5434,6827 5338,6875 5338,6779" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-4"/>
+  <polygon points="928,7761 832,7809 832,7713" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-5"/>
+  <polygon points="5434,6587 5338,6635 5338,6539" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-6"/>
+  <polygon points="5515,7687 5467,7591 5563,7591" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-7"/>
+  <polygon points="12777,8013 12681,8061 12681,7965" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-8"/>
+  <polygon points="5579,4565 5483,4613 5483,4517" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-9"/>
+  <polygon points="5988,5545 5940,5449 6036,5449" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-10"/>
+  <polygon points="6257,4892 6305,4988 6209,4988" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-11"/>
+  <polygon points="8009,2151 7961,2055 8057,2055" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-12"/>
+  <polygon points="6180,1210 6276,1162 6276,1258" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-13"/>
+  <polygon points="5463,2151 5415,2055 5511,2055" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-14"/>
+  <polygon points="7441,2477 7345,2525 7345,2429" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-15"/>
+  <polygon points="10082,6707 9986,6755 9986,6659" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-16"/>
+  <polygon points="12604,6707 12508,6755 12508,6659" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-17"/>
+  <polygon points="13321,7687 13273,7591 13369,7591" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-18"/>
+  <polygon points="10882,7034 10930,7130 10834,7130" fill="#1a1a1a" stroke="none" class="scav-trans scav-id-19"/>
+  <polygon points="11810,0 13231,525 11810,1050 10389,525" fill="#ffffff" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-4"/>
+  <text x="838" y="1490" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-1">POWER_ON</text>
+  <text x="416" y="6676" font-size="160" textLength="960" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-3">BUMP_RETRY</text>
+  <text x="2477" y="7041" font-size="160" textLength="1056" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-4">battery low</text>
+  <text x="5723" y="7420" font-size="160" textLength="1440" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-7">contacts closed</text>
+  <text x="8255" y="8227" font-size="160" textLength="384" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-8">full</text>
+  <text x="4551" y="5278" font-size="160" textLength="1248" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-10">vacuum docked</text>
+  <text x="6427" y="5278" font-size="160" textLength="1056" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-11">vacuum left</text>
+  <text x="6493" y="1424" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-13">charging</text>
+  <text x="5594" y="1825" font-size="160" textLength="672" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-14">charged</text>
+  <text x="6342" y="2691" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-15">undocked</text>
+  <text x="11425" y="6921" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-17">charging</text>
+  <text x="12517" y="7420" font-size="160" textLength="672" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-18">charged</text>
+  <text x="11023" y="7688" font-size="160" textLength="768" lengthAdjust="spacing" fill="#1a1a1a" class="scav-trans scav-id-19">undocked</text>
+  <text x="8917" y="3723" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-0">dock</text>
+  <text x="6311" y="320" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-1">lamp</text>
+  <text x="1056" y="899" font-size="192" textLength="1383" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-2">powered down</text>
+  <text x="1574" y="502" font-size="192" textLength="346" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-2">Off</text>
+  <text x="1344" y="2078" font-size="192" textLength="807" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-3">Booting</text>
+  <text x="11292" y="621" font-size="192" textLength="1037" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-4">PreConfig</text>
+  <text x="899" y="4375" font-size="192" textLength="231" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-5">On</text>
+  <text x="1184" y="5028" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-6">Idle</text>
+  <text x="704" y="5969" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-7">Ready</text>
+  <text x="1184" y="7755" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-8">Idle</text>
+  <text x="11429" y="5865" font-size="192" textLength="461" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-9">lamp</text>
+  <text x="5835" y="4559" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-10">Empty</text>
+  <text x="6007" y="5865" font-size="192" textLength="231" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-11">On</text>
+  <text x="5690" y="6701" font-size="192" textLength="692" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-12">Seated</text>
+  <text x="5690" y="8007" font-size="192" textLength="922" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-13">Charging</text>
+  <text x="7716" y="2471" font-size="192" textLength="346" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-14">Off</text>
+  <text x="5002" y="973" font-size="192" textLength="922" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-15">Blinking</text>
+  <text x="5175" y="2471" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-16">Solid</text>
+  <text x="10357" y="6701" font-size="192" textLength="346" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-17">Off</text>
+  <text x="12860" y="6701" font-size="192" textLength="922" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-18">Blinking</text>
+  <text x="13033" y="8007" font-size="192" textLength="576" lengthAdjust="spacing" fill="#1a1a1a" class="scav-state scav-id-19">Solid</text>
+  <circle cx="112" cy="643" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-20"/>
+  <circle cx="240" cy="5034" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-21"/>
+  <circle cx="240" cy="7761" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-22"/>
+  <circle cx="4746" cy="6587" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-23"/>
+  <circle cx="4891" cy="4565" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-24"/>
+  <circle cx="8009" cy="1463" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-25"/>
+  <circle cx="9394" cy="6707" r="112" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="16" class="scav-state scav-id-26"/>
 </svg>
