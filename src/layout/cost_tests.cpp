@@ -2199,10 +2199,10 @@ TEST_CASE("cost: the lane key sort is ascending order at every length") {
         uint64_t const lane{ ((next() & 1U) << 63U) | ((line ^ 0x8000'0000U) << 31U) | i };
         uint64_t const shared{ (next() << 40U) | 0xAB'CDEFU };
         uint64_t const repeat{ next() % 9U };
-        got.push_back((shape == 0) ? lane : ((shape == 1) ? shared : repeat));
+        got.push_back(std::array<uint64_t, 3>{ lane, shared, repeat }[shape]);
       }
       std::vector<uint64_t> want(got.begin(), got.end());
-      std::sort(want.begin(), want.end());
+      std::ranges::sort(want);
       cost_sort_keys(got, spare);
       CHECK(std::vector<uint64_t>(got.begin(), got.end()) == want);
     }
