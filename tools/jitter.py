@@ -43,6 +43,7 @@ BAR = 1.02  # worse: every run above every run of the other by this factor
 TIME = Path("/usr/bin/time")
 ENV = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
+INCLUDE = re.compile(r'include "([^"]+)"')
 
 
 def find_scav() -> Path:
@@ -52,6 +53,12 @@ def find_scav() -> Path:
     if not built:
         raise SystemExit("no scav binary under out/; build one first")
     return built[0]
+
+
+def weight(path: Path) -> int:
+    """Bytes of a chart and of every document it includes, recursively."""
+    text = path.read_text(encoding="utf-8")
+    return len(text) + sum(weight(path.parent / m) for m in INCLUDE.findall(text))
 
 
 def parse_config(spec: str) -> dict:
@@ -384,7 +391,7 @@ def main() -> int:
         register(args.runs, held, configs)
         wrap = shlex.split(args.wrap)
         charts = sorted({c for cs in sets.values() for c in cs},
-                        key=lambda c: -(CHARTS / c).stat().st_size)  # largest first
+                        key=lambda c: -weight(CHARTS / c))  # largest first
         jobs = [(c, chart, scale, seed) for chart in charts for seed in range(args.seeds + 1)
                 for scale in scales for c in configs
                 if not Path(stem(args.runs, chart, scale, c["name"], seed) + ".json").exists()]
