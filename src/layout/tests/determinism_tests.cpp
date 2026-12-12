@@ -75,6 +75,13 @@ scav_profile readable() {
   return p;
 }
 
+// `readable` under the named search schedule.
+scav_profile scheduled(char const *search) {
+  scav_profile p{ readable() };
+  REQUIRE(profile_search(search, p));
+  return p;
+}
+
 // Readable with Level 1 off and one portfolio row, for the 2k shapes.
 scav_profile scale_readable() {
   scav_profile p{ readable() };
@@ -205,7 +212,7 @@ int64_t timed(Chart &c, uint32_t threads) {
 
 TEST_CASE("determinism: the corpus lays out to one answer at every thread count") {
   // Rows 0-3; the culled search lays out rows 0 and 1, which compact nothing.
-  scav_profile p{ readable() };
+  scav_profile p{ scheduled("culled") };
   p.portfolio_m = 4;
   // A move budget of 24, below the shipped 1024; the next case runs the shipped depth.
   p.portfolio_k = 24;
@@ -235,12 +242,11 @@ TEST_CASE("determinism: the corpus lays out to one answer at every thread count"
 TEST_CASE(
     "determinism: a searched drawing is the same drawing at one thread and at eight" *
     doctest::test_suite("full")) {
-  // The shipped depth on small charts: candidates, rows, finishes and kicks reduce in
-  // enumeration order however many threads take them, in both searches.
-  for (int32_t const cull : { 0, 1 }) {
-    CAPTURE(cull);
-    scav_profile p{ readable() };
-    p.search_cull = cull;
+  // Each schedule's depth on small charts: candidates, rows, finishes and kicks reduce in
+  // enumeration order however many threads take them.
+  for (char const *search : { "full", "culled", "fast" }) {
+    CAPTURE(search);
+    scav_profile const p{ scheduled(search) };
     for (char const *name :
          { "estop.scav", "kiln.scav", "led.scav", "dock.scav", "brew.scav" }) {
       CAPTURE(name);
@@ -316,7 +322,7 @@ TEST_CASE("determinism: an inflating retry re-enters the sharded phases the same
 TEST_CASE("determinism: two tuples that tie keep the lower row, at every count") {
   // One component per frame: every table row yields the same geometry, and the strict
   // `cost_less` keeps the lower row at every worker count.
-  scav_profile const p{ readable() };
+  scav_profile const p{ scheduled("culled") };
   Chart reference{ tied_chart() };
   Snapshot const want{ lay_out(reference, p, 1) };
   CHECK(want.tuple == 0);

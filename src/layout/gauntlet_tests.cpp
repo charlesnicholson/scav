@@ -681,7 +681,7 @@ TEST_CASE("gauntlet: a long edge's label widens no boundary another already wide
   for (scav_profile const &p :
        { readable(), compact(), one_row(readable()), one_row(compact()) }) {
     CAPTURE(p.profile_id);
-    CAPTURE(p.portfolio_m);
+    CAPTURE(p.portfolio_k);
     Laid bare;
     lay("long.scav", p, bare);
     std::array<uint32_t, 2> labelled{ INVALID, INVALID };
@@ -708,7 +708,7 @@ TEST_CASE("gauntlet: a long edge's label widens no boundary another already wide
       }
     }
     CHECK_FALSE(overlaps(l.r.placed[0], l.r.placed[1]));
-    if (p.portfolio_m != 1) { continue; }
+    if (p.portfolio_k != 0) { continue; }
 
     Transition const &first{ l.c.transitions[labelled[0]] };
     Transition const &across{ l.c.transitions[labelled[1]] };

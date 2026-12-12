@@ -57,24 +57,19 @@ namespace {
 
 using namespace scav;
 
-scav_profile readable() {  // the full search
+// `readable` under the named search schedule.
+scav_profile scheduled(char const *search) {
   scav_profile p{};
   REQUIRE(profile_named("readable", p));
-  p.search_cull = 0;
+  REQUIRE(profile_search(search, p));
   return p;
 }
 
-scav_profile culled() {
-  scav_profile p{ readable() };
-  p.search_cull = 1;
-  return p;
-}
+scav_profile full() { return scheduled("full"); }
 
-scav_profile fast() {
-  scav_profile p{ readable() };
-  REQUIRE(profile_search("fast", p));
-  return p;
-}
+scav_profile culled() { return scheduled("culled"); }
+
+scav_profile fast() { return scheduled("fast"); }
 
 // Restores the shipped test switches on scope exit.
 struct SwitchGuard {
@@ -207,7 +202,7 @@ std::vector<TraceEvent> outline(char const *name, scav_profile const &p) {
 }  // namespace
 
 TEST_CASE("search: the culled table is the first portfolio_m rows less compaction") {
-  scav_profile p{ readable() };
+  scav_profile p{ full() };
   PodVector<uint32_t> rows;
   search_table(p, rows);
   CHECK(rows ==
@@ -272,7 +267,7 @@ TEST_CASE("search: the culled search refolds no repeated row, the full search ev
     CAPTURE(cull);
     std::set<uint32_t> repeated;
     std::set<uint32_t> refolded;
-    for (TraceEvent const &ev : outline("estop.scav", cull ? culled() : readable())) {
+    for (TraceEvent const &ev : outline("estop.scav", cull ? culled() : full())) {
       if (ev.kind == TraceKind::RowRepeated) { repeated.insert(ev.search.row); }
       if ((ev.kind == TraceKind::RowSearched) &&
           (ev.pass == static_cast<uint16_t>(RowPass::Refold))) {
@@ -390,7 +385,7 @@ TEST_CASE("search: every culled search stops where no move of its last round imp
   // The bits skip moves, and a round that takes nothing scores what they skipped.
   CHECK(stops_checked(culled(), { "brew.scav", "dock.scav", "kiln.scav" }) > 0);
   // The check holds the full search to the same, with nothing skipped.
-  CHECK(stops_checked(readable(), { "brew.scav", "dock.scav" }) == 0);
+  CHECK(stops_checked(full(), { "brew.scav", "dock.scav" }) == 0);
 }
 
 TEST_CASE("search: every culled search on the corpus stops at a local optimum" *
@@ -490,7 +485,7 @@ TEST_CASE("search: the bounds laid out afresh for the bits are counted" *
   layout_test_search_memo(false);
   CHECK(lay("brew.scav", culled(), true, 1).relaid > 0);
   CHECK(lay("brew.scav", culled(), false, 1).relaid == 0);
-  CHECK(lay("brew.scav", readable(), true, 1).relaid == 0);
+  CHECK(lay("brew.scav", full(), true, 1).relaid == 0);
 }
 
 TEST_CASE("search: a traced culled search draws what the untraced one ships" *
@@ -542,7 +537,7 @@ TEST_CASE("search: a jitter seed draws one drawing at every thread count") {
   char const *const chart{ scav::test::corpus_exhaustive() ? "kiln.scav" : "estop.scav" };
   for (bool const cull : { false, true }) {
     CAPTURE(cull);
-    scav_profile p{ cull ? culled() : readable() };
+    scav_profile p{ cull ? culled() : full() };
     REQUIRE(p.jitter_seed == 0);
     Laid const plain{ lay(chart, p, false) };
     p.jitter_seed = 1;
@@ -695,10 +690,10 @@ TEST_CASE("search: a candidate list holds its per mille of a round, at least 16"
 TEST_CASE(
     "search: a candidate list leaves moves unscored and still stops at a local optimum") {
   // The full search skips nothing of its own, so what it skips is the list's.
-  scav_profile listed{ readable() };
+  scav_profile listed{ full() };
   listed.candidate_list = 100;
   CHECK(stops_checked(listed, { "dock.scav", "gauntlet/kicked.scav" }) > 0);
-  CHECK(stops_checked(readable(), { "dock.scav", "gauntlet/kicked.scav" }) == 0);
+  CHECK(stops_checked(full(), { "dock.scav", "gauntlet/kicked.scav" }) == 0);
   listed.search_cull = 1;
   CHECK(stops_checked(listed, { "dock.scav", "gauntlet/kicked.scav" }) > 0);
 }
