@@ -102,6 +102,9 @@ function(scav_warnings_init)
         -Wtautological-compare
         -Wthread-safety
       )
+      # Accepts an MSVC STL that expects a newer clang-cl than this one.
+      target_compile_definitions(scav_warnings INTERFACE
+        _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH)
     else()
       target_compile_options(scav_warnings INTERFACE ${SCAV_WARNINGS_MSVC})
     endif()
