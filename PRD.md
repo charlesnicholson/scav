@@ -483,13 +483,13 @@ Along the face an end sits at the other end's projection, kept off the corners. 
 
 A seat whose far end cannot follow, such as a straight leg to a level port, keeps its point. After routing, ends that shared a point are re-seated by the way their routes actually leave, so their legs do not cross. A departure pushed to a corner is re-searched from each free ring point on its face with all other routes shut, so it cannot buy length with a crossing.
 
-An outer self-loop is a net naming its state at both ends, on the face its state uses least. The run between a loop's ends is an occupied span, where no other end is seated. scav aims to give its label room of its own (not built yet).
+An outer self-loop is a net naming its state at both ends, on the face its state uses least, seated after the four passes. The run between a loop's ends is an occupied span, where no other end is seated; a seat inside one moves to its face's nearest free position. scav aims to give its label room of its own (not built yet).
 
 A port slot, where a route crosses a state border (§8.3), slides level with the next point across the border unless that lands it near a corner, band, slot or divider. Slots are fixed before any frame routes, so both frames meeting at one agree. An end naming no box may carry a stub, a straight leg that fixes its direction.
 
 #### Nudging
 
-Routes are searched one at a time, so several can share a run. A lane is a run of collinear, overlapping segments; nudging spreads lanes one axis at a time, per frame and then chart-wide, moving only segments with a neighbour at each end.
+Routes are searched one at a time, so several can share a run. A lane is a set of parallel segments under a gap apart and overlapping along their axis; nudging spreads lanes one axis at a time, per frame and then chart-wide, moving only segments with a neighbour at each end.
 
 The only crossing a lane's order controls is a member's leg landing inside another member's extent; each such incidence votes for the order that avoids it. The order is a linear extension of the votes by Kahn's algorithm, lowest key first, or the fewest-contradiction insertion where votes cycle. Members sit at integer offsets `k * gap`. The result has the fewest crossings the order controls and no added bends.
 
@@ -534,7 +534,7 @@ Right-to-left and complex scripts are not supported yet; Arabic widths are not s
 A transition's label is a path box, a space request (§7.1) that rides the route. Its size is an input to the order stage, and its position is an output of the route stage.
 
 - **Length.** A transition's minimum length is `max(geometric minimum, sum of its path boxes' widths)`. Rank separation grows to fit the widest label crossing each rank boundary, the gap between two adjacent ranks.
-- **Owner.** A label belongs to its transition's lowest common ancestor, the lowest submachine holding both ends. Its width is charged to that frame's rank boundary, and placement uses only the legs (straight pieces of the route) drawn in that frame. Between two regions of one state no such submachine exists, so the middle segment takes the charge.
+- **Owner.** A label belongs to its transition's lowest common ancestor, the lowest submachine holding both ends. Its width is charged to that frame's rank boundary, and placement uses only the legs (straight pieces of the route) drawn in that frame. Between two regions of one state no such submachine exists, so the middle segment takes the charge and placement may use any leg.
 - **Reservations.** The router has only the space sizing leaves it, so the size stage reserves `lanes × line height` at each rank boundary where routes turn, so lanes can sit a line of text apart, and `leader + box height` beside each end of a labelled leg, for the anchored label. When the fold (§8.5) cuts a rank run and packs the pieces, a label's width charge rides the new piece's leading edge so the packing cannot drop it.
 
 These reservations cost canvas on purpose; the search (§8.11) looks for arrangements that need less.
@@ -630,7 +630,7 @@ Tier 0 counts defects a reader cannot recover from, and a drawing with fewer alw
 
 `vanished` shows why some defects are forbidden rather than priced: every Tier 2 term scores an undrawn route as perfect, so a search that can reach one prefers it.
 
-When the obstacles seal a route's ends apart, layout raises `rank_sep`, `node_sep` and `sub_sep` by `spacing_inflation_increment` on a copy of the caller's profile and reruns the order, size and route stages, up to `spacing_inflation_cap` times, keeping the least degraded attempt. The layout digest hashes the caller's profile, not the copy. A route still unreachable is drawn straight and reported with a `RouteDegraded` diagnostic, so an overlap is never silent.
+When the obstacles seal a route's ends apart, layout raises `rank_sep`, `node_sep` and `sub_sep` by `spacing_inflation_increment` on a copy of the caller's profile and reruns the size and route stages, up to `spacing_inflation_cap` times, keeping the least degraded attempt. The layout digest hashes the caller's profile, not the copy. A route still unreachable is drawn straight and reported with a `RouteDegraded` diagnostic, so an overlap is never silent.
 
 #### Tier 2: the weighted sum
 
@@ -736,7 +736,7 @@ A schedule is a named set of the profile's search fields (§8.12). Callers choos
 | `fast` (shipped default) | 8; no compaction rows; the one that starts cheapest is searched | every rank move, and each round's most charged tenth of the other moves, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
 | `--no-search` | the schedule's | none | none | none |
 
-**Don't-look bits** (culled). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
+**Don't-look bits** (culled and fast). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
 
 **Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do. Rank moves are not listed: every round scores them all. A rank move's gain lies mostly in other states' routes and in the chart's extent, which no charge holds. On `corner`, the best first move raises a state whose charge ranks 37th of the round's 61 moves. On `fanwide`, a kick's best move raises a state that carries no charge.
 
