@@ -61,7 +61,7 @@ scav_box_space box_of(scav_box_space const *rows, uint32_t count, uint32_t i) {
 
 // Per-thread memo of `lay_out_sub` results; holds up to 2^20 words.
 Memo &frame_memo() {
-  thread_local Memo m{ size_t{ 1 } << 20 };
+  thread_local Memo m{ "size frame", size_t{ 1 } << 20 };
   return m;
 }
 

@@ -731,7 +731,7 @@ uint64_t label_hash(PodVector<uint32_t> const &key) {
 
 // Every box this thread has placed, keyed by `key_of`; capped at 2^20 words.
 Memo &memo() {
-  thread_local Memo m{ size_t{ 1 } << 20, label_hash };
+  thread_local Memo m{ "label", size_t{ 1 } << 20, label_hash };
   return m;
 }
 

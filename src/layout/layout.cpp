@@ -2818,7 +2818,7 @@ struct HeldMemo {
 // lookup or insert.
 struct SearchMemo {
   Mutex lock;
-  Memo table{ size_t{ 1 } << 24 };
+  Memo table{ "search", size_t{ 1 } << 24 };
 };
 
 #ifdef SCAV_TESTING

@@ -6,25 +6,27 @@
 #include "scav_thread.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <type_traits>
 
 namespace scav {
 
-// Mixes eight-word blocks into four lanes, two words per lane, then folds the lanes and
-// the tail into one hash.
-uint64_t memo_hash(PodVector<uint32_t> const &key) {
-  return memo_hash(key.data(), key.size());
-}
+namespace {
 
-uint64_t memo_hash(uint32_t const *key, size_t len) {
-  constexpr uint64_t K{ UINT64_C(0x9E37'79B9'7F4A'7C15) };
+// Mixes eight-word blocks into four lanes seeded `SEED` to `SEED + 3`, two words per lane,
+// then folds the lanes and the tail into one hash; a step multiplies by `K`, shifts by
+// `S`.
+template <uint64_t K, unsigned S, uint64_t SEED>
+uint64_t lane_hash(uint32_t const *key, size_t len) {
   auto const mix = [](uint64_t h, uint64_t w) {
     h = (h ^ w) * K;
-    return h ^ (h >> 29U);
+    return h ^ (h >> S);
   };
-  std::array<uint64_t, 4> lane{ 1, 2, 3, 4 };
+  std::array<uint64_t, 4> lane{ SEED, SEED + 1, SEED + 2, SEED + 3 };
   size_t const n{ len };
   size_t i{ 0 };
   for (; (i + 8) <= n; i += 8) {
@@ -37,6 +39,20 @@ uint64_t memo_hash(uint32_t const *key, size_t len) {
   for (uint64_t const l : lane) { h = mix(h, l); }
   for (; i < n; ++i) { h = mix(h, key[i]); }
   return h;
+}
+
+}  // namespace
+
+uint64_t memo_hash(PodVector<uint32_t> const &key) {
+  return memo_hash(key.data(), key.size());
+}
+
+uint64_t memo_hash(uint32_t const *key, size_t len) {
+  return lane_hash<UINT64_C(0x9E37'79B9'7F4A'7C15), 29U, 1U>(key, len);
+}
+
+uint64_t memo_fingerprint(PodVector<uint32_t> const &key) {
+  return lane_hash<UINT64_C(0xC2B2'AE3D'27D4'EB4F), 32U, 5U>(key.data(), key.size());
 }
 
 namespace {
@@ -56,7 +72,37 @@ SCAV_COLD Registry &registry() {
 
 }  // namespace
 
-Memo::Memo(size_t words, MemoHash hash) : budget(words), hash_of(hash) {
+#ifdef SCAV_TESTING
+namespace {
+
+void collision_abort(char const *name) {
+  (void)std::fprintf(stderr,
+                     "scav: memo \"%s\": two keys share a hash and fingerprint\n",
+                     name);
+  std::abort();
+}
+
+std::atomic<MemoCollision> on_collision{ collision_abort };
+
+}  // namespace
+
+void memo_test_on_collision(MemoCollision f) {
+  on_collision = (f != nullptr) ? f : collision_abort;
+}
+#endif
+
+Memo::Memo([[maybe_unused]] char const *name,
+           size_t words,
+           MemoHash hash,
+           MemoHash fingerprint)
+    : budget(words),
+      hash_of(hash),
+      fingerprint_of(fingerprint)
+#ifdef SCAV_TESTING
+      ,
+      memo_name(name)
+#endif
+{
   Registry &r{ registry() };
   ScopedLock const held{ r.lock };
   r.memos.push_back(this);
@@ -75,10 +121,20 @@ Memo::~Memo() {
 }
 
 void Memo::release() {
-  PodVector<uint32_t>{}.swap(keys);
   PodVector<int32_t>{}.swap(values);
   PodVector<Slot>{}.swap(slots);
+#ifdef SCAV_TESTING
+  PodVector<uint32_t>{}.swap(keys);
+#endif
   used = 0;
+}
+
+size_t Memo::held() const {
+  size_t words{ values.capacity() + (slots.capacity() * SLOT_WORDS) };
+#ifdef SCAV_TESTING
+  words += keys.capacity();
+#endif
+  return words;
 }
 
 SCAV_COLD uint32_t memo_serial() {
@@ -119,18 +175,26 @@ MemoRun::~MemoRun() {
   for (Memo *const m : r.memos) { m->release(); }
 }
 
-// The slot holding `key`, or the empty slot it goes in; the table is at most half full.
-Memo::Slot &Memo::slot_of(uint64_t hash, PodVector<uint32_t> const &key) {
+// The slot holding the key with `hash` and `fingerprint`, or the empty slot it goes in;
+// the table is at most half full. Test builds report a match whose stored key differs.
+Memo::Slot &Memo::slot_of(uint64_t hash,
+                          uint64_t fingerprint,
+                          [[maybe_unused]] PodVector<uint32_t> const &key) {
   size_t const mask{ slots.size() - 1 };
   for (size_t at = static_cast<size_t>(hash) & mask;; at = (at + 1) & mask) {
     Slot &slot{ slots[at] };
-    if (slot.key_len == 0) { return slot; }
-    if ((slot.hash == hash) && (slot.key_len == key.size()) &&
+    if (slot.fingerprint == 0) { return slot; }
+    if ((slot.hash != hash) || (slot.fingerprint != fingerprint)) { continue; }
+#ifdef SCAV_TESTING
+    if ((slot.key_len != key.size()) ||
         (std::memcmp(keys.data() + slot.key_off,
                      key.data(),
-                     key.size() * sizeof(uint32_t)) == 0)) {
-      return slot;
+                     key.size() * sizeof(uint32_t)) != 0)) {
+      on_collision.load()(memo_name);
+      continue;
     }
+#endif
+    return slot;
   }
 }
 
@@ -141,17 +205,17 @@ void Memo::grow() {
   slots.assign(imax(old.size() * 2, size_t{ 1024 }), Slot{});
   size_t const mask{ slots.size() - 1 };
   for (Slot const &slot : old) {
-    if (slot.key_len == 0) { continue; }
+    if (slot.fingerprint == 0) { continue; }
     size_t at{ static_cast<size_t>(slot.hash) & mask };
-    while (slots[at].key_len != 0) { at = (at + 1) & mask; }
+    while (slots[at].fingerprint != 0) { at = (at + 1) & mask; }
     slots[at] = slot;
   }
 }
 
 bool Memo::find(PodVector<uint32_t> const &key, int32_t const *&at, uint32_t &len) {
   if (slots.empty() || key.empty()) { return false; }
-  Slot const &slot{ slot_of(hash_of(key), key) };
-  if (slot.key_len == 0) { return false; }
+  Slot const &slot{ slot_of(hash_of(key), fingerprint_of(key) | 1U, key) };
+  if (slot.fingerprint == 0) { return false; }
   at = values.data() + slot.value_off;
   len = slot.value_len;
   return true;
@@ -213,22 +277,35 @@ uint32_t KeyIndex::insert(uint32_t const *key, uint32_t len, uint64_t hash) {
 
 void Memo::insert(PodVector<uint32_t> const &key, PodVector<int32_t> const &value) {
   if (key.empty()) { return; }
-  if ((keys.size() + key.size() + values.size() + value.size()) > budget) {
-    keys.clear();
+  size_t held{ values.size() + value.size() + ((size_t{ used } + 1) * SLOT_WORDS) };
+#ifdef SCAV_TESTING
+  held += keys.size() + key.size();
+#endif
+  if (held > budget) {
     values.clear();
     slots.assign(slots.size(), Slot{});
+#ifdef SCAV_TESTING
+    keys.clear();
+#endif
     used = 0;
   }
   if (((size_t{ used } + 1) * 2) > slots.size()) { grow(); }
   uint64_t const hash{ hash_of(key) };
-  Slot &slot{ slot_of(hash, key) };
-  slot = { .hash = hash,
-           .key_off = static_cast<uint32_t>(keys.size()),
-           .key_len = static_cast<uint32_t>(key.size()),
-           .value_off = static_cast<uint32_t>(values.size()),
-           .value_len = static_cast<uint32_t>(value.size()) };
-  keys.insert(keys.end(), key.begin(), key.end());
+  uint64_t const fingerprint{ fingerprint_of(key) | 1U };
+  slot_of(hash, fingerprint, key) = {
+    .hash = hash,
+    .fingerprint = fingerprint,
+    .value_off = static_cast<uint32_t>(values.size()),
+    .value_len = static_cast<uint32_t>(value.size()),
+#ifdef SCAV_TESTING
+    .key_off = static_cast<uint32_t>(keys.size()),
+    .key_len = static_cast<uint32_t>(key.size()),
+#endif
+  };
   values.insert(values.end(), value.begin(), value.end());
+#ifdef SCAV_TESTING
+  keys.insert(keys.end(), key.begin(), key.end());
+#endif
   ++used;
 }
 
