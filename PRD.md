@@ -707,9 +707,9 @@ In-rank order is not searched. Decomposition leaves each frame's graph small, so
 
 **Level 2** lays out every row the schedule admits, sizing and routing each one in full, in parallel. Every row is scored under the caller's profile, so all rows compare on one scale. Row 0's diagnostics become the run's, and an unviable row 0 fails the run. Some rows differ only in knobs no sizing of the chart reads. Those rows reduce to one canonical row and are searched once.
 
-**Level 1** runs a steepest descent from each viable row the schedule searches. The **incumbent** is the best drawing so far. A round lays out every move, meaning the incumbent's pins plus one more, and scores each move exactly. It takes the best strict improvement, with ties going to enumeration order. Rounds repeat until no move improves. Two kinds of candidate are never taken: one that fits only after the spacing-inflation retry widened the whole chart, and one with a route degraded to a straight line. The first is a bigger drawing rather than a better placement, and its pins would not reproduce it. `portfolio_k` caps the moves of each kind that one search offers. Each kind has its own counter, because on a shared budget the first kind used up the candidates the next kind needed.
+**Level 1** runs a steepest descent from each viable row. The **incumbent** is the best drawing so far. A round lays out every move, meaning the incumbent's pins plus one more, and scores each move exactly. It takes the best strict improvement, with ties going to enumeration order. Rounds repeat until no move improves. Two kinds of candidate are never taken: one that fits only after the spacing-inflation retry widened the whole chart, and one with a route degraded to a straight line. The first is a bigger drawing rather than a better placement, and its pins would not reproduce it. `portfolio_k` caps the moves of each kind that one search offers. Each kind has its own counter, because on a shared budget the first kind used up the candidates the next kind needed.
 
-Rows are ranked by the cost they end at, not the cost they start at. On one corpus chart, a row that started 19% cheaper finished 51% dearer. A schedule that searches fewer rows than it lays out has to choose before the search, so it searches the rows that start cheapest. On `unfolded`, row 0's search ends with a run still bent, and the row that starts cheapest lays it straight.
+Rows are ranked by the cost they end at, not the cost they start at. On one corpus chart, a row that started 19% cheaper finished 51% dearer.
 
 **Kicks** handle structural choices. These reshape ranks, chaining and routes at once, and their first effect is often worse, so a strictly improving descent never takes them. On `estop`, reversing a different edge of a three-state cycle scores 3,218 against an incumbent of 3,073. Searching on from there reaches 990, with one bend in the whole drawing. Taken greedily, the first such change to improve can also lead to a dearer basin. A kick is iterated local search: apply the change, search to convergence, and keep the result only if it beats the incumbent. There are four kinds:
 - reverse a cyclic edge;
@@ -719,7 +719,7 @@ Rows are ranked by the cost they end at, not the cost they start at. On one corp
 
 A kick drops the rank, cut, end, fold and loop pins of its frame. It searches that frame, then the enclosing frames, then that frame again, until nothing improves. The surrounding frames had converged on the old extent and port sides, which is why the search moves outward. A round tries every kick in parallel and combines each frame's best improving kick. The combination is taken if it beats the best single kick. Otherwise the best single kick is taken, and each other frame's best is stacked on it where it still improves. Rounds repeat until no kick improves. One whole-chart search then settles the result. A row whose converged drawing repeats an earlier row's is not kicked.
 
-The **refold pass** is a second Level 1 search from each searched row's pins, with moves that shift where a folded frame cuts. Each row keeps the cheaper of its two results. The layout's result is the cheapest row, ties to the lower index.
+The **refold pass** is a second Level 1 search from each row's pins, with moves that shift where a folded frame cuts. Each row keeps the cheaper of its two results. The layout's result is the cheapest row, ties to the lower index.
 
 #### The runner-up on a kick's first round
 
@@ -733,14 +733,14 @@ A schedule is a named set of the profile's search fields (§8.12). Callers choos
 |---|---|---|---|---|
 | `culled` | 8; no compaction rows | every move, less don't-look skips | the 4 cheapest rows | rows repeating no other |
 | `full` | 16 | every move | every row | every row |
-| `fast` (shipped default) | 8; no compaction rows; the one that starts cheapest is searched | every rank move, and each round's most charged tenth of the other moves, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
+| `fast` (shipped default) | row 0 | each round's most charged tenth, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
 | `--no-search` | the schedule's | none | none | none |
 
 **Don't-look bits** (culled and fast). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
 
-**Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do. Rank moves are not listed: every round scores them all. A rank move's gain lies mostly in other states' routes and in the chart's extent, which no charge holds. On `corner`, the best first move raises a state whose charge ranks 37th of the round's 61 moves. On `fanwide`, a kick's best move raises a state that carries no charge.
+**Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do.
 
-`fast` is the default. Over the corpus it takes about an eighth of `culled`'s wall time and a tenth of its CPU, and its drawings cost about 7% more (geometric mean over charts and seeds). A blind comparison over the corpus ranked an earlier `fast`, which searched row 0 alone and listed rank moves, alike with `culled`: a mean rank of 1.29 each, and each first on 10 of the 14 charts. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). The comparison has not been run on this `fast`. `full` is the reference the culled schedule is checked against.
+`fast` is the default. It takes about a twelfth of `culled`'s wall time and a sixteenth of its CPU, and draws most charts dearer. In a blind comparison over the corpus, readers ranked the two alike: a mean rank of 1.29 each, and each first on 10 of the 14 charts. A second comparison, over the 11 charts where they differ, ranked `fast` 1.64 and `culled` 1.82. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). `full` is the reference the culled schedule is checked against.
 
 The search is chaotic: a different pick between near-equal moves leads elsewhere. A nonzero `jitter_seed` adds a hash of the seed, under 2‰ of Tier 2, to how a round ranks its improving moves and kicks. A move is still taken only on a strict improvement in true cost. Runs under a few seeds measure the noise that search changes are judged against (§8.14).
 
@@ -874,6 +874,7 @@ To tell them apart, take the `rests on` flags (§8.13), edit a copy to draw what
 - **Skipping a move that scored invalid before**: it is usually invalid again, but skipping it left several charts dearer.
 - **Discarding moves worse on area and crossings before routing**: the cost stop already ends the ones that can't win, so the rest it discards are winners.
 - **A lower bound inside a row's search**: it pruned nothing, because a local search's neighbours are near-ties.
+- **A `fast` that searched the cheapest-starting of eight rows and scored every rank move**: it held the straight runs and one-turn exits of §14.3 item 2 by search, at 1.6× `fast`'s CPU. A blind comparison ranked it last of three, 2.18 against `fast`'s 1.64 and `culled`'s 1.82, so those properties wait on construction instead.
 - **Search shortcuts**: capping a kick's depth, keeping a kicked frame's pins, screening kicks by their starting cost, skipping stale kicks, folding the facing flips into the pins, dropping duplicate rows at the start, and a budget per round. Each was measured and lost.
 
 ## 9. Drawing: DrawList, reference builder, SVG backend
@@ -1030,7 +1031,7 @@ The code is the record of what exists. This section is a short map of it, by are
 
 - **Model** (§5): the columnar chart, with ids as ordinals and tombstones, a source span on every row, extension columns registered from C++, an append-only C++ builder, and structural validation. Multi-document networks load through an iterative loader that resolves includes, aliases and paths the same way on every transport.
 - **Format** (§6): the `.scav` parser, with NFC normalization and a nesting-depth limit, and the comment-preserving canonical printer.
-- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`, at about a tenth of the deeper `culled` schedule's CPU (§8.11). Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
+- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`: in a blind comparison readers ranked its drawings with the deeper `culled` schedule's, at a twelfth of the time. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
 - **Drawing** (§9): `DrawList`, the font metrics helper with its bundled font, the reference builder, and the SVG backend.
 - **Highlighting** (§10): only the groundwork. Every draw primitive names the element it came from, and SVG output gives each element its own class.
 - **ABI and bindings** (§11): five handles; the loader, a read-only column accessor, layout, text measurement, `DrawList` and SVG from C; the ABI JSON, extracted and checked against a golden; and a Python binding generated from it over the shared library.
@@ -1051,13 +1052,13 @@ The code is the record of what exists. This section is a short map of it, by are
 ### 14.3 Next
 
 1. **A tool for reporting layout defects.** It shows a rendered chart. The owner highlights flawed regions and annotates each one. The tool writes them out with each region in chart coordinates, the elements under it, and the note, in a form an agent can analyze directly without the image.
-2. **Straight runs by construction.** A route that can run straight does, built into the stages rather than left to how far the search reaches. Under `fast`, toolchanger's Gripping → Cruising bends where `culled` draws it straight; a check under `culled` holds the property until then.
+2. **Straight runs by construction.** A route that can run straight does, and a route out of a composite turns at most once into its target, built into the stages rather than left to how far the search reaches. Under `fast`, `unfolded` keeps a run folded, `corner`'s exits turn twice, and `fanwide`'s start dot sits away from its state, where `culled` gets each right; checks under `culled` hold them until then.
 3. **Continued layout quality work**, starting with the layout items above, fork and join bars that take arrivals on one side and departures on the other, and the defects the tool in item 1 reports.
 
 ## 15. Open questions
 
 **Search and objective**
-- **Can `fast` close its large-gap basins cheaply?** On bottler, kiln and tcp, `culled` drew clearly better, and its drawings cost much less than `fast`'s. On toolchanger at real text, `culled` lays every route into `travel` straight, and `fast` bends one. What would let `fast` reach those basins at a small part of `culled`'s cost?
+- **Can `fast` close its large-gap basins cheaply?** On bottler, kiln and tcp, `culled` drew clearly better, and its drawings cost much less than `fast`'s. What would let `fast` reach those basins at a small part of `culled`'s cost?
 - **Order dependence.** Results depend on tie order: changing only the order in which moves are tried shifts a chart's cost by up to about 18%, and reordering one chart's source lines changed its cost 2.3×. Is that acceptable noise, or should the search be less sensitive to it (a wider beam, restarts, iterated local search over seeds)?
 - **Weights.** They are set by hand (§8.10). Fitting them needs `tools/fit.py` to cover every term, and a larger corpus.
 - **Does the cost track what readers see?** Only a blind comparison against PlantUML and ELK can say (§8.14). How to blind it when each engine's style gives it away is itself open.

@@ -572,7 +572,7 @@ scav_profile one_row() {
 
 }  // namespace
 
-TEST_CASE("search: the fast schedule searches one row and refolds nothing") {
+TEST_CASE("search: the fast schedule searches row 0 alone and refolds nothing") {
   for (char const *name : { "estop.scav", "gauntlet/kicked.scav" }) {
     std::string const chart{ name };
     CAPTURE(chart);
@@ -585,7 +585,7 @@ TEST_CASE("search: the fast schedule searches one row and refolds nothing") {
       }
       refolds += (ev.pass == static_cast<uint16_t>(RowPass::Refold)) ? 1U : 0U;
     }
-    CHECK(first.size() == 1);
+    CHECK(first == std::set<uint32_t>{ 0 });
     CHECK(refolds == 0);
   }
 }

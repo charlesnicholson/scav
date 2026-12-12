@@ -304,7 +304,7 @@ std::array<int64_t, TIER2_TERMS> term_values(CostTerms const &t) {
 
 // The profile values layout reads and the spacing it derives from them, parallel to
 // `profile_values`.
-constexpr std::array<char const *, 46> PROFILE{ "em",
+constexpr std::array<char const *, 45> PROFILE{ "em",
                                                 "line_height",
                                                 "pad",
                                                 "rank_sep",
@@ -336,7 +336,6 @@ constexpr std::array<char const *, 46> PROFILE{ "em",
                                                 "w_backward_starts",
                                                 "w_leaf_aspect",
                                                 "portfolio_m",
-                                                "search_rows",
                                                 "lane_pitch",
                                                 "portfolio_k",
                                                 "search_cull",
@@ -386,7 +385,6 @@ std::array<int64_t, PROFILE.size()> profile_values(scav_profile const &p) {
            p.w_backward_starts,
            p.w_leaf_aspect,
            p.portfolio_m,
-           p.search_rows,
            imax64(route_clearance(p), p.font_size_grid),  // the orthogonal router's lanes
            p.portfolio_k,
            p.search_cull,

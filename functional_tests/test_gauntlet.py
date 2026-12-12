@@ -65,9 +65,9 @@ class TestGauntlet(unittest.TestCase):
 
     @scavtest.full_only
     def test_a_start_dot_alone_in_its_rank_moves_below_its_state(self) -> None:
-        # Under real text, `fanwide`'s dot takes the empty column under `S0`, `rank_sep`
-        # below it and level with it.
-        out = self.run_scav("dump", "--layout", CHARTS / "fanwide.scav")
+        # Under real text and the culled search, `fanwide`'s dot takes the empty column under
+        # `S0`, `rank_sep` below it and level with it.
+        out = self.run_scav("dump", "--layout", "--search", "culled", CHARTS / "fanwide.scav")
         self.assertEqual(out.returncode, 0, out.stderr)
         boxes = {m[1]: tuple(map(int, m.group(2, 3, 4, 5))) for m in re.finditer(
             r"^  state (\S+) (-?\d+),(-?\d+) (\d+)x(\d+)", out.stdout, re.M)}

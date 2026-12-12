@@ -702,8 +702,7 @@ TEST_CASE(
 
 namespace {
 
-// `name` laid out on one thread at `readable` with `rows` Level 2 rows, each searched: its
-// search counts.
+// `name` laid out on one thread at `readable` with `rows` Level 2 rows: its search counts.
 SearchStats counted(char const *name, uint32_t rows) {
   std::string path{ SCAV_TEST_DATA_DIR "/charts/" };
   path += name;
@@ -714,7 +713,6 @@ SearchStats counted(char const *name, uint32_t rows) {
   REQUIRE(load_file(path.c_str(), loader, c, diags, failed));
   scav_profile p{ readable() };
   p.portfolio_m = static_cast<int32_t>(rows);
-  p.search_rows = 0;
   scav_layout_opts const opts{ .profile = p, .router = 0, .threads = 1 };
   std::vector<scav_placed> placed;
   SearchStats out;
