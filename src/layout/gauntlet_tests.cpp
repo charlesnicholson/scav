@@ -2426,6 +2426,55 @@ TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it tak
 
 namespace {
 
+// Every event the whole search of gauntlet chart `name` at `p` under `s` emits, on one
+// thread; `c` gets the chart as laid out.
+std::vector<TraceEvent> searched(char const *name,
+                                 scav_profile const &p,
+                                 scav_spaces const &s,
+                                 Chart &c) {
+  c = loaded(name);
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  TraceRecord t{ c };
+  trace_sink_set(&t);
+  bool const ran{
+    layout_run(c, s, { .profile = p, .router = 0, .threads = 1 }, placed, diags)
+  };
+  trace_sink_set(nullptr);
+  REQUIRE(ran);
+  return t.events();
+}
+
+}  // namespace
+
+TEST_CASE(
+    "gauntlet: a scored move carries its charge and whether a candidate list held it") {
+  // `corner`'s rounds offer more moves than the fast schedule's list holds; culled runs no
+  // list. A trace prices every move either way.
+  for (char const *search : { "fast", "culled" }) {
+    CAPTURE(search);
+    scav_profile p{ readable() };
+    REQUIRE(profile_search(search, p));
+    bool const listed{ p.candidate_list != 0 };
+    Chart c;
+    std::array<uint32_t, 3> by{};  // scores per `MoveListed`
+    uint32_t charged{ 0 };
+    for (TraceEvent const &e : searched("corner.scav", p, {}, c)) {
+      if (e.kind != TraceKind::CandidateScored) { continue; }
+      REQUIRE(e.score.listed < by.size());
+      ++by[e.score.listed];
+      CHECK(e.score.charge >= 0);
+      charged += (e.score.charge > 0) ? 1U : 0U;
+    }
+    CHECK(charged > 0);
+    CHECK((by[static_cast<uint32_t>(MoveListed::Unlisted)] == 0) == listed);
+    CHECK((by[static_cast<uint32_t>(MoveListed::Held)] > 0) == listed);
+    CHECK((by[static_cast<uint32_t>(MoveListed::Waited)] > 0) == listed);
+  }
+}
+
+namespace {
+
 // The Chebyshev gap from `box` to the nearest leg of route `t`.
 Wide gap_to_route(Laid const &l, uint32_t t, scav_rect const &box) {
   scav_span const route{ l.r.route[t] };

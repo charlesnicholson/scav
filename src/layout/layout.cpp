@@ -2106,9 +2106,11 @@ Improved run_search(Chart const &c,
   CostContext const scoring{ cost_context(c, g) };
   PodVector<uint8_t> party;  // set where the incumbent's route bends or is charged
   bool const listed{ objective.candidate_list != 0 };
-  PodVector<Wide> charge;        // under a candidate list, per transition: its charge
+  // A list or a trace reads charges.
+  bool const charged{ listed || (trace_sink() != nullptr) };
+  PodVector<Wide> charge;        // where charged, per transition: its charge
   PodVector<Wide> state_charge;  // per state: its and its descendants' transitions' charge
-  PodVector<Wide> *const charge_at{ listed ? &charge : nullptr };
+  PodVector<Wide> *const charge_at{ charged ? &charge : nullptr };
   out.cost = cost_of(cost_terms(scoring,
                                 c,
                                 g,
@@ -2518,6 +2520,7 @@ Improved run_search(Chart const &c,
          (loop_scored < budget) || (refold && (fold_scored < budget))) {
     // Enumerates, scores in parallel and reduces in order; a round that takes nothing
     // after its bits skipped moves is followed by a round of just those.
+    bool const waited{ rescan };  // this round scores moves an earlier round left
     if (rescan) {
       round.swap(skipped);
       skipped.clear();
@@ -2785,6 +2788,9 @@ Improved run_search(Chart const &c,
       best = got[win].cost;
       found = true;
     }
+    if ((trace_sink() != nullptr) && !bounded) { charge_states(); }
+    MoveListed held_as{ waited ? MoveListed::Waited : MoveListed::Held };
+    if (!listed) { held_as = MoveListed::Unlisted; }
     for (uint32_t i = 0; !bounded && (i < n); ++i) {
       Move const &m{ round[i] };
       Scored const &sc{ got[i] };
@@ -2829,9 +2835,11 @@ Improved run_search(Chart const &c,
                        .leg = moved_leg,
                        .move = static_cast<uint16_t>(m.kind),
                        .end = static_cast<uint16_t>(placed ? m.loop.end : m.end_pin.end),
+                       .listed = static_cast<uint16_t>(held_as),
                        .face = placed ? m.loop.face : m.end_pin.face,
                        .t0 = sc.viable ? sc.cost.t0_violations : 0,
-                       .t2 = sc.viable ? sc.cost.t2 : 0 } });
+                       .t2 = sc.viable ? sc.cost.t2 : 0,
+                       .charge = charged ? charge_of(m) : 0 } });
       // Under a trace sink, a viable move's term shares follow its score.
       if ((trace_sink() != nullptr) && sc.viable) {
         TraceEvent e{ .kind = TraceKind::CandidateTerms, .terms = {} };
