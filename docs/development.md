@@ -348,8 +348,9 @@ declares `scav_stable_sort` — so a call site names its header without a grep.
 at both text scales, with `scored` as offered less deduped and pruned. `deduped` and
 `relaid` vary by a few tenths of a percent between runs; the drawing does not.
 
-`--search NAME` sets the search schedule: `culled`, the default; `full`, the full search
-(PRD §8.11); or `fast`, one row with a candidate list and capped kicks.
+`--search NAME` sets the search schedule: `fast`, the default, one row with a candidate
+list and capped kicks; `culled`, every row less compaction with don't-look bits; or `full`,
+the full search (PRD §8.11).
 `--jitter-seed N` breaks near-equal moves and kicks by a hash of `N`.
 `-j N` lays out on at most `N` threads, `0` being every core; the drawing does not
 change, and `-j 1` gives stable instruction counts for size and speed comparisons.

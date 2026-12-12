@@ -143,8 +143,9 @@ typedef struct {
  * SCAV_E_INVALID_ARG, a wrong `out_size` SCAV_E_ABI; neither writes anything. */
 scav_result scav_profile_named(char const *name, scav_profile *out, uint32_t out_size);
 
-/* Sets the search fields from a named schedule: "culled", "full" or "fast". An unknown
- * name is SCAV_E_INVALID_ARG, a wrong `profile_size` SCAV_E_ABI; neither writes. */
+/* Sets the search fields from a named schedule: "fast", which both shipped profiles carry,
+ * "culled" or "full". An unknown name is SCAV_E_INVALID_ARG, a wrong `profile_size`
+ * SCAV_E_ABI; neither writes. */
 scav_result scav_profile_search(char const *name,
                                 scav_profile *profile,
                                 uint32_t profile_size);

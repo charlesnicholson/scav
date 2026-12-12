@@ -14,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 20,
+  .profile_version = 21,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -62,14 +62,14 @@ constexpr scav_profile READABLE{
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
   .portfolio_k = 1024,
-  .portfolio_m = 16,  // every row of the search table
+  .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
   .kick_rows = 4,
-  .refold_pass = 1,
-  .candidate_list = 0,
-  .kick_outward = 1,
-  .kick_rounds = 0,
-  .kicks_per_round = 0,
+  .refold_pass = 0,
+  .candidate_list = 100,
+  .kick_outward = 0,
+  .kick_rounds = 8,
+  .kicks_per_round = 16,
   .jitter_seed = 0,
   .sweep_count = 8,
   .spacing_inflation_cap = 8,
@@ -79,7 +79,7 @@ constexpr scav_profile READABLE{
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 20,
+  .profile_version = 21,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,
@@ -125,14 +125,14 @@ constexpr scav_profile COMPACT{
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
   .portfolio_k = 1024,
-  .portfolio_m = 16,  // every row of the search table
+  .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
   .kick_rows = 4,
-  .refold_pass = 1,
-  .candidate_list = 0,
-  .kick_outward = 1,
-  .kick_rounds = 0,
-  .kicks_per_round = 0,
+  .refold_pass = 0,
+  .candidate_list = 100,
+  .kick_outward = 0,
+  .kick_rounds = 8,
+  .kicks_per_round = 16,
   .jitter_seed = 0,
   .sweep_count = 8,
   .spacing_inflation_cap = 8,
