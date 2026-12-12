@@ -159,7 +159,7 @@ jobs:
     env:
       SCCACHE_CACHE_SIZE: 800M
       # clang-cl accepts an MSVC STL that expects a newer clang than Visual Studio ships.
-      _CL_: ${{ matrix.triple == 'windows-clang' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
+      CL: ${{ matrix.triple == 'windows-clang' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -405,7 +405,7 @@ jobs:
     env:
       SCCACHE_CACHE_SIZE: 800M
       # clang-cl accepts an MSVC STL that expects a newer clang than Visual Studio ships.
-      _CL_: ${{ matrix.triple == 'windows-clang' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
+      CL: ${{ matrix.triple == 'windows-clang' && '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' || '' }}
     strategy:
       fail-fast: false
       matrix:
