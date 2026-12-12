@@ -549,8 +549,8 @@ TEST_CASE("ortho: condensing sorts, deduplicates, and keeps negatives") {
 }
 
 TEST_CASE("ortho: condensing a long list is the stable sort's order, deduplicated") {
-  // Long enough for the radix passes: values spanning the sign bit and every byte,
-  // runs of repeats, and lists whose low bytes all agree.
+  // Lengths either side of the radix sort's cutoff: values spanning the sign bit and
+  // every byte, runs of repeats, and lists whose low bytes all agree.
   uint64_t s{ 17 };
   auto const next = [&s]() {
     s = (s * 6364136223846793005ULL) + 1442695040888963407ULL;
@@ -558,7 +558,7 @@ TEST_CASE("ortho: condensing a long list is the stable sort's order, deduplicate
   };
   for (uint32_t trial = 0; trial < 200; ++trial) {
     CAPTURE(trial);
-    uint32_t const n{ 33 + (next() % 400) };
+    uint32_t const n{ 33 + (next() % 600) };
     uint32_t const shift{ (trial % 4) * 8 };
     PodVector<int32_t> got;
     for (uint32_t i = 0; i < n; ++i) {

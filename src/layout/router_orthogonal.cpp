@@ -356,17 +356,16 @@ uint32_t ortho_from(PodVector<int32_t> const &v, int32_t key) {
 }  // namespace
 
 void ortho_sort_unique(PodVector<int32_t> &v) {
-  // LSD radix sort on sign-flipped bytes through a thread-local buffer, skipping a byte
-  // every value shares; insertion sort for small inputs.
+  // Through a thread-local buffer: a merge sort below RADIX_MIN values, else an LSD radix
+  // sort on sign-flipped bytes, skipping a byte every value shares.
+  constexpr size_t RADIX_MIN{ 128 };
+  thread_local PodVector<int32_t> spare;
   size_t const n{ v.size() };
-  if (n <= SCAV_SORT_SMALL) {
-    scav_insertion_sort(v.data(), v.data() + n, [](int32_t a, int32_t b) {
-      return a < b;
-    });
+  if (n < RADIX_MIN) {
+    scav_stable_sort(v, spare, [](int32_t a, int32_t b) { return a < b; });
   } else {
     constexpr uint32_t DIGITS{ 4 };
     constexpr uint32_t RADIX{ 256 };
-    thread_local PodVector<int32_t> spare;
     spare.resize(n);
     auto const digit = [](int32_t x, uint32_t d) {
       return ((static_cast<uint32_t>(x) ^ 0x8000'0000U) >> (8U * d)) & 0xFFU;
