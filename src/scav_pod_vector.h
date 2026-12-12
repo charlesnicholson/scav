@@ -2,10 +2,11 @@
 #define SCAV_POD_VECTOR_H_INCLUDED
 
 // A growable array of trivially copyable elements, std::vector's members by name. Every
-// element type shares PodVectorBase's out-of-line growth, copy and free.
+// element type shares PodVectorBase's out-of-line growth and free.
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <initializer_list>
 #include <type_traits>
 #include <utility>
@@ -120,16 +121,21 @@ class PodVector : public PodVectorBase {
   void resize(size_t n) {
     if (n <= count) {
       count = static_cast<uint32_t>(n);
-    } else if constexpr (std::is_trivially_default_constructible_v<T>) {
-      append_fill(n - count, nullptr, sizeof(T));
+    } else if constexpr (!std::is_trivially_default_constructible_v<T>) {
+      resize(n, T());
+    } else if (n <= cap) [[likely]] {
+      std::memset(end(), 0, (n - count) * sizeof(T));
+      count = static_cast<uint32_t>(n);
     } else {
-      T const x = T();
-      append_fill(n - count, static_cast<void const *>(&x), sizeof(T));
+      append_fill(n - count, nullptr, sizeof(T));
     }
   }
 
   void resize(size_t n, T const &x) {
     if (n <= count) {
+      count = static_cast<uint32_t>(n);
+    } else if (n <= cap) [[likely]] {
+      fill(count, n, x);
       count = static_cast<uint32_t>(n);
     } else {
       append_fill(n - count, static_cast<void const *>(&x), sizeof(T));
@@ -139,12 +145,21 @@ class PodVector : public PodVectorBase {
   void reserve(size_t n) { PodVectorBase::reserve(n, sizeof(T)); }
 
   void assign(size_t n, T const &x) {
-    assign_fill(n, static_cast<void const *>(&x), sizeof(T));
+    if (n <= cap) [[likely]] {
+      fill(0, n, x);
+      count = static_cast<uint32_t>(n);
+    } else {
+      assign_fill(n, static_cast<void const *>(&x), sizeof(T));
+    }
   }
   void assign(T const *first, T const *last) {
-    assign_copy(static_cast<void const *>(first),
-                static_cast<size_t>(last - first),
-                sizeof(T));
+    auto const n{ static_cast<size_t>(last - first) };
+    if ((n != 0) && (n <= cap)) [[likely]] {
+      std::memmove(ptr, first, n * sizeof(T));  // first may name an element
+      count = static_cast<uint32_t>(n);
+    } else {
+      assign_copy(static_cast<void const *>(first), n, sizeof(T));
+    }
   }
   void assign(std::initializer_list<T> il) {
     assign_copy(static_cast<void const *>(il.begin()), il.size(), sizeof(T));
@@ -180,6 +195,13 @@ class PodVector : public PodVectorBase {
       if (!(a[i] == b[i])) { return false; }
     }
     return true;
+  }
+
+ private:
+  // Writes x to elements [from, to), all within capacity.
+  void fill(size_t from, size_t to, T const x) {
+    T *const d{ data() };
+    for (size_t i = from; i < to; ++i) { d[i] = x; }
   }
 };
 
