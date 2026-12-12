@@ -40,6 +40,7 @@ void search_changes(Chart const &c,
                     PodVector<uint8_t> &resized);
 void most_charged(PodVector<Wide> const &charge, uint32_t keep, PodVector<uint8_t> &top);
 uint32_t candidate_list_size(uint32_t n, int32_t permille);
+Cost near_tie_limit(Cost best);
 void layout_test_dont_look_verify(bool on);
 uint64_t layout_test_dont_look_checked();
 uint64_t layout_test_dont_look_mismatches();
@@ -670,6 +671,15 @@ TEST_CASE("search: most_charged flags the most charged entries, ties to the lowe
   CHECK(top == PodVector<uint8_t>{ 1, 1, 1 });
   most_charged({ 2, 3 }, 0, top);
   CHECK(top == PodVector<uint8_t>{ 0, 0 });
+}
+
+TEST_CASE("search: a near tie is within a sixteenth of the taken move's Tier 2") {
+  Cost const best{ .t0_violations = 0, .t1_hints = 0, .t2 = 9664 };
+  Cost const limit{ near_tie_limit(best) };
+  CHECK(limit.t2 == 10268);
+  CHECK_FALSE(cost_less(limit, { .t0_violations = 0, .t1_hints = 0, .t2 = 10268 }));
+  CHECK(cost_less(limit, { .t0_violations = 0, .t1_hints = 0, .t2 = 10269 }));
+  CHECK(cost_less(limit, { .t0_violations = 1, .t1_hints = 0, .t2 = 0 }));  // Tier 0 first
 }
 
 TEST_CASE("search: a candidate list holds its per mille of a round, at least 16") {

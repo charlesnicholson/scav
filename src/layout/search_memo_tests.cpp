@@ -29,6 +29,7 @@ void search_key(scav_profile const &objective,
                 Row const &row,
                 uint32_t budget,
                 bool refold,
+                uint32_t beam,
                 SearchPins const &seed,
                 PodVector<uint8_t> const *scope,
                 PodVector<uint32_t> &key);
@@ -87,6 +88,7 @@ struct Inputs {
   Row row;
   uint32_t budget{ 64 };
   bool refold{ false };
+  uint32_t beam{ 0 };
   SearchPins seed;
   PodVector<uint8_t> scope;
   bool scoped{ false };
@@ -98,6 +100,7 @@ PodVector<uint32_t> key_of(Inputs const &in) {
              in.row,
              in.budget,
              in.refold,
+             in.beam,
              in.seed,
              in.scoped ? &in.scope : nullptr,
              key);
@@ -181,7 +184,7 @@ TEST_CASE("search memo: the key tells apart every input a search is a function o
   base.seed.ends.push_back({ .trans = TransId{ 2 }, .leg = 0, .end = 0, .face = 1 });
   base.scope.assign(4, 0);
 
-  std::vector<Inputs> variants(24, base);
+  std::vector<Inputs> variants(25, base);
   variants[0].objective.node_sep += 1;
   variants[1].row.knobs.node_sep += 1;
   variants[2].row.dar = DarSource::OwnerHole;
@@ -211,6 +214,7 @@ TEST_CASE("search memo: the key tells apart every input a search is a function o
   variants[21].refold = true;
   variants[22].seed.grows.push_back({ .state = StateId{ 3 }, .w = 4, .h = 4 });
   variants[23].seed.grows.push_back({ .state = StateId{ 3 }, .w = 4, .h = 5 });
+  variants[24].beam = 2;
 
   std::vector<PodVector<uint32_t>> keys{ key_of(base) };
   for (Inputs const &v : variants) { keys.push_back(key_of(v)); }

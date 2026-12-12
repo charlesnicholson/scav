@@ -2223,6 +2223,54 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
+  // `fanwide` under the CLI's real-text spaces. The orient kick's second move takes `S0`
+  // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot under `S0`.
+  scav_profile const p{ readable() };
+  Chart const probe{ loaded("fanwide.scav") };
+  std::vector<scav_box_space> rows(probe.states.size());
+  for (uint32_t st = 0; st < probe.states.size(); ++st) {
+    if (probe.states[st].kind == StateKind::Normal) { rows[st].h_before = 397; }  // title
+  }
+  uint32_t const fault{ state_named(probe, "Fault") };
+  uint32_t const s0{ state_named(probe, "S0") };
+  uint32_t const s1{ state_named(probe, "S1") };
+  REQUIRE(fault != INVALID);
+  REQUIRE(s0 != INVALID);
+  REQUIRE(s1 != INVALID);
+  rows[fault].min_w = 832;  // `Fault`'s title
+  std::vector<scav_path_clear> clear(probe.transitions.size(),
+                                     { .src = 0, .dst = 96 });  // arrowheads
+  scav_spaces s{ spaces_of(rows) };
+  s.path_clear = clear.data();
+  s.n_path_clear = static_cast<uint32_t>(clear.size());
+  s.path_clear_stride = static_cast<uint32_t>(sizeof(scav_path_clear));
+
+  SearchPins const runner_up{ .ranks = { { .state = StateId{ fault }, .rank = 5 },
+                                         { .state = StateId{ s1 }, .rank = 3 } },
+                              .orients = { { .frame = SubmachineId{ 0 } } } };
+  Laid opened;
+  lay("fanwide.scav", p, opened, s, &runner_up);
+  Cost const want{ cost_of(cost_terms(opened.c, opened.g, opened.z, opened.r, s, p), p) };
+  REQUIRE(want.t0_violations == 0);
+
+  Laid l;
+  lay("fanwide.scav", p, l, s, nullptr);
+  Cost const got{ cost_of(cost_terms(l.c, l.g, l.z, l.r, s, p), p) };
+  CAPTURE(want.t2);
+  CAPTURE(got.t2);
+  CHECK_FALSE(cost_less(want, got));
+  uint32_t dot{ INVALID };
+  for (uint32_t st = 0; st < l.c.states.size(); ++st) {
+    if (l.c.states[st].kind == StateKind::Initial) { dot = st; }
+  }
+  REQUIRE(dot != INVALID);
+  scav_rect const at{ l.z.state[dot] };
+  scav_rect const into{ l.z.state[s0] };
+  CHECK(at.y == (into.y + into.h + p.rank_sep));
+  CHECK((at.x + (at.w / 2)) == (into.x + (into.w / 2)));
+}
+
 namespace {
 
 // The seats a face `len` long holds a line of text apart, inside its corner insets.
