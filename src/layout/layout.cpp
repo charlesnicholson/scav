@@ -4228,8 +4228,8 @@ uint64_t layout_test_bound_replay_mismatches() {
   ScopedLock const held{ test_dont_look_lock };
   return test_bound_replay_mismatches;
 }
-// Phase 1 from `pins`, then sizing and the facing pass under `row`: the ordering, sizing
-// and turned pins a drawing laid from `pins` routes over; false on a failed sizing.
+// Orders from `pins`, then sizes and turns ports under `row`: the ordering, sizing and
+// turned pins a drawing laid from `pins` routes over; false on a failed sizing.
 bool layout_test_laid_ordering(Chart const &c,
                                SplitGraph const &g,
                                scav_spaces const &s,
