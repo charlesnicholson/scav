@@ -2916,7 +2916,14 @@ CostTerms terms(Chart const &c,
         return (st < v.size()) && (v[st].w > 0) && (v[st].h > 0) &&
                overlaps(r.placed[i], v[st]);
       };
-      bool const bands{ wall(z.before) || wall(z.after) || wall(z.lead) || wall(z.trail) };
+      PodVector<scav_rect> lines;
+      state_dividers(c, z, st, lines);
+      bool divided{ false };
+      for (scav_rect const &line : lines) {
+        divided = divided || overlaps(r.placed[i], line);
+      }
+      bool const bands{ wall(z.before) || wall(z.after) || wall(z.lead) || wall(z.trail) ||
+                        divided };
       if (st == host) {
         if (bands) { ++t.label_over_box; }
       } else if (encloses[st] == 2) {

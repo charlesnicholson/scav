@@ -69,6 +69,13 @@ struct Row {
 // loops leave by.
 std::array<scav_rect, 5> state_walls(SizedLayout const &z, uint32_t st);
 
+// Appends each region divider drawn inside state `st`: a zero-thickness rect down the
+// middle of the gap between a live region and the live region before it, spanning both.
+void state_dividers(Chart const &c,
+                    SizedLayout const &z,
+                    uint32_t st,
+                    PodVector<scav_rect> &out);
+
 // A loop room's face of the free interior (0 left, 1 right, 2 top, 3 bottom) and its end
 // on that face (0 leading, 1 trailing).
 struct LoopPlace {

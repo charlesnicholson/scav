@@ -2622,6 +2622,39 @@ std::array<scav_rect, 5> state_walls(SizedLayout const &z, uint32_t st) {
   return { top, bottom, sealed(row(z.lead)), sealed(row(z.trail)), room };
 }
 
+void state_dividers(Chart const &c,
+                    SizedLayout const &z,
+                    uint32_t st,
+                    PodVector<scav_rect> &out) {
+  if ((st >= c.states.size()) || (c.states[st].live == 0)) { return; }
+  Span const kids{ c.states[st].submachines };
+  uint32_t previous{ INVALID };  // the last live region seen
+  for (uint32_t k = 0; k < kids.len; ++k) {
+    uint32_t const m{ c.submachine_ids[kids.off + k].v };
+    if ((m >= z.sub.size()) || (c.submachines[m].live == 0)) { continue; }
+    scav_rect const r{ z.sub[m] };
+    scav_rect const q{ (previous != INVALID) ? z.sub[previous] : scav_rect{} };
+    bool const drawn{ (c.submachines[m].ordinal != 0) && (r.w != 0) && (r.h != 0) &&
+                      (q.w != 0) && (q.h != 0) };
+    if (drawn) {
+      if ((q.x + q.w) <= r.x) {
+        int32_t const y0{ imin(q.y, r.y) };
+        out.push_back({ .x = (q.x + q.w) + ((r.x - (q.x + q.w)) / 2),
+                        .y = y0,
+                        .w = 0,
+                        .h = imax(q.y + q.h, r.y + r.h) - y0 });
+      } else {
+        int32_t const x0{ imin(q.x, r.x) };
+        out.push_back({ .x = x0,
+                        .y = (q.y + q.h) + ((r.y - (q.y + q.h)) / 2),
+                        .w = imax(q.x + q.w, r.x + r.w) - x0,
+                        .h = 0 });
+      }
+    }
+    previous = m;
+  }
+}
+
 namespace {
 
 // Bands in face order (left, right, top, bottom) and `ruled`'s bit for each.

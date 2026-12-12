@@ -777,6 +777,7 @@ Outcome remembered(Local const &l, Scratch &s) {
 struct CallBuffers {
   PodVector<uint8_t> encloses;
   PodVector<scav_rect> pieces;
+  PodVector<scav_rect> dividers;  // one enclosing state's
   PodVector<Pieces> by_route;
   PodVector<uint32_t> live, queue, merge, settled;
   PodVector<scav_extent> loop_label;
@@ -963,13 +964,18 @@ uint32_t place_labels_by(Chart const &c,
 
       l.walls.clear();
       for (uint32_t const st : live) {
-        // A state enclosing both endpoints adds only its text bands as walls; any other
-        // state adds its whole rect.
+        // A state enclosing both endpoints adds only its text bands and region dividers as
+        // walls; any other state adds its whole rect.
         if (encloses[st] != 0) {
           for (scav_rect const &band : state_walls(z, st)) {
             if ((band.w > 0) && (band.h > 0) && overlaps(region, band)) {
               l.walls.push_back(local_rect(band));
             }
+          }
+          cb.dividers.clear();
+          state_dividers(c, z, st, cb.dividers);
+          for (scav_rect const &line : cb.dividers) {
+            if (overlaps(region, line)) { l.walls.push_back(local_rect(line)); }
           }
         } else if (overlaps(region, z.state[st])) {
           l.walls.push_back(local_rect(z.state[st]));

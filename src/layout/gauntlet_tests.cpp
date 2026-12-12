@@ -3527,6 +3527,110 @@ TEST_CASE("gauntlet: two routes out of one state cross a divider a line of text 
   }
 }
 
+TEST_CASE("gauntlet: a label beside a route across a divider sits clear of the divider") {
+  // `sliced` at row 0 and searched, with a box sized for the label's text.
+  for (scav_profile const &p : { readable(), compact() }) {
+    Chart const probe{ loaded("sliced.scav") };
+    std::vector<scav_path_box> boxes;
+    for (uint32_t t = 0; t < probe.transitions.size(); ++t) {
+      int32_t const chars{ static_cast<int32_t>(probe.transitions[t].label.len) };
+      if (chars == 0) { continue; }
+      boxes.push_back({ .subject = t,
+                        .w = ((chars * p.font_size_grid * 11) / 20) + p.pad,
+                        .h = label_line_height(p),
+                        .order = 0 });
+    }
+    REQUIRE(boxes.size() == 1);
+    scav_spaces const s{ .path_box = boxes.data(),
+                         .n_path_box = static_cast<uint32_t>(boxes.size()),
+                         .path_box_stride = static_cast<uint32_t>(sizeof(scav_path_box)) };
+    for (bool const row_zero : { true, false }) {
+      CAPTURE(p.profile_id);
+      CAPTURE(row_zero);
+      Laid l;
+      lay("sliced.scav", row_zero ? one_row(p) : p, l, s, nullptr);
+      REQUIRE(l.r.placed.size() == 1);
+      std::vector<Divider> const lines{ dividers_of(l) };
+      REQUIRE(lines.size() == 1);
+      Divider const &d{ lines[0] };
+      scav_rect const line{ d.vertical ? scav_rect{ .x = d.line,
+                                                    .y = d.along_lo,
+                                                    .w = 0,
+                                                    .h = d.along_hi - d.along_lo }
+                                       : scav_rect{ .x = d.along_lo,
+                                                    .y = d.line,
+                                                    .w = d.along_hi - d.along_lo,
+                                                    .h = 0 } };
+      CAPTURE(l.r.placed[0].x);
+      CAPTURE(l.r.placed[0].y);
+      CHECK_FALSE(overlaps(l.r.placed[0], line));
+    }
+  }
+}
+
+TEST_CASE(
+    "gauntlet: a state's region divider runs down the middle of the gap, across both") {
+  Laid l;
+  lay("sliced.scav", one_row(readable()), l);
+  uint32_t const running{ state_named(l.c, "Running") };
+  REQUIRE(running != INVALID);
+  Span const subs{ l.c.states[running].submachines };
+  REQUIRE(subs.len == 2);
+  scav_rect const a{ l.z.sub[l.c.submachine_ids[subs.off].v] };
+  scav_rect const b{ l.z.sub[l.c.submachine_ids[subs.off + 1].v] };
+  REQUIRE((a.y + a.h) <= b.y);  // stacked at row 0
+  PodVector<scav_rect> lines;
+  state_dividers(l.c, l.z, running, lines);
+  REQUIRE(lines.size() == 1);
+  CHECK(lines[0].y == ((a.y + a.h) + ((b.y - (a.y + a.h)) / 2)));
+  CHECK(lines[0].h == 0);
+  CHECK(lines[0].x == imin(a.x, b.x));
+  CHECK((lines[0].x + lines[0].w) == imax(a.x + a.w, b.x + b.w));
+  lines.clear();
+  state_dividers(l.c, l.z, state_named(l.c, "Above"), lines);
+  CHECK(lines.empty());
+}
+
+TEST_CASE(
+    "gauntlet: a label over an enclosing state's region divider is charged as a label") {
+  // `sliced` at row 0 with its label box moved across `Running`'s divider.
+  scav_profile const p{ readable() };
+  Chart const probe{ loaded("sliced.scav") };
+  std::vector<scav_path_box> boxes;
+  for (uint32_t t = 0; t < probe.transitions.size(); ++t) {
+    if (probe.transitions[t].label.len == 0) { continue; }
+    boxes.push_back({ .subject = t, .w = 640, .h = label_line_height(p), .order = 0 });
+  }
+  REQUIRE(boxes.size() == 1);
+  scav_spaces const s{ .path_box = boxes.data(),
+                       .n_path_box = static_cast<uint32_t>(boxes.size()),
+                       .path_box_stride = static_cast<uint32_t>(sizeof(scav_path_box)) };
+  Laid l;
+  lay("sliced.scav", one_row(p), l, s, nullptr);
+  REQUIRE(l.r.placed.size() == 1);
+  uint32_t const running{ state_named(l.c, "Running") };
+  PodVector<scav_rect> lines;
+  state_dividers(l.c, l.z, running, lines);
+  REQUIRE(lines.size() == 1);
+  CostTerms const clear{ cost_terms(l.c, l.g, l.z, l.r, s, one_row(p)) };
+  scav_rect &box{ l.r.placed[0] };
+  box.y = lines[0].y - (box.h / 2);
+  // The first spot along the divider clear of every state but `Running`.
+  bool found{ false };
+  for (box.x = lines[0].x; !found && ((box.x + box.w) <= (lines[0].x + lines[0].w));
+       box.x += 32) {
+    found = true;
+    for (uint32_t st = 0; st < l.c.states.size(); ++st) {
+      found = found && ((st == running) || !overlaps(box, l.z.state[st]));
+    }
+  }
+  box.x -= 32;
+  REQUIRE(found);
+  CostTerms const across{ cost_terms(l.c, l.g, l.z, l.r, s, one_row(p)) };
+  CHECK(across.label == (clear.label + 1));
+  CHECK(across.label_over_box == clear.label_over_box);
+}
+
 TEST_CASE("gauntlet: every crossing between two regions is square and on its slot" *
           doctest::test_suite("full")) {
   // Every chart at row 0 and shipped; no route runs along a gap between two regions.

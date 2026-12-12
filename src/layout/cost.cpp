@@ -865,7 +865,8 @@ struct Scratch {
   PodVector<uint32_t> cursor;  // every grid build's placing pass
   PodVector<uint8_t> encloses;
   PodVector<uint32_t> common;
-  ChildGrid grid;  // `CostContext::grid`, filled for the candidate
+  PodVector<scav_rect> dividers;  // one state's region dividers
+  ChildGrid grid;                 // `CostContext::grid`, filled for the candidate
   PodVector<scav_rect> kid;
   Descent descent;
 };
@@ -1502,7 +1503,7 @@ CostTerms cost_terms(CostContext const &ctx,
   grid_over(states, state_box, sc.cursor);
 
   // Placed boxes against each other, the states and foreign routes; a state enclosing both
-  // endpoints charges only its bands.
+  // endpoints charges only its bands and region dividers.
   if (!r.placed.empty()) {
     PodVector<scav_rect> &seg_box{ sc.seg_box };
     seg_box.clear();
@@ -1560,11 +1561,17 @@ CostTerms cost_terms(CostContext const &ctx,
         }
         return false;
       });
+      // True where `box` overlaps a text band or a region divider of `st`.
       auto const banded = [&](uint32_t st) {
         std::array<scav_rect, 5> const walls{ state_walls(z, st) };
         for (uint32_t k = 0; k < 4; ++k) {
           scav_rect const &w{ walls[k] };
           if ((w.w > 0) && (w.h > 0) && overlaps(box, w)) { return true; }
+        }
+        sc.dividers.clear();
+        state_dividers(c, z, st, sc.dividers);
+        for (scav_rect const &line : sc.dividers) {
+          if (overlaps(box, line)) { return true; }
         }
         return false;
       };

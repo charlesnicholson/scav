@@ -1,0 +1,11 @@
+// One labelled route crosses the divider between two regions. The divider is a line inside
+// `Running` like any other, so the label sits clear of it.
+chart sliced "a label beside a route across a divider sits clear of the divider" {
+  state Running {
+    submachine upper { state Above, trans * -> Above },
+    submachine lower { state Below, trans * -> Below },
+  },
+
+  trans * -> Running,
+  trans Running:upper/Above -> Running:lower/Below "across",
+}
