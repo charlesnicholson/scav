@@ -30,7 +30,7 @@ uint64_t fingerprint_step(uint64_t h, uint64_t w) {
 // Mixes eight-word blocks into four lanes, two words per lane, then folds the lanes and
 // the tail into the hash; FINGERPRINT adds four lanes by `fingerprint_step`.
 template <bool FINGERPRINT>
-MemoDigest digest(uint32_t const *key, size_t len) {
+MemoDigest lane_digest(uint32_t const *key, size_t len) {
   std::array<uint64_t, 4> lane{ 1, 2, 3, 4 };
   std::array<uint64_t, 4> fingerprint_lane{ 5, 6, 7, 8 };
   size_t const n{ len };
@@ -65,11 +65,11 @@ uint64_t memo_hash(PodVector<uint32_t> const &key) {
 }
 
 uint64_t memo_hash(uint32_t const *key, size_t len) {
-  return digest<false>(key, len).hash;
+  return lane_digest<false>(key, len).hash;
 }
 
 MemoDigest memo_digest(PodVector<uint32_t> const &key) {
-  return digest<true>(key.data(), key.size());
+  return lane_digest<true>(key.data(), key.size());
 }
 
 namespace {
