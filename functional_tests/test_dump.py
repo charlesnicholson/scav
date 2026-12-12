@@ -101,6 +101,28 @@ class TestDump(unittest.TestCase):
         self.assertEqual([], json.loads(
             self.run_dump("--json", NETWORK.as_posix()).stdout)["columns"])
 
+    def test_the_profile_carries_every_search_field(self) -> None:
+        # Each schedule's fields, in the text profile line and the JSON profile object.
+        shipped = {"portfolio_m": 16, "search_cull": 1, "kick_rows": 4, "refold_pass": 1,
+                   "candidate_list": 0, "kick_outward": 1, "kick_rounds": 0,
+                   "kicks_per_round": 0}
+        for search, fields in ((None, shipped),
+                               ("full", shipped | {"search_cull": 0}),
+                               ("fast", shipped | {"portfolio_m": 1, "refold_pass": 0,
+                                                   "candidate_list": 100, "kick_outward": 0,
+                                                   "kick_rounds": 8, "kicks_per_round": 16})):
+            flags = ["--search", search] if search else []
+            with self.subTest(search=search):
+                doc = json.loads(self.run_dump("--layout", "--json", "--no-search", *flags,
+                                               CHART.as_posix()).stdout)
+                self.assertEqual(fields, {k: doc["geometry"]["profile"].get(k) for k in fields})
+                text = self.run_dump("--layout", "--no-search", *flags, CHART.as_posix()).stdout
+                words = next(ln for ln in text.splitlines()
+                             if ln.startswith("  profile ")).split()[1:]
+                pairs = dict(zip(words[::2], words[1::2]))
+                self.assertEqual({k: str(v) for k, v in fields.items()},
+                                 {k: pairs.get(k) for k in fields})
+
     def test_the_flags_a_layout_rests_on_lay_it_out_again_unsearched(self) -> None:
         # The printed `rests on` flags plus `--no-search` reproduce the geometry;
         # a non-default profile and `--no-text` lead them, then a search schedule.
