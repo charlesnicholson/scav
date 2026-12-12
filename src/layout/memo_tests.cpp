@@ -170,9 +170,9 @@ TEST_CASE("memo: growing the table keeps every entry it had") {
 }
 
 TEST_CASE("memo: past its budget it empties and starts again") {
-  // Each entry holds a slot, one key word and three value words; the budget holds ten, and
-  // the eleventh empties the table first.
-  Memo m{ "test", 10 * (Memo::SLOT_WORDS + 1 + 3) };
+  // Each entry holds two slots, one key word and three value words; the budget holds ten,
+  // and the eleventh empties the table first.
+  Memo m{ "test", 10 * ((2 * Memo::SLOT_WORDS) + 1 + 3) };
   for (uint32_t i = 0; i < 10; ++i) { m.insert({ i + 1 }, value_for(i)); }
   PodVector<int32_t> got;
   REQUIRE(lookup(m, { 1 }, got));

@@ -100,7 +100,8 @@ class Memo {
 #endif
 
  public:
-  // Words in a slot; an entry holds a slot, its value and, in test builds, its key.
+  // Words in a slot. An entry holds two slots, the table being at most half full, its
+  // value and, in test builds, its key.
   static constexpr size_t SLOT_WORDS{ sizeof(Slot) / sizeof(uint32_t) };
 
   // `words` caps the words its entries hold; an insert past the cap empties the table

@@ -291,7 +291,7 @@ uint32_t KeyIndex::insert(uint32_t const *key, uint32_t len, uint64_t hash) {
 
 void Memo::insert(PodVector<uint32_t> const &key, PodVector<int32_t> const &value) {
   if (key.empty()) { return; }
-  size_t held{ values.size() + value.size() + ((size_t{ used } + 1) * SLOT_WORDS) };
+  size_t held{ values.size() + value.size() + ((size_t{ used } + 1) * 2 * SLOT_WORDS) };
 #ifdef SCAV_TESTING
   held += keys.size() + key.size();
 #endif
