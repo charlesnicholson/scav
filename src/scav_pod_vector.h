@@ -39,9 +39,21 @@ class PodVectorBase {
   void erase(size_t at, size_t n, size_t elem);
   static void release(void *p);
 
+  // A uint32_t that type-based alias analysis keeps apart from element stores.
+  struct Count {
+    enum class Raw : uint32_t {};
+    Raw raw{};
+    Count() = default;
+    Count(uint32_t v) : raw{ static_cast<Raw>(v) } {}
+    operator uint32_t() const { return static_cast<uint32_t>(raw); }
+    Count &operator++() { return *this = *this + 1U; }
+    Count &operator--() { return *this = *this - 1U; }
+    Count &operator-=(uint32_t n) { return *this = *this - n; }
+  };
+
   void *ptr{ nullptr };
-  uint32_t count{ 0 };
-  uint32_t cap{ 0 };
+  Count count{ 0 };
+  Count cap{ 0 };
 };
 
 template <typename T>
