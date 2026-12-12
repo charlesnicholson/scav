@@ -127,8 +127,8 @@ typedef struct {
 typedef struct {
   scav_profile profile;
   scav_router_id router;
-  /* Worker threads for the sharded phases and search candidates; 0 uses the host's
-   * concurrency. Any value is legal and gives the same output. */
+  /* At most this many threads, the caller's included, run the sharded phases and search
+   * candidates; 0 is every core. Any value is legal and gives the same output. */
   uint32_t threads;
 } scav_layout_opts;
 

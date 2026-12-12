@@ -64,13 +64,15 @@ struct Job {
   uint32_t done{ 0 };  // under `mu`
 };
 
-// One pool for the process, started by the first call with work for it. Every
+// One pool for the process, created by the first call with work for it. Every
 // thread, worker or caller, takes the next unclaimed shard of an open job.
 struct Pool {
   SRWLOCK mu;
   CONDITION_VARIABLE cv;    // a job was pushed, or a job's last shard finished
   std::vector<Job *> open;  // jobs with a shard still unclaimed, oldest first
-  uint32_t workers{ 0 };
+  uint32_t cores{ 1 };      // thread_concurrency() when the pool was created
+  uint32_t workers{ 0 };    // started; under `mu`
+  uint32_t active{ 0 };     // seats below this claim shards; under `mu`
 };
 
 Pool *g_pool{ nullptr };
@@ -127,11 +129,10 @@ DWORD WINAPI worker_main(LPVOID arg) {
   AcquireSRWLockExclusive(&p.mu);
   for (;;) {
     Job *const j{ pick(p, 0) };
+    bool benched{ seat.index >= p.active };
 #ifdef SCAV_TESTING
     uint32_t const limit{ test_spawn_limit.load(std::memory_order_relaxed) };
-    bool const benched{ (limit != 0) && (seat.index >= limit) };
-#else
-    bool const benched{ false };
+    benched = benched || ((limit != 0) && (seat.index >= limit));
 #endif
     if ((j == nullptr) || benched) {
       SleepConditionVariableSRW(&p.cv, &p.mu, INFINITE, 0);
@@ -141,25 +142,30 @@ DWORD WINAPI worker_main(LPVOID arg) {
   }
 }
 
-// Starts `thread_concurrency() - 1` workers; the pool is never destroyed.
-// Failed spawns shrink the pool; with no workers the caller runs every shard.
+// Creates the pool with no workers; it is never destroyed.
 BOOL CALLBACK start_pool(PINIT_ONCE /*once*/, PVOID /*param*/, PVOID * /*context*/) {
   Pool *const p{ new Pool };
   InitializeSRWLock(&p->mu);
   InitializeConditionVariable(&p->cv);
-  uint32_t const want{ thread_concurrency() - 1U };
-  for (uint32_t w{ 0 }; w < want; ++w) {
-    auto *const seat{ new Seat{ .pool = p, .index = p->workers } };
-    HANDLE const handle{ CreateThread(nullptr, 0, worker_main, seat, 0, nullptr) };
-    if (handle != nullptr) {
-      CloseHandle(handle);
-      ++p->workers;
-    } else {
-      delete seat;
-    }
-  }
+  p->cores = thread_concurrency();
   g_pool = p;
   return TRUE;
+}
+
+// Starts workers until `p` has `want` or one fails to start, then lets the first
+// `want` claim shards. Holds `p.mu`.
+void set_active(Pool &p, uint32_t want) {
+  while (p.workers < want) {
+    auto *const seat{ new Seat{ .pool = &p, .index = p.workers } };
+    HANDLE const handle{ CreateThread(nullptr, 0, worker_main, seat, 0, nullptr) };
+    if (handle == nullptr) {
+      delete seat;
+      break;
+    }
+    CloseHandle(handle);
+    ++p.workers;
+  }
+  p.active = (want < p.workers) ? want : p.workers;
 }
 
 }  // namespace
@@ -234,7 +240,13 @@ void parallel_for(uint32_t shards, uint32_t threads, ShardFn fn, void *ctx) {
   }
   InitOnceExecuteOnce(&g_once, start_pool, nullptr, nullptr);
   Pool &p{ *g_pool };
-  if (p.workers == 0U) {
+  AcquireSRWLockExclusive(&p.mu);
+  if (t_depth == 0U) {
+    uint32_t const most{ ((threads == 0U) || (threads > p.cores)) ? p.cores : threads };
+    set_active(p, most - 1U);
+  }
+  if (p.active == 0U) {
+    ReleaseSRWLockExclusive(&p.mu);
     run_stripe(shards, 1U, 0U, fn, ctx);
     return;
   }
@@ -242,7 +254,6 @@ void parallel_for(uint32_t shards, uint32_t threads, ShardFn fn, void *ctx) {
   // The caller runs its own job's shards first, then any job at least as deep as
   // its own, never a shallower one.
   Job j{ .fn = fn, .ctx = ctx, .shards = shards, .depth = t_depth + 1U };
-  AcquireSRWLockExclusive(&p.mu);
   p.open.push_back(&j);
   WakeAllConditionVariable(&p.cv);
   while (j.done != j.shards) {

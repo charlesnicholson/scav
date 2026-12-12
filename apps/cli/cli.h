@@ -73,7 +73,7 @@ enum class ArgRead : uint32_t { NotOurs, Taken, Malformed };
 //                        and H on its left and right, a line of text apart
 //   --search full|culled the full search, or the culled one
 //   --jitter-seed N      near-equal moves and kicks rank by a hash of N; 0 is none
-//   -j N                 N worker threads; 0 is the host's concurrency
+//   -j N                 lay out on at most N threads; 0 is every core
 //   --no-search          lay out the row and pins given, and move nothing
 //   --no-text            lay out with no space requests, the scale the layout
 //                        goldens are stated at
