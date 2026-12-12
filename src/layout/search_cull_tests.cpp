@@ -1,5 +1,5 @@
 // The culled search: its rows, kicks and refolds, its don't-look bits, its independence of
-// threads, the label bound, the trace and the jitter seed.
+// threads, the label bound, the trace and the jitter seed; the fast schedule's fields.
 
 #include "layout/route.h"
 #include "layout/size.h"
@@ -38,6 +38,8 @@ void search_changes(Chart const &c,
                     PodVector<uint8_t> &frame,
                     PodVector<uint8_t> &route,
                     PodVector<uint8_t> &resized);
+void most_charged(PodVector<Wide> const &charge, uint32_t keep, PodVector<uint8_t> &top);
+uint32_t candidate_list_size(uint32_t n, int32_t permille);
 void layout_test_dont_look_verify(bool on);
 uint64_t layout_test_dont_look_checked();
 uint64_t layout_test_dont_look_mismatches();
@@ -64,6 +66,12 @@ scav_profile readable() {  // the full search
 scav_profile culled() {
   scav_profile p{ readable() };
   p.search_cull = 1;
+  return p;
+}
+
+scav_profile fast() {
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("fast", p));
   return p;
 }
 
@@ -540,5 +548,166 @@ TEST_CASE("search: a jitter seed draws one drawing at every thread count") {
     Laid const one{ lay(chart, p, false, 1) };
     CHECK(one.pins != plain.pins);
     check_same_drawing(lay(chart, p, false, 0), one);
+  }
+}
+
+namespace {
+
+// Per kick round of a one-row outline, how many kicks it scored: a run of KickScored
+// events.
+std::vector<uint32_t> kicks_by_round(std::vector<TraceEvent> const &events) {
+  std::vector<uint32_t> rounds;
+  bool open{ false };
+  for (TraceEvent const &ev : events) {
+    bool const scored{ ev.kind == TraceKind::KickScored };
+    if (scored && !open) { rounds.push_back(0); }
+    if (scored) { ++rounds.back(); }
+    open = scored;
+  }
+  return rounds;
+}
+
+// The culled search on row 0 alone.
+scav_profile one_row() {
+  scav_profile p{ culled() };
+  p.portfolio_m = 1;
+  return p;
+}
+
+}  // namespace
+
+TEST_CASE("search: the fast schedule searches row 0 alone and refolds nothing") {
+  for (char const *name : { "estop.scav", "gauntlet/kicked.scav" }) {
+    std::string const chart{ name };
+    CAPTURE(chart);
+    std::set<uint32_t> first;
+    uint32_t refolds{ 0 };
+    for (TraceEvent const &ev : outline(name, fast())) {
+      if (ev.kind != TraceKind::RowSearched) { continue; }
+      if (ev.pass == static_cast<uint16_t>(RowPass::First)) {
+        first.insert(ev.search.row);
+      }
+      refolds += (ev.pass == static_cast<uint16_t>(RowPass::Refold)) ? 1U : 0U;
+    }
+    CHECK(first == std::set<uint32_t>{ 0 });
+    CHECK(refolds == 0);
+  }
+}
+
+TEST_CASE("search: refold_pass 0 searches no row a second time") {
+  for (int32_t const refold : { 1, 0 }) {
+    CAPTURE(refold);
+    scav_profile p{ culled() };
+    p.refold_pass = refold;
+    uint32_t first{ 0 };
+    uint32_t refolds{ 0 };
+    for (TraceEvent const &ev : outline("estop.scav", p)) {
+      if (ev.kind != TraceKind::RowSearched) { continue; }
+      first += (ev.pass == static_cast<uint16_t>(RowPass::First)) ? 1U : 0U;
+      refolds += (ev.pass == static_cast<uint16_t>(RowPass::Refold)) ? 1U : 0U;
+    }
+    CHECK(first == 8);
+    CHECK((refolds > 0) == (refold != 0));
+  }
+}
+
+TEST_CASE("search: kick_outward 0 ends each kick's search in the frame it kicked") {
+  // A kick's converged cost is its in-frame search's; on `kicked` the outward search
+  // improves on some kick's.
+  for (int32_t const outward : { 1, 0 }) {
+    CAPTURE(outward);
+    scav_profile p{ culled() };
+    p.kick_outward = outward;
+    uint32_t kicks{ 0 };
+    uint32_t went_on{ 0 };
+    for (TraceEvent const &ev : outline("gauntlet/kicked.scav", p)) {
+      if (ev.kind != TraceKind::KickScored) { continue; }
+      ++kicks;
+      bool const moved{ (ev.search.t0 != ev.search.framed_t0) ||
+                        (ev.search.t2 != ev.search.framed) };
+      went_on += moved ? 1U : 0U;
+    }
+    REQUIRE(kicks > 0);
+    CHECK((went_on > 0) == (outward != 0));
+  }
+}
+
+TEST_CASE("search: kick_rounds caps the kick rounds of a row") {
+  std::vector<uint32_t> const free{ kicks_by_round(
+      outline("gauntlet/mixed.scav", one_row())) };
+  REQUIRE(free.size() > 2);
+  for (int32_t const cap : { 1, 2 }) {
+    CAPTURE(cap);
+    scav_profile p{ one_row() };
+    p.kick_rounds = cap;
+    std::vector<uint32_t> const capped{ kicks_by_round(
+        outline("gauntlet/mixed.scav", p)) };
+    CHECK(capped.size() == static_cast<size_t>(cap));
+    // The rounds run are the uncapped run's first rounds.
+    CHECK(std::equal(capped.begin(), capped.end(), free.begin()));
+  }
+}
+
+TEST_CASE("search: kicks_per_round searches each round's most charged kicks alone") {
+  std::vector<uint32_t> const all{ kicks_by_round(
+      outline("gauntlet/mixed.scav", one_row())) };
+  REQUIRE(!all.empty());
+  REQUIRE(*std::ranges::max_element(all) > 2);
+  scav_profile p{ one_row() };
+  p.kicks_per_round = 2;
+  std::vector<uint32_t> const top{ kicks_by_round(outline("gauntlet/mixed.scav", p)) };
+  REQUIRE(!top.empty());
+  CHECK(*std::ranges::max_element(top) == 2);
+}
+
+TEST_CASE("search: most_charged flags the most charged entries, ties to the lower index") {
+  PodVector<uint8_t> top;
+  most_charged({ 5, 9, 9, 1, 7 }, 3, top);
+  CHECK(top == PodVector<uint8_t>{ 0, 1, 1, 0, 1 });
+  most_charged({ 4, 4, 4, 4 }, 2, top);
+  CHECK(top == PodVector<uint8_t>{ 1, 1, 0, 0 });
+  most_charged({ 0, 3, 0 }, 5, top);
+  CHECK(top == PodVector<uint8_t>{ 1, 1, 1 });
+  most_charged({ 2, 3 }, 0, top);
+  CHECK(top == PodVector<uint8_t>{ 0, 0 });
+}
+
+TEST_CASE("search: a candidate list holds its per mille of a round, at least 16") {
+  CHECK(candidate_list_size(10, 100) == 10);
+  CHECK(candidate_list_size(16, 100) == 16);
+  CHECK(candidate_list_size(17, 100) == 16);
+  CHECK(candidate_list_size(500, 100) == 50);
+  CHECK(candidate_list_size(509, 100) == 50);
+  CHECK(candidate_list_size(300, 1000) == 300);
+  CHECK(candidate_list_size(300, 0) == 300);  // off: the whole round
+}
+
+TEST_CASE(
+    "search: a candidate list leaves moves unscored and still stops at a local optimum") {
+  // The full search skips nothing of its own, so what it skips is the list's.
+  scav_profile listed{ readable() };
+  listed.candidate_list = 100;
+  CHECK(stops_checked(listed, { "dock.scav", "gauntlet/kicked.scav" }) > 0);
+  CHECK(stops_checked(readable(), { "dock.scav", "gauntlet/kicked.scav" }) == 0);
+  listed.search_cull = 1;
+  CHECK(stops_checked(listed, { "dock.scav", "gauntlet/kicked.scav" }) > 0);
+}
+
+TEST_CASE("search: the fast schedule draws the same at every thread count") {
+  for (bool const labelled : { false, true }) {
+    for (char const *name : { "dock.scav", "gauntlet/kicked.scav" }) {
+      CAPTURE(labelled);
+      std::string const chart{ name };
+      CAPTURE(chart);
+      Laid const want{ lay(name, fast(), labelled, 1) };
+      for (uint32_t const threads : { 2U, 4U, 0U }) {
+        CAPTURE(threads);
+        Laid const got{ lay(name, fast(), labelled, threads) };
+        check_same_drawing(got, want);
+        CHECK(got.offered == want.offered);
+        CHECK(got.taken == want.taken);
+        CHECK(got.skipped == want.skipped);
+      }
+    }
   }
 }
