@@ -458,7 +458,7 @@ int32_t Sizer::attach_at(uint32_t seg, uint32_t state, bool down) {
   return at;
 }
 
-// Fills a port's `port_offsets` entry on first use in a pass; its state is sized.
+// Fills a port's `port_offsets` entry on first use in a pass, after its state is sized.
 bool Sizer::port_offset(uint32_t seg, uint32_t state, bool down, int32_t &at) {
   SplitSegment const &sg{ g.segments[seg] };
   PortFace const want{ down ? PortFace::TopBottom : PortFace::Sides };
