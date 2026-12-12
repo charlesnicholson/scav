@@ -366,6 +366,13 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   drawings from those runs on one page, shuffled and labelled per chart with no names or
   numbers, for a reader to rank; the key goes to `FILE.key.json`, and
   `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each configuration's ranks.
+- `tools/annotate.py page [CHART...] [-- LAYOUT FLAGS]` puts each chart, the corpus by
+  default, on one page for marking defects: click an element, shift-click to add one, drag
+  a region, alt-drag a state to where it should be; each mark takes category chips and a
+  note. Copy gives the marks as JSON. `tools/annotate.py report NOTES.json` replays each
+  marked drawing from its pins with `--no-search`, says whether its coordinate hash still
+  matches, describes each marked element's source line and geometry, and writes a draft
+  gauntlet chart per mark to `.context/annotate/drafts`.
 
 ## Tracing a layout
 

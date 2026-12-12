@@ -170,6 +170,7 @@ class TestReport(Context, unittest.TestCase):
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls.geom = cls.dump(BREW)["geometry"]
+        cls.drafts = scavtest.fresh_dir(cls.scratch / "drafts")
 
     def notes(self, coordinate: str | None = None, marks: list[dict] = (),
               reviewed: bool = False) -> Path:
@@ -180,13 +181,21 @@ class TestReport(Context, unittest.TestCase):
                 "marks": list(marks)}
         estop = {"path": ESTOP.as_posix(), "reviewed": False, "note": "", "pins": "",
                  "coordinate": "", "marks": []}
+        return self.write_notes({"brew.scav": brew, "estop.scav": estop})
+
+    def write_notes(self, charts: dict) -> Path:
         path = self.scratch / "notes.json"
         path.write_text(json.dumps({"page": "p", "commit": "c", "scav": "scav", "flags": [],
-                                    "charts": {"brew.scav": brew, "estop.scav": estop}}))
+                                    "charts": charts}))
         return path
 
+    def check(self, draft: Path) -> None:
+        for verb in (("check",), ("fmt", "--check")):
+            result = scavtest.run([self.exe, *verb, draft])
+            self.assertEqual(0, result.returncode, result.stdout)
+
     def report(self, notes: Path) -> list[str]:
-        result = self.annotate("report", notes, "--scav", self.exe)
+        result = self.annotate("report", notes, "--scav", self.exe, "--drafts", self.drafts)
         self.assertEqual(0, result.returncode, result.stderr)
         return result.stdout.splitlines()
 
@@ -247,6 +256,72 @@ class TestReport(Context, unittest.TestCase):
         self.assertIn("state 3 Brewing (encloses)", meets)
         self.assertIn("state 4 Brewing:water/Heating (inside)", meets)
         self.assertNotIn("state 0 Off", meets)
+
+    def test_a_move_says_where_the_state_should_go(self) -> None:
+        x, y, w, h = self.geom["state"][0]  # Off
+        centre = [x + (w // 2), y + (h // 2)]
+        mark = {"elements": [{"kind": "state", "id": 0, "name": "Off", "file": BREW.as_posix(),
+                              "line": 7}],
+                "region": None, "move": {"state": 0, "from": centre,
+                                         "to": [centre[0] + 1000, centre[1] - 40]},
+                "tags": ["should swap or move"], "note": ""}
+        lines = self.report(self.notes(marks=[mark]))
+        self.assertIn(f"    move state 0 Off from ({centre[0]},{centre[1]}) to "
+                      f"({centre[0] + 1000},{centre[1] - 40}): right 1000, up 40; box would be "
+                      f"{box_text([x + 1000, y - 40, w, h])}", lines)
+
+    def test_each_mark_gets_a_draft_chart_that_checks(self) -> None:
+        def el(kind: str, i: int) -> dict:
+            return {"kind": kind, "id": i, "name": "", "file": BREW.as_posix(), "line": 0}
+
+        straight = {"elements": [el("trans", 2), el("state", 1)], "region": None,
+                    "move": None, "tags": ["should be straight"], "note": "straight down"}
+        nested = {"elements": [el("trans", 4), el("state", 7)], "region": None, "move": None,
+                  "tags": [], "note": ""}
+        empty = {"elements": [], "region": [0, 0, 1, 1], "move": None, "tags": [], "note": ""}
+        lines = self.report(self.notes(marks=[straight, nested, empty]))
+
+        first = self.drafts / "brew_1_draft.scav"
+        self.assertIn(f"    draft {annotate.shown(first)}: scav check passes", lines)
+        self.check(first)
+        text = first.read_text(encoding="utf-8")
+        self.assertIn('chart brew_1_draft "draft: brew.scav mark 1" {', text)
+        self.assertIn("// should be straight: straight down", text)
+        for want in ("state SelfCheck choice", 'state Standby "warm and idle"',
+                     'trans SelfCheck -> Standby "ok"'):
+            self.assertIn(want, text)
+        self.assertNotIn("Brewing", text)
+        self.assertNotIn("Off", text)
+
+        second = self.drafts / "brew_2_draft.scav"
+        self.check(second)
+        text = second.read_text(encoding="utf-8")
+        for want in ('submachine water "boiler and pump" {', "submachine grinder {",
+                     "state Heating", "trans * -> Heating", "state Dosing"):
+            self.assertIn(want, text)
+        self.assertNotIn("Pumping", text)
+        self.assertNotIn("Grinding", text)
+        self.assertIn("    no draft: the mark names no state or transition", lines)
+
+    def test_a_draft_flattens_included_documents(self) -> None:
+        geom = self.dump(VAC)["geometry"]
+        full = 8  # dock/On/Charging -> dock/lamp/Solid "full"
+        vac = {"path": VAC.as_posix(), "reviewed": False, "note": "", "pins": geom["rests_on"],
+               "coordinate": f"{geom['coordinate_hash']:08x}",
+               "marks": [{"elements": [{"kind": "trans", "id": full,
+                                        "name": 'dock/On/Charging -> dock/lamp/Solid "full"',
+                                        "file": "test_data/charts/dock.scav", "line": 14}],
+                          "region": None, "move": None, "tags": [], "note": ""}]}
+        lines = self.report(self.write_notes({"vac.scav": vac}))
+        self.assertIn(f'    trans {full} dock/On/Charging -> dock/lamp/Solid "full"  '
+                      f"test_data/charts/dock.scav:14", lines)
+        draft = self.drafts / "vac_1_draft.scav"
+        self.check(draft)
+        text = draft.read_text(encoding="utf-8")
+        for want in ("state dock {", "state lamp {", "state Solid", "state On {",
+                     "state Charging", 'trans dock/On/Charging -> dock/lamp/Solid "full"'):
+            self.assertIn(want, text)
+        self.assertNotIn("include", text)
 
 
 class Chrome:
@@ -424,6 +499,22 @@ class TestPageInBrowser(Context, unittest.TestCase):
         self.assertEqual(["should be straight"], again["marks"][1]["tags"])
         self.assertEqual("off is boxed in", again["marks"][1]["note"])
         self.chrome.screenshot(self.shots / "4-reloaded.png")
+
+    def test_alt_drag_from_a_state_records_where_it_should_go(self) -> None:
+        chart = self.data["charts"][0]
+        x, y, w, h = chart["states"][0]["box"]  # Off
+        grab = (x + (w // 4), y + (h // 4))
+        self.chrome.drag(self.at(*grab), self.at(grab[0] + 1000, grab[1]), ALT)
+        self.chrome.screenshot(self.shots / "5-alt-drag.png")
+        (mark,) = self.copied()["charts"]["brew.scav"]["marks"]
+        self.assertEqual([{"kind": "state", "id": 0, "name": "Off", "file": BREW.as_posix(),
+                           "line": 7}], mark["elements"])
+        self.assertIsNone(mark["region"])
+        move = mark["move"]
+        self.assertEqual(0, move["state"])
+        self.assertEqual([x + (w // 2), y + (h // 2)], move["from"])
+        self.assertLess(abs(move["to"][0] - move["from"][0] - 1000), 40)
+        self.assertLess(abs(move["to"][1] - move["from"][1]), 40)
 
 
 if __name__ == "__main__":
