@@ -112,6 +112,8 @@ void each_field(Event &e, F &&f) {
       f("face", e.score.face);
       f("t0", e.score.t0);
       f("t2", e.score.t2);
+      f("listed", e.score.listed);
+      f("charge", e.score.charge);
       break;
     case TraceKind::CandidateTerms: f("share", e.terms.share); break;
     case TraceKind::FoldCut:

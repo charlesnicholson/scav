@@ -17,7 +17,7 @@
     <li>Kerning is ignored (erring wide), a missing glyph is an error, and there is one bundled font.</li>
     <li>Layout never re-wraps a label, so height, width and placement need no fixpoint.</li>
   </ul>
-  <p>A label's <i>size</i> is an input to <a href="#order">ordering</a> and sizing, which reserve room for it; its <i>position</i> is decided last, once every route is final. Both belong to the transition's <a href="#decompose">LCA segment</a>.</p>
+  <p>A label's <i>size</i> is an input to <a href="#order">ordering</a> and sizing, which reserve room for it; its <i>position</i> is decided last, once every route is final. Both belong to the transition's <a href="#decompose">LCA segment</a>. Between two regions of one state, which share no submachine, the middle segment takes the size's charge and the label may sit on any leg.</p>
 
   <h3>The anchored model</h3>
   <p>The box hangs off a point on its own route by an invisible <b>leader</b> half an em long (96 units). Candidates are every combination of:</p>
@@ -27,7 +27,7 @@
     <li>a leader direction (up, down, left, right),</li>
     <li>one of eight <b>attachment points</b> on the box: side midpoints first (so ties centre the box on its leg), then corners.</li>
   </ul>
-  <div class="callout rule"><span class="t">Rules</span>Every candidate lies inside its <b>holder</b> (the states enclosing both ends), is not cut by its own route, and avoids the states its route leaves and enters. The <b>strict tier</b> also avoids every other state, band, placed box and route; touching is not overlapping.</div>
+  <div class="callout rule"><span class="t">Rules</span>Every candidate lies inside its <b>holder</b>, is not cut by its own route, and avoids the states its route leaves and enters. The holder is where the states enclosing both ends overlap, cut to the ends' common region where their state holds other regions. The <b>strict tier</b> also avoids every other state, placed box and route, and, of the states enclosing both ends, their bands, loop rooms and region dividers; touching is not overlapping.</div>
   <p>The winner is the lexicographic minimum of <code>(shortfall, dist, leg, attach, lead, slide)</code>:</p>
   <ul>
     <li><b>shortfall</b>, <code>max(0, gap to own leg + h − gap to nearest foreign leg)</code>: a box nearer a neighbour's line than its own would read as the neighbour's label.</li>
@@ -37,7 +37,7 @@
   <div data-fig="labels-toy"></div>
 
   <h3>Labels in the cost</h3>
-  <p>A label over a foreign state or any route, its own included, is <a href="#cost">Tier 0</a>, forbidden rather than priced, and so is a label further than the leader from its own route. If one endpoint encloses the other, or the transition is a loop inside its state, the label lives inside that state and only its bands count. A label over another label or an enclosing state's bands is Tier 2 (<code>label</code>), as is the shortfall (<code>label_near</code>).</p>
+  <p>A label over a foreign state or any route, its own included, is <a href="#cost">Tier 0</a>, forbidden rather than priced, and so is a label further than the leader from its own route. If one endpoint encloses the other, or the transition is a loop inside its state, the label lives inside that state, and only that state's bands and region dividers count, as Tier 0. A label over another label, or over the bands or region dividers of a state enclosing both ends, is Tier 2 (<code>label</code>), as is the shortfall (<code>label_near</code>).</p>
   <div data-fig="labels-real"></div>
 
   <div class="callout why"><span class="t">Rejected</span>Boxes on fixed strips beside the line (they drifted far from their leg); rip-up-and-reroute (the loose tier made it unnecessary); "nothing between a label and its line" as a hard rule (many more fallbacks, no gain).</div>

@@ -371,7 +371,7 @@ Every edit lays the whole chart out again from scratch. Layout output depends on
 
 A small edit may give a very different drawing, and that is acceptable. Stability across edits is not a goal. Incremental layout gives worse drawings, because each edit inherits choices made for a chart that no longer exists, and the reader re-reads the drawing after an edit anyway. It would also make a drawing depend on edit history.
 
-Speed is what makes iteration work. scav aims to lay out a chart at its scale target (2k states, 5k transitions, nesting depth 16) fast enough to iterate on, with one default. A quick preview followed by a slow "real" layout would redraw the chart differently and make the user re-learn it, so the fix for slow layout is faster layout. Which search depth that default should be is open (§15).
+Speed is what makes iteration work. scav aims to lay out a chart at its scale target (2k states, 5k transitions, nesting depth 16) fast enough to iterate on, with one default. A quick preview followed by a slow "real" layout would redraw the chart differently and make the user re-learn it, so the fix for slow layout is faster layout. That default is the `fast` search schedule (§8.11).
 
 The thread count and the memos change wall-clock time and nothing else. A memo stores a stage's result keyed on every value the stage reads, so a hit returns exactly what the computation would. The search's budget is counted in work, never in time; a smaller budget (the `fast` schedule, §8.11) runs the same stages and objective and stops sooner.
 
@@ -483,13 +483,13 @@ Along the face an end sits at the other end's projection, kept off the corners. 
 
 A seat whose far end cannot follow, such as a straight leg to a level port, keeps its point. After routing, ends that shared a point are re-seated by the way their routes actually leave, so their legs do not cross. A departure pushed to a corner is re-searched from each free ring point on its face with all other routes shut, so it cannot buy length with a crossing.
 
-An outer self-loop is a net naming its state at both ends, on the face its state uses least. The run between a loop's ends is an occupied span, where no other end is seated. scav aims to give its label room of its own (not built yet).
+An outer self-loop is a net naming its state at both ends, on the face its state uses least, seated after the four passes. The run between a loop's ends is an occupied span, where no other end is seated; a seat inside one moves to its face's nearest free position. scav aims to give its label room of its own (not built yet).
 
 A port slot, where a route crosses a state border (§8.3), slides level with the next point across the border unless that lands it near a corner, band, slot or divider. Slots are fixed before any frame routes, so both frames meeting at one agree. An end naming no box may carry a stub, a straight leg that fixes its direction.
 
 #### Nudging
 
-Routes are searched one at a time, so several can share a run. A lane is a run of collinear, overlapping segments; nudging spreads lanes one axis at a time, per frame and then chart-wide, moving only segments with a neighbour at each end.
+Routes are searched one at a time, so several can share a run. A lane is a set of parallel segments under a gap apart and overlapping along their axis; nudging spreads lanes one axis at a time, per frame and then chart-wide, moving only segments with a neighbour at each end.
 
 The only crossing a lane's order controls is a member's leg landing inside another member's extent; each such incidence votes for the order that avoids it. The order is a linear extension of the votes by Kahn's algorithm, lowest key first, or the fewest-contradiction insertion where votes cycle. Members sit at integer offsets `k * gap`. The result has the fewest crossings the order controls and no added bends.
 
@@ -534,7 +534,7 @@ Right-to-left and complex scripts are not supported yet; Arabic widths are not s
 A transition's label is a path box, a space request (§7.1) that rides the route. Its size is an input to the order stage, and its position is an output of the route stage.
 
 - **Length.** A transition's minimum length is `max(geometric minimum, sum of its path boxes' widths)`. Rank separation grows to fit the widest label crossing each rank boundary, the gap between two adjacent ranks.
-- **Owner.** A label belongs to its transition's lowest common ancestor, the lowest submachine holding both ends. Its width is charged to that frame's rank boundary, and placement uses only the legs (straight pieces of the route) drawn in that frame. Between two regions of one state no such submachine exists, so the middle segment takes the charge.
+- **Owner.** A label belongs to its transition's lowest common ancestor, the lowest submachine holding both ends. Its width is charged to that frame's rank boundary, and placement uses only the legs (straight pieces of the route) drawn in that frame. Between two regions of one state no such submachine exists, so the middle segment takes the charge and placement may use any leg.
 - **Reservations.** The router has only the space sizing leaves it, so the size stage reserves `lanes × line height` at each rank boundary where routes turn, so lanes can sit a line of text apart, and `leader + box height` beside each end of a labelled leg, for the anchored label. When the fold (§8.5) cuts a rank run and packs the pieces, a label's width charge rides the new piece's leading edge so the packing cannot drop it.
 
 These reservations cost canvas on purpose; the search (§8.11) looks for arrangements that need less.
@@ -630,7 +630,7 @@ Tier 0 counts defects a reader cannot recover from, and a drawing with fewer alw
 
 `vanished` shows why some defects are forbidden rather than priced: every Tier 2 term scores an undrawn route as perfect, so a search that can reach one prefers it.
 
-When the obstacles seal a route's ends apart, layout raises `rank_sep`, `node_sep` and `sub_sep` by `spacing_inflation_increment` on a copy of the caller's profile and reruns the order, size and route stages, up to `spacing_inflation_cap` times, keeping the least degraded attempt. The layout digest hashes the caller's profile, not the copy. A route still unreachable is drawn straight and reported with a `RouteDegraded` diagnostic, so an overlap is never silent.
+When the obstacles seal a route's ends apart, layout raises `rank_sep`, `node_sep` and `sub_sep` by `spacing_inflation_increment` on a copy of the caller's profile and reruns the size and route stages, up to `spacing_inflation_cap` times, keeping the least degraded attempt. The layout digest hashes the caller's profile, not the copy. A route still unreachable is drawn straight and reported with a `RouteDegraded` diagnostic, so an overlap is never silent.
 
 #### Tier 2: the weighted sum
 
@@ -682,7 +682,7 @@ The search scores every candidate, so scoring must be cheap. Tier 0 descends the
 
 Ordering, sizing and routing (§8.4–§8.6) each decide by rule and produce one drawing. The search treats that pipeline as a candidate generator. It overrides those decisions one at a time, lays out each variant whole, and keeps whichever one the exact cost (§8.10) prefers.
 
-scav aims for a search that uses every core and returns a near-optimal drawing in a time that keeps the edit loop interactive (§8.2). Deeper search finds cheaper drawings. Whether they are better drawings, at their cost, is open (§15). Depth also exposes what the objective fails to price, and the fix for that is a cost term (§8.10). The search is for real trade-offs. The stages build in what is plainly right, such as a straight line between facing states.
+scav aims for a search that uses every core and returns a near-optimal drawing in a time that keeps the edit loop interactive (§8.2). Deeper search finds cheaper drawings, but over the corpus readers ranked them no better (Schedules, below). Depth also exposes what the objective fails to price, and the fix for that is a cost term (§8.10). The search is for real trade-offs. The stages build in what is plainly right, such as a straight line between facing states.
 
 #### What the search varies
 
@@ -731,16 +731,16 @@ A schedule is a named set of the profile's search fields (§8.12). Callers choos
 
 | schedule | rows | Level 1 | kicks | refold |
 |---|---|---|---|---|
-| `culled` (shipped default) | 8; no compaction rows | every move, less don't-look skips | the 4 cheapest rows | rows repeating no other |
+| `culled` | 8; no compaction rows | every move, less don't-look skips | the 4 cheapest rows | rows repeating no other |
 | `full` | 16 | every move | every row | every row |
-| `fast` | row 0 | each round's most charged tenth, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
+| `fast` (shipped default) | row 0 | each round's most charged tenth, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
 | `--no-search` | the schedule's | none | none | none |
 
-**Don't-look bits** (culled). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
+**Don't-look bits** (culled and fast). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
 
 **Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do.
 
-`fast` does about an order of magnitude less work than `culled` and draws some charts dearer. It is not decided whether the default's extra depth buys drawings a reader prefers at its cost (§15). `full` is the reference the culled schedule is checked against.
+`fast` is the default. It takes about a twelfth of `culled`'s wall time and a sixteenth of its CPU, and draws most charts dearer. In a blind comparison over the corpus, readers ranked the two alike: a mean rank of 1.29 each, and each first on 10 of the 14 charts. A second comparison, over the 11 charts where they differ, ranked `fast` 1.64 and `culled` 1.82. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). `full` is the reference the culled schedule is checked against.
 
 The search is chaotic: a different pick between near-equal moves leads elsewhere. A nonzero `jitter_seed` adds a hash of the seed, under 2‰ of Tier 2, to how a round ranks its improving moves and kicks. A move is still taken only on a strict improvement in true cost. Runs under a few seeds measure the noise that search changes are judged against (§8.14).
 
@@ -803,7 +803,7 @@ A profile holds every number layout reads, as a flat block of 32-bit integers. `
 
 Loading a profile rejects any field out of its range rather than clamping it. The ranges bound the arithmetic: the weight ceilings bound the Tier 2 sum, and the aspect-ratio bounds keep `total_area * dar_num` below 2^50 before its integer square root.
 
-Two profiles ship as data: `readable`, the default, and `compact`. A search schedule (§8.11) sets the search fields on either. The CLI takes them as `--profile` and `--search`.
+Two profiles ship as data: `readable`, the default, and `compact`. Both carry the `fast` search schedule (§8.11), and another schedule sets the search fields on either. The CLI takes them as `--profile` and `--search`.
 
 There is no print profile. Fitting a page would need top-down sizing, which §8.5 rejects.
 
@@ -874,6 +874,7 @@ To tell them apart, take the `rests on` flags (§8.13), edit a copy to draw what
 - **Skipping a move that scored invalid before**: it is usually invalid again, but skipping it left several charts dearer.
 - **Discarding moves worse on area and crossings before routing**: the cost stop already ends the ones that can't win, so the rest it discards are winners.
 - **A lower bound inside a row's search**: it pruned nothing, because a local search's neighbours are near-ties.
+- **A `fast` that searched the cheapest-starting of eight rows and scored every rank move**: it held the straight runs and one-turn exits of §14.3 item 2 by search, at 1.6× `fast`'s CPU. A blind comparison ranked it last of three, 2.18 against `fast`'s 1.64 and `culled`'s 1.82, so those properties wait on construction instead.
 - **Search shortcuts**: capping a kick's depth, keeping a kicked frame's pins, screening kicks by their starting cost, skipping stale kicks, folding the facing flips into the pins, dropping duplicate rows at the start, and a budget per round. Each was measured and lost.
 
 ## 9. Drawing: DrawList, reference builder, SVG backend
@@ -1030,7 +1031,7 @@ The code is the record of what exists. This section is a short map of it, by are
 
 - **Model** (§5): the columnar chart, with ids as ordinals and tombstones, a source span on every row, extension columns registered from C++, an append-only C++ builder, and structural validation. Multi-document networks load through an iterative loader that resolves includes, aliases and paths the same way on every transport.
 - **Format** (§6): the `.scav` parser, with NFC normalization and a nesting-depth limit, and the comment-preserving canonical printer.
-- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
+- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`: in a blind comparison readers ranked its drawings with the deeper `culled` schedule's, at a twelfth of the time. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
 - **Drawing** (§9): `DrawList`, the font metrics helper with its bundled font, the reference builder, and the SVG backend.
 - **Highlighting** (§10): only the groundwork. Every draw primitive names the element it came from, and SVG output gives each element its own class.
 - **ABI and bindings** (§11): five handles; the loader, a read-only column accessor, layout, text measurement, `DrawList` and SVG from C; the ABI JSON, extracted and checked against a golden; and a Python binding generated from it over the shared library.
@@ -1050,14 +1051,14 @@ The code is the record of what exists. This section is a short map of it, by are
 
 ### 14.3 Next
 
-1. **Settle the default search.** Lay out the corpus and the element suite with `--no-search`, `--search fast` and the default, and judge the three on the drawings and on the time each takes. The default becomes the one that gives the best drawings at a time worth paying.
-2. **A tool for reporting layout defects.** It shows a rendered chart. The owner highlights flawed regions and annotates each one. The tool writes them out with each region in chart coordinates, the elements under it, and the note, in a form an agent can analyze directly without the image.
-3. **Continued layout quality work**, starting with the layout items above and the defects the tool in item 2 reports.
+1. **A tool for reporting layout defects.** It shows a rendered chart. The owner highlights flawed regions and annotates each one. The tool writes them out with each region in chart coordinates, the elements under it, and the note, in a form an agent can analyze directly without the image.
+2. **Straight runs by construction.** A route that can run straight does, and a route out of a composite turns at most once into its target, built into the stages rather than left to how far the search reaches. Under `fast`, `unfolded` keeps a run folded, `corner`'s exits turn twice, and `fanwide`'s start dot sits away from its state, where `culled` gets each right; checks under `culled` hold them until then.
+3. **Continued layout quality work**, starting with the layout items above, fork and join bars that take arrivals on one side and departures on the other, and the defects the tool in item 1 reports.
 
 ## 15. Open questions
 
 **Search and objective**
-- **How deep should the default search be?** `--no-search`, `fast` and the default differ by an order of magnitude in work. The next experiment (§14.3) asks whether the deeper drawings are better ones, at that cost. Note that `--no-search` still lays out the schedule's rows, while `fast` lays out row 0 only.
+- **Can `fast` close its large-gap basins cheaply?** On bottler, kiln and tcp, `culled` drew clearly better, and its drawings cost much less than `fast`'s. What would let `fast` reach those basins at a small part of `culled`'s cost?
 - **Order dependence.** Results depend on tie order: changing only the order in which moves are tried shifts a chart's cost by up to about 18%, and reordering one chart's source lines changed its cost 2.3×. Is that acceptable noise, or should the search be less sensitive to it (a wider beam, restarts, iterated local search over seeds)?
 - **Weights.** They are set by hand (§8.10). Fitting them needs `tools/fit.py` to cover every term, and a larger corpus.
 - **Does the cost track what readers see?** Only a blind comparison against PlantUML and ELK can say (§8.14). How to blind it when each engine's style gives it away is itself open.

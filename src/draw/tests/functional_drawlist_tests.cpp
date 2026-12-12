@@ -197,7 +197,7 @@ std::array<uint64_t, 7> culled_search(char const *name,
                                       Metrics const &m,
                                       uint32_t threads) {
   scav_profile p{ readable() };
-  p.search_cull = 1;
+  REQUIRE(profile_search("culled", p));
   Chart c{ load_corpus(name) };
   Spaces spaces;
   REQUIRE(measure_chart(c, m, p, spaces));

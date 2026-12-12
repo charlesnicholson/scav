@@ -681,7 +681,7 @@ TEST_CASE("gauntlet: a long edge's label widens no boundary another already wide
   for (scav_profile const &p :
        { readable(), compact(), one_row(readable()), one_row(compact()) }) {
     CAPTURE(p.profile_id);
-    CAPTURE(p.portfolio_m);
+    CAPTURE(p.portfolio_k);
     Laid bare;
     lay("long.scav", p, bare);
     std::array<uint32_t, 2> labelled{ INVALID, INVALID };
@@ -708,7 +708,7 @@ TEST_CASE("gauntlet: a long edge's label widens no boundary another already wide
       }
     }
     CHECK_FALSE(overlaps(l.r.placed[0], l.r.placed[1]));
-    if (p.portfolio_m != 1) { continue; }
+    if (p.portfolio_k != 0) { continue; }
 
     Transition const &first{ l.c.transitions[labelled[0]] };
     Transition const &across{ l.c.transitions[labelled[1]] };
@@ -805,10 +805,11 @@ TEST_CASE("gauntlet: a folded frame's second piece starts under the state enteri
 
 TEST_CASE(
     "gauntlet: a run the scale measure folds is laid straight where that is smaller") {
-  // Row 0 unsearched folds `watch`; at `readable` the search pins it unfolded, its states
-  // on one row. At `compact` it turns both regions down.
-  for (scav_profile const &p : { readable() }) {
+  // Row 0 unsearched folds `watch`; at `readable` the culled search pins it unfolded, its
+  // states on one row. At `compact` it turns both regions down.
+  for (scav_profile p : { readable() }) {
     CAPTURE(p.profile_id);
+    REQUIRE(profile_search("culled", p));
     Laid bare;
     lay("unfolded.scav", one_row(p), bare);
     uint32_t const busy{ state_named(bare.c, "Busy") };
@@ -836,9 +837,10 @@ TEST_CASE(
 
 TEST_CASE("gauntlet: a turn that pays once the root re-ranks around it is reached") {
   // `kicked` at row 1 with `outbound` turned down, the root re-ranked and its exit
-  // re-faced: a kick searched in its own frame alone stops dearer, and the search costs
-  // no more than this drawing.
-  scav_profile const p{ readable() };
+  // re-faced: a kick searched in its own frame alone stops dearer, and a search that
+  // kicks outward costs no more than this drawing.
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("culled", p));
   uint32_t row{ INVALID };
   SearchPins known;
   REQUIRE(scav::test::corpus_pins_read(
@@ -1362,9 +1364,10 @@ TEST_CASE("gauntlet: priced whitespace takes the composite drawn tighter") {
 
 TEST_CASE("gauntlet: a route leaving a composite turns one corner into its target") {
   // Each route out of Box onto Fault leaves along its port's lead and turns at most once,
-  // onto the leg that enters Fault square to its face.
-  for (scav_profile const &p : { readable(), compact() }) {
+  // onto the leg that enters Fault square to its face, under the culled search.
+  for (scav_profile p : { readable(), compact() }) {
     CAPTURE(p.profile_id);
+    REQUIRE(profile_search("culled", p));
     Laid l;
     lay("corner.scav", p, l);
     uint32_t const fault{ state_named(l.c, "Fault") };
@@ -2226,7 +2229,9 @@ TEST_CASE(
 TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
   // `fanwide` under the CLI's real-text spaces. The orient kick's second move takes `S0`
   // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot under `S0`.
-  scav_profile const p{ readable() };
+  // The culled search.
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("culled", p));
   Chart const probe{ loaded("fanwide.scav") };
   std::vector<scav_box_space> rows(probe.states.size());
   for (uint32_t st = 0; st < probe.states.size(); ++st) {
@@ -2348,9 +2353,11 @@ std::vector<TraceEvent> grow_kicks(char const *name, scav_profile const &p, Char
 
 TEST_CASE("gauntlet: a hub over its seats is offered every shape up to four times them") {
   // The default seats five a face; a round's kicks ask 5, 10, 15 or 20 of each face pair,
-  // every shape whose long side stays within twice its short one, in the hub's frame.
-  for (scav_profile const &p : { readable(), compact() }) {
+  // every shape whose long side stays within twice its short one, in the hub's frame. A
+  // search with no cap on a round's kicks.
+  for (scav_profile p : { readable(), compact() }) {
     CAPTURE(p.profile_id);
+    REQUIRE(profile_search("culled", p));
     Chart c;
     std::vector<TraceEvent> kicks{ grow_kicks("hub.scav", p, c) };
     uint32_t const hub{ state_named(c, "Hub") };
@@ -2422,6 +2429,55 @@ TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it tak
   REQUIRE(kept != taken.grows.end());
   CHECK(kept->w >= 1);
   CHECK(kept->h >= 6);
+}
+
+namespace {
+
+// Every event the whole search of gauntlet chart `name` at `p` under `s` emits, on one
+// thread; `c` gets the chart as laid out.
+std::vector<TraceEvent> searched(char const *name,
+                                 scav_profile const &p,
+                                 scav_spaces const &s,
+                                 Chart &c) {
+  c = loaded(name);
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  TraceRecord t{ c };
+  trace_sink_set(&t);
+  bool const ran{
+    layout_run(c, s, { .profile = p, .router = 0, .threads = 1 }, placed, diags)
+  };
+  trace_sink_set(nullptr);
+  REQUIRE(ran);
+  return t.events();
+}
+
+}  // namespace
+
+TEST_CASE(
+    "gauntlet: a scored move carries its charge and whether a candidate list held it") {
+  // `corner`'s rounds offer more moves than the fast schedule's list holds; culled runs no
+  // list. A trace prices every move either way.
+  for (char const *search : { "fast", "culled" }) {
+    CAPTURE(search);
+    scav_profile p{ readable() };
+    REQUIRE(profile_search(search, p));
+    bool const listed{ p.candidate_list != 0 };
+    Chart c;
+    std::array<uint32_t, 3> by{};  // scores per `MoveListed`
+    uint32_t charged{ 0 };
+    for (TraceEvent const &e : searched("corner.scav", p, {}, c)) {
+      if (e.kind != TraceKind::CandidateScored) { continue; }
+      REQUIRE(e.score.listed < by.size());
+      ++by[e.score.listed];
+      CHECK(e.score.charge >= 0);
+      charged += (e.score.charge > 0) ? 1U : 0U;
+    }
+    CHECK(charged > 0);
+    CHECK((by[static_cast<uint32_t>(MoveListed::Unlisted)] == 0) == listed);
+    CHECK((by[static_cast<uint32_t>(MoveListed::Held)] > 0) == listed);
+    CHECK((by[static_cast<uint32_t>(MoveListed::Waited)] > 0) == listed);
+  }
 }
 
 namespace {

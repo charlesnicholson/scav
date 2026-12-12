@@ -17,15 +17,15 @@
   <ol>
     <li>Skip dead transitions.</li>
     <li>List each end's ancestors, innermost first, and strip the part they share.</li>
-    <li>If the source encloses the destination, an internal or local transition starts on the source's inner face; an external one leaves the source and re-enters it.</li>
-    <li><b>Exit</b> the source's chain, innermost first; the source itself is exited only by an external transition.</li>
-    <li>If the chains diverge into two submachines of one state, cross the divider between those regions instead of the state's border: one port, ending the source region's segment and starting the target region's.</li>
-    <li><b>Enter</b> the destination's chain, outermost first. If the destination encloses the source, end on its inner face.</li>
+    <li>If the source encloses the destination, an internal or local transition starts on the source's inner face; any other leaves the source and re-enters it.</li>
+    <li><b>Exit</b> each of the source's ancestors that does not hold the destination, innermost first.</li>
+    <li>If neither end encloses the other and the chains meet at a state, a transition written <code>external</code> leaves that state and re-enters it, unless its ends are siblings in one submachine. Any other transition whose ends lie in two submachines of that state crosses the divider between those regions instead: one port, ending the source region's segment and starting the target region's.</li>
+    <li><b>Enter</b> each of the destination's ancestors that does not hold the source, outermost first. If the destination encloses the source, end on its inner face; written <code>external</code>, the route leaves the destination instead and ends on its outer border.</li>
     <li>Emit one port per crossing and one segment per consecutive pair of ends, each in the frame it lies in.</li>
   </ol>
-  <p>A self-transition is one segment in its state's parent frame. An external one is routed there; an internal or local one is drawn as a loop inside its state and never routed.</p>
+  <p>A self-transition is one segment in its state's parent frame. An internal or local one is drawn as a loop inside its state and never routed; any other is routed in the parent frame as a loop outside.</p>
   <p>Each segment end is a port, an endpoint state's box, or an endpoint's inner face. In <a href="#order">ordering</a>, each port on a frame's border becomes a <b>boundary node</b>: exits on the trailing edge, entries on the leading one.</p>
-  <p>A transition's label belongs to the segment in its <b>lowest common ancestor</b> (LCA) frame, the innermost submachine holding both ends; an internal or local self-transition's label sits beside its loop instead. Ports and segments have stable ids derived from the model, never from how work was split.</p>
+  <p>A transition's label belongs to the segment in its <b>lowest common ancestor</b> (LCA) frame, the innermost submachine holding both ends. When no segment lies in that frame, the label goes to the transition's middle segment. An internal or local self-transition's label sits beside its loop instead. Ports and segments have stable ids derived from the model, never from how work was split.</p>
 
   <div data-fig="decompose-split"></div>
 

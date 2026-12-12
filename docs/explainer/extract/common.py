@@ -8,7 +8,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CHARTS = Path("test_data/charts")  # relative to REPO_ROOT, scav's cwd, so dumps name documents that way
-
+OUTLINE = ("row_searched", "row_repeated", "kick_scored", "kick_taken")  # the search's row and kick events
 
 
 @dataclass
@@ -40,14 +40,20 @@ class Scav:
         end = out.index("\n]\n") + 3
         return json.loads(out[:end]), json.loads(out[end:])
 
-    def search_rounds(self, name: str, flags=()) -> tuple[list, dict]:
-        """Level 1 rounds from the search's trace, and the dump. A round is one run of
-        consecutive candidate events, which the reduction loop emits back to back."""
+    def search_rounds(self, name: str, flags=()) -> tuple[list, list, dict]:
+        """Level 1 rounds from the search's trace, its row and kick events in order, and the
+        dump. A round is one run of consecutive candidate events, which the reduction loop
+        emits back to back; each row or kick event records how many rounds precede it."""
         out = self.run(["dump", "--json", "--layout", *flags, "--trace", "--trace-search",
                         chart_path(name)])
         end = out.index("\n]\n") + 3
-        rounds, cur, last_i = [], None, None
+        rounds, outline, cur, last_i = [], [], None, None
         for line in out[:end].splitlines():
+            if any(f'"kind":"{k}"' in line for k in OUTLINE):
+                e = json.loads(line.strip().rstrip(","))
+                e["after_round"] = len(rounds)
+                outline.append(e)
+                continue
             if '"candidate_' not in line:
                 continue
             e = json.loads(line.strip().rstrip(","))
@@ -62,7 +68,7 @@ class Scav:
                 cur["cands"].append(e)
             else:
                 cur["cands"][-1]["share"] = e["share"]
-        return rounds, json.loads(out[end:])
+        return rounds, outline, json.loads(out[end:])
 
 
 def chart_path(name: str) -> Path:

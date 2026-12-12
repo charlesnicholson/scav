@@ -131,7 +131,7 @@ struct Laid {
 };
 
 // With `labelled`, a path box for every routed transition, so a layout places labels;
-// with `culled`, the culled search.
+// with `culled` the culled search, else the full one.
 Laid lay_out(char const *name,
              bool labelled = false,
              bool culled = false,
@@ -158,7 +158,7 @@ Laid lay_out(char const *name,
                        .path_box_stride = sizeof(scav_path_box) };
   std::vector<scav_placed> placed;
   scav_profile p{ readable() };
-  p.search_cull = culled ? 1 : 0;
+  REQUIRE(profile_search(culled ? "culled" : "full", p));
   scav_layout_opts const opts{ .profile = p, .router = 0, .threads = threads };
   Laid out;
   out.ok = layout_run(c,

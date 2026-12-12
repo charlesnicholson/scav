@@ -135,6 +135,8 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.score.face);
       f(e.score.t0);
       f(e.score.t2);
+      f(e.score.listed);
+      f(e.score.charge);
       break;
     case TraceKind::CandidateTerms:
       for (int32_t &share : e.terms.share) { f(share); }
@@ -585,7 +587,9 @@ TEST_CASE("trace stream: the header alone decodes every record") {
                                                           "end",
                                                           "face",
                                                           "t0",
-                                                          "t2" });
+                                                          "t2",
+                                                          "listed",
+                                                          "charge" });
     break;
   }
 }

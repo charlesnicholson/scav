@@ -48,6 +48,15 @@ char const *verdict_name(uint16_t v) {
   return "?";
 }
 
+char const *listed_name(uint16_t v) {
+  switch (static_cast<MoveListed>(v)) {
+    case MoveListed::Unlisted: return "unlisted";
+    case MoveListed::Held: return "held";
+    case MoveListed::Waited: return "waited";
+  }
+  return "?";
+}
+
 char const *kick_verdict_name(uint16_t v) {
   switch (static_cast<KickVerdict>(v)) {
     case KickVerdict::Improves: return "improves";
@@ -324,6 +333,8 @@ void trace_event_json(TraceEvent const &e,
       }
       j.kv("t0", e.score.t0);
       j.kv("t2", e.score.t2);
+      if (e.score.listed != 0) { j.ks("listed", listed_name(e.score.listed)); }
+      if (e.score.charge != 0) { j.kv("charge", e.score.charge); }
       break;
     case TraceKind::CandidateTerms:
       j.key("share");

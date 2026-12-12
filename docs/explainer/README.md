@@ -1,8 +1,8 @@
 # How scav lays out a statechart
 
 `scav-explained.html` is an interactive walk through scav's layout: the model,
-decomposition, ordering, sizing, routing, labels, decorated states, the cost, the search, what makes
-it fast, and determinism, with a glossary. Every real drawing on the page is scav's
+decomposition, ordering, sizing, routing, labels, decorated states, the cost, the search, its
+schedules and what makes it fast, and determinism, with a glossary. Every real drawing on the page is scav's
 own output for a corpus chart; the algorithm figures run small, correct toy
 implementations in the page.
 
@@ -28,7 +28,7 @@ $(./bin/envy product python3) docs/explainer/assemble.py
 
 `build_data.py` runs the newest `out/*/bin/scav` unless `--scav BIN` names one,
 and `--only charts,faces` rebuilds a subset. The committed data came from
-`out/macos-clang-libcxx-release/bin/scav`, which rebuilds all of it in about 70 s;
+`out/macos-clang-libcxx-release/bin/scav`, which rebuilds all of it in about 10 s;
 an unoptimised or sanitized build is much slower. The script runs scav from the
 repository root with a timeout on each run (`--timeout`, 240 s), keeps its SVGs in a temporary
 directory, and records the binary and the checkout's `HEAD` in `charts.json`'s
@@ -38,24 +38,29 @@ rebuilt page with the data and sections it was built from.
 
 The data is the layout at one commit. When ordering, sizing, routing or the search
 change, rebuild it and reread the prose against it: the sections quote costs, pins
-and round counts from it. `extract/search.py` narrates brew's kick steps with
-trace round numbers read off brew's search trace at the recorded binary, and marks
-each step `verified` when laying out the step's pins again reproduces the cost the
-trace scored. A `false` there means the narration needs reading again.
+and round counts from it. Every chart is laid out under the default `fast` schedule
+unless its field says otherwise (`nosearch`, `culled`). `extract/search.py` narrates
+brew's shipped search from the default run's trace: the start row, the Level 1 moves,
+and each kick round with every kick's warm start. Where one kick wins alone, its moves
+become steps too: the trace marks no search's start, so they are the shipped pins less
+the kick's warm-start pins, matched to the trace's rounds. Each such step is marked `verified` when laying out its pins again
+reproduces the cost the trace scored; a `false` means the narration needs reading
+again. The start and warm-start steps are laid out directly and carry no flag.
 
 | file | builder | holds |
 |---|---|---|
-| `charts.json` | `extract/charts.py` | estop, led, brew, dock, tcp, axis, toolchanger, bottler, kiln: source, model, real-text geometry, and no-text geometry for estop and brew |
-| `rows.json` | `extract/rows.py` | brew and tcp, Level 2 rows 0–15, each unsearched and searched; the shipped row and the row Level 2 alone picks |
-| `search.json` | `extract/search.py` | brew's search path from its trace (row start, Level 1 moves, kick, re-search, settle), each step laid out again; tcp's Level 1 path; round summaries; for brew's rounds 1 and 2, each candidate's label bound and whether it could still win, which 11-fast draws |
+| `charts.json` | `extract/charts.py` | estop, led, brew, dock, tcp, axis, toolchanger, bottler, kiln: source, model, real-text geometry under `fast`, the same with no search (`nosearch`) and under `culled` (`culled`), and no-text geometry for estop and brew |
+| `rows.json` | `extract/rows.py` | brew and tcp, the 8 Level 2 rows `culled` lays out, each unsearched and each searched alone as `fast` searches row 0; the shipped row (row 0 under `fast`), the best searched row, and the row and pins `culled` ships |
+| `search.json` | `extract/search.py` | brew's shipped `fast` search from its trace (row start, Level 1 moves, kick rounds with warm starts, a lone winning kick's moves, settle), each step laid out again; tcp's Level 1 path and kick rounds; round summaries; brew's first round under `culled` with each move's charge and whether `fast`'s candidate list holds it; for brew's rounds 1 and 2, each candidate's label bound, which 12-fast draws |
 | `stages.json` | `extract/stages.py` | brew and toolchanger stage by stage, from the shipped drawing's trace |
 | `faces.json` | `extract/faces.py` | estop with no text, all four face pins at both ends of t3 and t1 |
-| `perf.json` | none | wall, CPU and instructions per commit and chart |
+| `perf.json` | none | wall, CPU and instructions per commit and chart, for five builds made before schedules existed |
 
 `perf.json` is a measured snapshot and is not regenerated. Its numbers are
 `/usr/bin/time -l` around `scav dump --layout [--no-text]` for each of the 11
 corpus charts, on one 12-core machine, for five builds from `c118892` to `77fd1cf`,
-with the best of each run's passes kept. Beside them are summaries of a
+with the best of each run's passes kept. Those builds had no schedules and searched
+every Level 2 row, as `full` does now, so the times are not the current schedules'. Beside them are summaries of a
 hierarchical profile at `aaac379` and of a per-candidate log of bottler's search at
 `43de925`. Its `notes`, `builds` and `files` fields record each build, run and
 script. The binaries, logs and notes it cites were local to the measuring machine.

@@ -52,6 +52,13 @@ scav_profile readable() {
   return p;
 }
 
+// `readable` under the culled search schedule, which searches every row less compaction.
+scav_profile culled() {
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("culled", p));
+  return p;
+}
+
 // Default router, no thread request.
 scav_layout_opts opts(scav_profile const &p) {
   return { .profile = p, .router = 0, .threads = 0 };
@@ -1605,7 +1612,7 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
           doctest::test_suite("full")) {
   // With moves off, each pinned row writes the geometry its own tuple lays out;
   // the last part checks that with moves on a pinned row is searched from.
-  scav_profile p{ readable() };
+  scav_profile p{ culled() };
   p.portfolio_k = 0;
   Chart reference;
   load_corpus("axis.scav", reference);
@@ -1726,7 +1733,7 @@ TEST_CASE("layout: the search turns a frame down where that converges cheaper" *
 TEST_CASE("layout: what ships is the cheapest row searched and kicked on its own" *
           doctest::test_suite("full")) {
   // No row, pinned and searched on its own, costs less than the full-table run.
-  scav_profile const p{ readable() };
+  scav_profile const p{ culled() };
   REQUIRE(p.portfolio_m == static_cast<int32_t>(LAYOUT_SEARCH_ROWS));
   auto const scored = [&](uint32_t row) {
     Chart c;

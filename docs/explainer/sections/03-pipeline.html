@@ -17,12 +17,12 @@
     <tr><th>stage</th><th>produces</th></tr>
     <tr><td><a href="#decompose">0 · decompose</a></td><td>every transition cut into segments at the borders it crosses, with a port at each crossing</td></tr>
     <tr><td><a href="#order">1 · order</a></td><td>per frame: each node's rank and position within it; long edges chained; label room charged to the gaps</td></tr>
-    <tr><td><a href="#size">2 · size</a></td><td>every state and submachine rectangle, folded and packed bottom-up</td></tr>
+    <tr><td><a href="#size">2 · size</a></td><td>every state and submachine rectangle, folded and packed bottom-up; a state with more route ends than its faces seat grows</td></tr>
     <tr><td><a href="#route">facing pass</a></td><td>ports turned toward their route's far end; if any turned, phases 1 and 2 run again</td></tr>
-    <tr><td><a href="#route">3 · route</a></td><td>orthogonal polylines and port positions, then <a href="#labels">placed labels</a></td></tr>
+    <tr><td><a href="#route">3 · route</a></td><td>orthogonal polylines and port positions, each route end on its own spot on a face, then <a href="#labels">placed labels</a></td></tr>
     <tr><td><a href="#cost">cover and cost</a></td><td>the chart rectangle grown over every route and label, then the <code>Cost</code></td></tr>
   </table>
-  <p>One pass from ordering through cost, for one setting of the search's choices, is a <b>candidate</b>. Phase 1 reads no sizes from the profile, so its first run happens once per layout and is shared by all 16 Level 2 rows and every inflation retry. A candidate with a new <a href="#search">pin</a> (a choice the search fixes, such as a state's rank) re-derives only what the pin reaches and <a href="#fast">copies</a> the rest.</p>
+  <p>One pass from ordering through cost, for one setting of the search's choices, is a <b>candidate</b>. Phase 1 reads nothing that a Level 2 row or the inflation retry (below) changes, so its first run happens once per layout and is shared by every row and every retry. A candidate with a new <a href="#search">pin</a> (a choice the search fixes, such as a state's rank) runs the phases again, and per-frame <a href="#fast">memos</a> return the frames the pin did not reach.</p>
 
   <div data-fig="pipeline-stages"></div>
 
@@ -30,12 +30,12 @@
   <ol>
     <li>Validate the profile, space tables and router name; reject on failure.</li>
     <li>Decompose and order once.</li>
-    <li><b>Level 2</b>: lay out 16 rows in parallel, each a whole-chart setting of four sizing knobs.</li>
-    <li><b>Level 1</b>, from every viable row: steepest descent over pins, one move per round, until nothing improves.</li>
-    <li><b>Kicks</b>: structural changes, each searched to convergence and kept only if the result is cheaper; then a refold search.</li>
-    <li>Ship the cheapest row (ties to the lower row) with its geometry, labels and diagnostics.</li>
+    <li><b>Level 2</b>: lay out the schedule's rows in parallel, each a whole-chart setting of four sizing knobs. The default schedule, <code>fast</code>, lays out row 0 alone; the deeper schedules lay out 8 or 16.</li>
+    <li><b>Level 1</b>: steepest descent over pins from each row, one move per round, until nothing improves.</li>
+    <li><b>Kicks</b>: structural changes, each searched to convergence and kept only if the result is cheaper. The deeper schedules then search their rows again with fold moves.</li>
+    <li>Ship the cheapest result (ties to the lower row) with its geometry, labels and diagnostics.</li>
   </ol>
-  <p>On <code>mill</code>, the largest example, one layout scores 1.6 to 1.9 million candidates; <a href="#search">the search</a> and <a href="#fast">making it fast</a> explain how.</p>
+  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 137 searches that offer about 27,000 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
 
   <h3>When routing fails</h3>
   <p>If a net is unreachable, the <a href="#route">inflation retry</a> widens spacing and reruns phases 2 and 3, up to 8 times. Anything still unroutable is drawn as a straight line with a <code>RouteDegraded</code> diagnostic; the run still succeeds.</p>
@@ -70,7 +70,7 @@ SX.register('pipeline', function (sec) {
       var X = function (k) { return x0 + k * (bw + gap); };
       // The search wraps phases 1..cost; the candidate is one pass of them.
       svg.appendChild(SX.svg('rect', { x: X(1) - 12, y: 8, width: X(6) + bw - X(1) + 24, height: H - 14, rx: 12, fill: 'none', stroke: SX.css('--hl-2'), 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
-      svg.appendChild(SX.svg('text', { x: X(1) - 2, y: 26, fill: SX.css('--text-secondary'), 'font-size': 12.5, text: 'search: 16 Level 2 rows × Level 1 moves × kicks — each pass of this box is one candidate' }));
+      svg.appendChild(SX.svg('text', { x: X(1) - 2, y: 26, fill: SX.css('--text-secondary'), 'font-size': 12.5, text: 'search: Level 2 rows × Level 1 moves × kicks — each pass of this box is one candidate' }));
       STAGES.forEach(function (st, k) {
         var on = st.key === cur;
         var g = SX.svg('g', { class: 'stg', role: 'button', tabindex: 0, 'aria-pressed': String(on), 'aria-label': (st.n ? st.n + ' · ' : '') + st.name + ', ' + st.sub, 'data-stage': st.key });
@@ -141,9 +141,9 @@ SX.register('pipeline', function (sec) {
       } else if (cur === 'size' || cur === 'facing') {
         var fold = ST.sizing.passes[0].filter(function (e) { return e.kind === 'piece_packed'; });
         var foldNames = [];
-        fold.forEach(function (pc) {
+        fold.forEach(function (pc) { var fr = FR[pc.frame], nm = fr.owner == null ? 'root' : fr.name || frameName(fr); if (foldNames.indexOf(nm) < 0) foldNames.push(nm); });
+        fold.slice().reverse().forEach(function (pc) {   // outer frames first, so inner pieces stay on top
           var fr = FR[pc.frame], org = fr.rect;
-          if (foldNames.indexOf(fr.name) < 0) foldNames.push(fr.name);
           tip(h.rect([org[0] + pc.at[0], org[1] + pc.at[1], pc.size[0], pc.size[1]], { fill: 'none', stroke: 'var(--hl)', 'stroke-width': u * 2.5, 'stroke-dasharray': (u * 8) + ' ' + (u * 5) }),
             '<b>fold piece</b> of frame ' + pc.frame + ' (' + frameName(fr) + ') starting at rank ' + pc.rank + '<br>packed at (' + pc.at.join(', ') + ') in the frame, ' + pc.size.join(' × ') + ' units');
         });
@@ -168,12 +168,14 @@ SX.register('pipeline', function (sec) {
           });
         });
         Object.keys(netsAt).forEach(function (k) { tip(netsAt[k].hit, '<b>net' + (netsAt[k].names.length > 1 ? 's' : '') + ' planned</b> for ' + netsAt[k].names.join(' and ') + '<br><span class="m">between node centres, before seating</span>'); });
+        var laterAt = function (k) { return seatsAt[k].some(function (st) { return st.pass !== 'attach'; }) ? 0 : 1; };
+        seatOrder.sort(function (a, b) { return laterAt(a) - laterAt(b); });   // small first-pass dots on top of larger ones
         seatOrder.forEach(function (k) {
           var list = seatsAt[k], later = list.some(function (st) { return st.pass !== 'attach'; });
           tip(h.dot(list[0].to, u * (later ? 6 : 4), { fill: later ? 'var(--series-5)' : 'var(--hl)' }),
             '<b>seat at (' + list[0].to.join(', ') + ')</b><br>' + list.map(function (st) { return st.pass + ' pass: ' + st.end + ' end'; }).join('<br>'));
         });
-        info.innerHTML = '<b>Phase 3</b> plans one net per segment between centres (dashed blue), seats each end on a face (orange: first pass; pink: later passes), then finds each path with A* and nudges parallel lanes apart.';
+        info.innerHTML = '<b>Phase 3</b> plans one net per segment between centres (dashed blue), seats each end on its own spot on a face (orange: the first pass; pink: a later pass, before or after A*), finds each path with A* and nudges parallel lanes apart.';
       } else if (cur === 'labels') {
         ST.labels.placed.forEach(function (lb) { tip(h.rect(lb.box, { fill: 'color-mix(in srgb, var(--hl-2) 12%, transparent)', stroke: 'none' }), '<b>“' + lb.label + '”</b><br>box ' + lb.box.join(', ')); });
         info.innerHTML = '<b>Labels</b> come last: each of the ' + ST.labels.placed.length + ' boxes hangs off its own route by a ' + ST.labels.leader + '-unit leader, clear of other boxes and routes. See <a href="#labels">labels</a>.';

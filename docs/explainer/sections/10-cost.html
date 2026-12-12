@@ -6,7 +6,7 @@
   <p>A cost is a triple <code>(t0, t1, t2)</code> compared <b>lexicographically</b>: lower <code>t0</code> wins outright, then <code>t1</code>, then <code>t2</code>. There are no multipliers between tiers, because a huge weight inside one sum is a cliff that breaks local search and can overflow. Cost reads only the finished geometry. Touching never counts as overlapping, and segments cross only properly, not at a shared endpoint.</p>
 
   <h3>Tier 0: forbidden, not priced</h3>
-  <p><code>t0</code> counts things a reader must never see; one outweighs any Tier 2 total. Most are impossible by construction, so Tier 0 is a safety net for degraded routes, trial drawings and label fallbacks. Every shipped example has <code>t0 = 0</code>.</p>
+  <p><code>t0</code> counts things a reader must never see; one outweighs any Tier 2 total. Most are impossible by construction, so Tier 0 is a safety net for degraded routes, trial drawings and label fallbacks. Every corpus chart ships with <code>t0 = 0</code> at both scales, and a test checks it.</p>
   <table class="sx-table">
     <tr><th>count</th><th>forbids</th></tr>
     <tr><td><code>through_box</code></td><td>a route entering a state that neither encloses nor is one of its ends</td></tr>
@@ -17,8 +17,8 @@
     <tr><td><code>through_region</code></td><td>a route entering a concurrent region neither end lies in, or an external route crossing the divider between its ends' regions</td></tr>
     <tr><td><code>retrace</code></td><td>a route turning straight back along itself</td></tr>
     <tr><td><code>self_crossing</code></td><td>a route crossing itself</td></tr>
-    <tr><td><code>shared_run</code></td><td>two routes drawn along one line, except where both run from a common start or into a common end</td></tr>
-    <tr><td><code>label_over_box</code></td><td>a label over a state, except those enclosing both ends and the <em>host</em> (an endpoint enclosing the other, or the state a loop is drawn inside), whose bands count instead</td></tr>
+    <tr><td><code>shared_run</code></td><td>two routes drawn along one line, except a fan into or out of one <a href="#route">inscribed glyph</a> (any pseudostate but a fork or join bar); at a box every end has its own seat</td></tr>
+    <tr><td><code>label_over_box</code></td><td>a label over a state, except those enclosing both ends and the <em>host</em> (an endpoint enclosing the other, or the state a loop is drawn inside). For those only their bands and region dividers count: the host's here, the others' in <code>label</code></td></tr>
     <tr><td><code>label_over_route</code></td><td>a label over any route, its own included: a label the placement centred on its route as a fallback, traced as <code>LabelCentred</code></td></tr>
     <tr><td><code>label_far</code></td><td>a label further than the <a href="#labels">leader</a> from its own route</td></tr>
     <tr><td><code>loop_unanchored</code></td><td>an inner loop with an end on neither its state's border nor a ruled band's inner edge</td></tr>
@@ -27,7 +27,7 @@
   <h3>Tier 1: hints</h3>
   <p><code>t1</code> is reserved for author's layout hints, which are not built; it is always 0.</p>
 
-  <h3>Tier 2: thirteen weighted terms</h3>
+  <h3>Tier 2: fifteen weighted terms</h3>
   <p><code>t2</code> is an integer sum. Each term is converted to a unit first: counts stay counts, lengths are divided by the <b>em</b> (the font size, <span data-p="em"></span> units on <code>readable</code>) and areas by em², rounding up. Then it is multiplied by its weight.</p>
   <table class="sx-table" id="cost-terms-table">
     <tr><th>term</th><th>charges</th><th>unit</th><th class="num">weight</th></tr>
@@ -36,20 +36,22 @@
     <tr><td><code>crossings</code></td><td>each crossing between transitions</td><td>count</td><td class="num" data-p="w_crossings"></td></tr>
     <tr><td><code>excess_len</code></td><td>route length beyond its chord or label width, times (1 + its crossings)</td><td>em</td><td class="num" data-p="w_excess_len"></td></tr>
     <tr><td><code>adjacency</code></td><td>a transition joining two non-adjacent regions (fork and join exempt)</td><td>count</td><td class="num" data-p="w_adjacency"></td></tr>
-    <tr><td><code>label</code></td><td>overlapping label pairs, and a label over an enclosing state's bands</td><td>count</td><td class="num" data-p="w_label"></td></tr>
-    <tr><td><code>label_near</code></td><td>a label's shortfall: nearer a foreign leg than its own</td><td>em</td><td class="num" data-p="w_label_near"></td></tr>
+    <tr><td><code>label</code></td><td>overlapping label pairs, and a label over a band or divider of a state enclosing both ends</td><td>count</td><td class="num" data-p="w_label"></td></tr>
+    <tr><td><code>label_near</code></td><td>each label's <a href="#labels">shortfall</a>: its gap to its own route plus its height, less its gap to the nearest other route, where positive</td><td>em</td><td class="num" data-p="w_label_near"></td></tr>
     <tr><td><code>aspect</code></td><td>the chart's distance from <span data-p="dar_num"></span>:<span data-p="dar_den"></span>, <code>|w·dar_den − h·dar_num|</code></td><td>em</td><td class="num" data-p="w_aspect"></td></tr>
     <tr><td><code>area</code></td><td>the chart's <code>w × h</code></td><td>em²</td><td class="num" data-p="w_area"></td></tr>
     <tr><td><code>crowding</code></td><td>parallel segments of different transitions closer than an em, falling linearly to zero at one em</td><td>em</td><td class="num" data-p="w_crowding"></td></tr>
     <tr><td><code>length</code></td><td>total route length</td><td>em</td><td class="num" data-p="w_length"></td></tr>
     <tr><td><code>transit_bends</code></td><td>bends inside a state the route only passes through, on top of <code>bends</code></td><td>count</td><td class="num" data-p="w_transit_bends"></td></tr>
     <tr><td><code>whitespace</code></td><td>empty interior of composites (measured, unweighted)</td><td>em²</td><td class="num" data-p="w_whitespace"></td></tr>
+    <tr><td><code>backward_starts</code></td><td>a start arrow against the reading direction, in quarter bends: its last leg running up counts 1, running left 4</td><td>count</td><td class="num" data-p="w_backward_starts"></td></tr>
+    <tr><td><code>leaf_aspect</code></td><td>per leaf state, how far its long side exceeds twice its short side, beyond what it did before <a href="#size">seats grew it</a></td><td>em</td><td class="num" data-p="w_leaf_aspect"></td></tr>
   </table>
-  <p>Weights are capped at 1,024, which keeps the sum inside 64 bits.</p>
+  <p>A start dot below its state reads as the start of the flow beneath it, and one to its right turns the row to read right to left, so the second costs four times as much. <code>leaf_aspect</code> prices only the growth seats add. Weights are capped at 1,024, which keeps the sum inside 64 bits.</p>
   <div data-fig="cost-overlay"></div>
 
   <h3>Weights are exchange rates</h3>
-  <p>With every term in its own unit, a weight says how much of one defect a reader would trade for another. On <code>readable</code>, a bend costs <code>w_bends</code> and an em of route length costs <code>w_length</code>, so one bend trades for <code>w_bends / w_length</code> em of length. Without the unit conversion, area (degree 2 in the coordinates) swamped every other term. The weights were then fitted to pick the drawing with the fewest defects a reader counts.</p>
+  <p>With every term in its own unit, a weight says how much of one defect a reader would trade for another. On <code>readable</code>, a bend costs <code>w_bends</code> and an em of route length costs <code>w_length</code>, so one bend trades for <code>w_bends / w_length</code> em of length. Without the unit conversion, area (degree 2 in the coordinates) swamped every other term. The weights are set by hand and not fitted yet; <code>tools/fit.py</code> is meant to fit them to pick the drawing with the fewest defects a reader counts.</p>
   <div data-fig="cost-weights"></div>
 
   <h3>Shares</h3>
@@ -62,11 +64,12 @@
 // Figure: a real chart with each term's charges drawn on it.
 window.SXcostOverlay = function (sec) {
   var C = SXcost, P = SX.profile(), rows = SX.data('rows').charts.brew;
-  var f = SX.figure(sec.querySelector('[data-fig="cost-overlay"]'), { caption: '<b>Toggle a term</b> to see what it charges and <b>hover</b> a mark for its number. <b>Switch</b> to brew before the search to see bends, crossings and labels on routes.' });
+  var ship = rows.rows.filter(function (r) { return r.row === rows.shipped_row; })[0];
+  var f = SX.figure(sec.querySelector('[data-fig="cost-overlay"]'), { caption: '<b>Toggle a term</b> to see what it charges and <b>hover</b> a mark for its number. This is brew as shipped, row ' + ship.row + ' searched; <b>switch</b> to the same row before the search to see more bends and crossings, and labels over routes.' });
   var src = 'shipped', on = { bends: true, crossings: true, corridor: true, crowding: true, excess_len: false, area: false, lor: true };
   var drawings = {
-    shipped: { g: rows.rows[0].searched, name: 'brew as shipped (row 0, searched)' },
-    raw: { g: rows.rows[0].unsearched, name: 'brew row 0 before the search' }
+    shipped: { g: ship.searched, name: 'brew as shipped (row ' + ship.row + ', searched)' },
+    raw: { g: ship.unsearched, name: 'brew row ' + ship.row + ' before the search' }
   };
   var KINDS = [
     { k: 'bends', label: 'bends', col: '--series-1' },
@@ -163,17 +166,21 @@ window.SXcostOverlay = function (sec) {
 };
 </script>
 <script>
-// Figure: three real candidates rescored live as the weights move.
+// Figure: the drawings brew's rows search to, rescored live as the weights move.
 window.SXcostWeights = function (sec) {
-  var C = SXcost, R = SX.data('rows').charts.brew.rows;
-  var f = SX.figure(sec.querySelector('[data-fig="cost-weights"]'), { caption: '<b>Slide a weight</b> and watch which of brew\'s two converged drawings wins. Try <code>w_aspect</code> at 1 or <code>w_area</code> at 2.' });
-  var groups = [];                                     // rows by the drawing they converge to, in row order
+  var C = SXcost, B = SX.data('rows').charts.brew, R = B.rows;
+  var groups = [];                                     // rows by the drawing their search reaches, in row order
   R.forEach(function (r) {
     var h = r.searched.hash.coordinate, at = groups.filter(function (q) { return q.h === h; })[0];
-    if (!at) groups.push(at = { h: h, rows: [] });
+    if (!at) groups.push(at = { h: h, rows: [], g: r.searched });
     at.rows.push(r.row);
   });
-  var cands = groups.map(function (q, i) { return { label: 'row ' + q.rows[0] + (i ? '' : ' · shipped'), g: R[q.rows[0]].searched, rows: q.rows.slice(1).join(', ') }; });
+  var culledPins = B.culled.pins.replace(/^--search culled /, '');
+  var cands = groups.map(function (q) {
+    var by = (q.rows.indexOf(B.shipped_row) >= 0 ? ['fast'] : []).concat(q.g.pins === culledPins ? ['culled'] : []);
+    return { label: 'row ' + q.rows[0] + (by.length ? ' · ' + by.join(' and ') + ' ships this' : ''), g: q.g, rows: q.rows.slice(1).join(', ') };
+  });
+  var f = SX.figure(sec.querySelector('[data-fig="cost-weights"]'), { caption: '<b>Slide a weight</b> and watch which of the ' + cands.length + ' drawings brew\'s rows search to costs least; each row is searched here as <code>fast</code> searches row ' + B.shipped_row + '. <code>fast</code> lays out and searches row ' + B.shipped_row + ' alone. <code>culled</code> searches all 8 rows more deeply and ships row ' + B.culled.row + ' at ' + SX.fmt(B.culled.cost.t2) + (cands.some(function (q) { return q.g.pins === culledPins; }) ? '' : ', a drawing not among these') + '. Try <code>w_area</code> at 2 or <code>w_length</code> at 32.' });
   var LADDER = [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 111, 128, 192, 256, 384, 512, 768, 1024];
   C.TERMS.forEach(function (k) { if (LADDER.indexOf(C.W[k]) < 0) LADDER.push(C.W[k]); });  // every readable weight is a stop
   LADDER.sort(function (a, b) { return a - b; });
@@ -208,7 +215,7 @@ window.SXcostWeights = function (sec) {
     var vmax = Math.max.apply(null, tot) || 1;
     cards.forEach(function (x, i) {
       x.card.style.borderColor = i === best ? 'var(--hl)' : 'transparent';
-      x.head.innerHTML = '<b>' + x.c.label + '</b> <span class="m" style="color:var(--text-muted)">(also rows ' + x.c.rows + ')</span> · t2 <b style="font-family:var(--mono)">' + SX.fmt(tot[i]) + '</b>' + (i === best ? ' <span class="pill">least cost: shipped under these weights</span>' : '');
+      x.head.innerHTML = '<b>' + x.c.label + '</b>' + (x.c.rows ? ' <span class="m" style="color:var(--text-muted)">(also row' + (x.c.rows.indexOf(',') >= 0 ? 's ' : ' ') + x.c.rows + ')</span>' : '') + ' · t2 <b style="font-family:var(--mono)">' + SX.fmt(tot[i]) + '</b>' + (i === best ? ' <span class="pill">least cost under these weights</span>' : '');
       var svg = SX.svg('svg', { viewBox: '0 0 560 22', style: { width: '100%', height: 'auto' } }), x0 = 0, hits = [];
       parts(x.c.g).forEach(function (p) {
         var wd = 556 * p.part / vmax; if (wd <= 0) return;
@@ -236,7 +243,7 @@ window.SXcostShares = function (sec) {
   f.ctrl.appendChild(SX.choice({ options: [{ value: 'em', label: 'As scav scores it (em, em²)' }, { value: 'raw', label: 'No unit conversion' }], value: mode, onChange: function (v) { mode = v; draw(); } }).el);
   var SHOW = ['bends', 'excess_len', 'label_near', 'aspect', 'area', 'length'];
   var COL = SHOW.map(function (k, i) { return SX.css('--series-' + (i + 1)); });
-  var names = ['estop', 'led', 'brew', 'dock', 'tcp', 'axis', 'toolchanger', 'bottler'];
+  var names = Object.keys(charts);
   function draw() {
     var W = 760, rowH = 28, m = { l: 96, r: 96, t: 4 }, H = m.t + rowH * names.length + 22;
     var svg = SX.svg('svg', { viewBox: '0 0 ' + W + ' ' + H, style: { width: '100%', height: 'auto', font: '12.5px ' + SX.css('--sans') } });
@@ -250,14 +257,16 @@ window.SXcostShares = function (sec) {
       var part = SHOW.map(function (k) { return mode === 'em' ? C.W[k] * C.cdiv(terms[k], C.UNIT[k]) : C.W[k] * terms[k]; });
       var whole = 0; C.TERMS.forEach(function (k) { whole += mode === 'em' ? C.W[k] * C.cdiv(terms[k], C.UNIT[k]) : C.W[k] * terms[k]; });
       svg.appendChild(SX.svg('text', { x: m.l - 8, y: y + rowH * 0.62, 'text-anchor': 'end', fill: SX.css('--text-secondary'), text: n }));
-      var x = m.l;
+      var x = m.l, thin = [];
       SHOW.forEach(function (k, i) {
         var bp = mode === 'em' ? cost.shares_bp[k] : Math.floor(part[i] * 10000 / whole);
         var wd = (W - m.l - m.r) * part[i] / whole; if (wd <= 0) return;
-        var rect = SX.svg('rect', { x: x, y: y + 5, width: Math.max(wd - 1, 0.6), height: rowH - 10, fill: COL[i] });
+        var rect = SX.svg('rect', { x: x, y: y + 5, width: Math.max(wd - 1, 3), height: rowH - 10, fill: COL[i] });  // at least 3 wide, so a sliver can be hovered
         SX.tipOn(rect, '<b>' + n + ' · ' + k + '</b><br>' + SX.fmt(bp) + ' bp of t2 (' + (bp / 100).toFixed(2) + '%)<br>weighted ' + SX.fmt(part[i]) + ' of ' + SX.fmt(whole) + (mode === 'em' ? '<br><span class="m">scav\'s logged share</span>' : '<br><span class="m">' + SX.fmt(terms[k]) + ' raw × ' + C.W[k] + '</span>'));
-        svg.appendChild(rect); x += wd;
+        if (wd < 4) thin.push(rect); else svg.appendChild(rect);
+        x += wd;
       });
+      thin.forEach(function (r) { svg.appendChild(r); });  // slivers on top of their neighbours
       svg.appendChild(SX.svg('text', { x: W - m.r + 6, y: y + rowH * 0.62, fill: SX.css('--text-primary'), text: SX.fmt(whole) }));
     });
     f.stage.innerHTML = '';

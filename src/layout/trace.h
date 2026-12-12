@@ -83,6 +83,11 @@ enum class SeatPass : uint16_t {
 // A Level 1 move's outcome; `CandidateScored.pass`.
 enum class MoveVerdict : uint16_t { Taken, NotViable, Inflated, NotBetter, Degraded };
 
+// Where a candidate list put a scored move; `CandidateScored.score.listed`. `Unlisted`:
+// the search runs no list; `Held`: its round scored it; `Waited`: a later round of the
+// moves its round left unscored did.
+enum class MoveListed : uint16_t { Unlisted, Held, Waited };
+
 // Which of a row's searches converged; `RowSearched.pass`. `Refold` adds fold moves.
 enum class RowPass : uint16_t { First, Refold };
 
@@ -174,12 +179,14 @@ struct TraceBundle {
 };
 // `move` is a Level 1 move's `TRACE_MOVE_*`, and `end` (0 src, 1 dst) the end a face or
 // side move changed. `row` is the Level 2 row, INVALID for a Level 1 move.
+// `charge` is the incumbent's Tier 2 the move's subject carries, as a candidate list ranks
+// it. `listed` is a `MoveListed`.
 struct TraceScore {
   uint32_t row, state, rank, trans, leg;
-  uint16_t move, end;
+  uint16_t move, end, listed;
   uint32_t face;
   int32_t t0;
-  int64_t t2;
+  int64_t t2, charge;
 };
 inline constexpr uint16_t TRACE_MOVE_RANK{ 0 };
 inline constexpr uint16_t TRACE_MOVE_CUT{ 1 };

@@ -348,8 +348,9 @@ declares `scav_stable_sort` — so a call site names its header without a grep.
 at both text scales, with `scored` as offered less deduped and pruned. `deduped` and
 `relaid` vary by a few tenths of a percent between runs; the drawing does not.
 
-`--search NAME` sets the search schedule: `culled`, the default; `full`, the full search
-(PRD §8.11); or `fast`, one row with a candidate list and capped kicks.
+`--search NAME` sets the search schedule: `fast`, the default, one row with a candidate
+list and capped kicks; `culled`, every row less compaction with don't-look bits; or `full`,
+the full search (PRD §8.11).
 `--jitter-seed N` breaks near-equal moves and kicks by a hash of `N`.
 `-j N` lays out on at most `N` threads, `0` being every core; the drawing does not
 change, and `-j 1` gives stable instruction counts for size and speed comparisons.
@@ -361,6 +362,10 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
 - `tools/shootout.py --runs DIR --out FILE --shots PNGDIR` draws every chart by the same
   two searches side by side from those runs, each panel with its Tier 2, Tier 0, bends,
   crossings, candidates evaluated and search CPU; `--prefix` names the PNGs.
+- `tools/blind.py --runs DIR --configs A,B,C --out FILE.html` puts each corpus chart's
+  drawings from those runs on one page, shuffled and labelled per chart with no names or
+  numbers, for a reader to rank; the key goes to `FILE.key.json`, and
+  `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each configuration's ranks.
 
 ## Tracing a layout
 

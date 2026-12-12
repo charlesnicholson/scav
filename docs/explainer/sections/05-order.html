@@ -8,10 +8,11 @@
   <h3>Breaking cycles</h3>
   <p>Layering needs an acyclic graph, and statecharts are full of cycles.</p>
   <ol>
-    <li>Tarjan's strongly connected components mark every segment on a cycle as <b>cyclic</b>; only these can be reversed by the search.</li>
+    <li>Tarjan's strongly connected components mark every segment on a cycle as <b>cyclic</b>. The search offers a reversal only for these and for each initial's transition.</li>
     <li>Every <b>reverse pin</b> flips its segment.</li>
-    <li>A depth-first search, roots in document order and out-edges in segment order, flips every back edge (an edge into a node still on the stack). Only edge directions change.</li>
+    <li>Depth-first walks flip every back edge (an edge into a node still on the walk's path). They walk backward from each exit port (a boundary node with in-edges), then forward from each entry port, then forward from each node in node order, taking edges in segment order. Only edge directions change.</li>
   </ol>
+  <p>On a flat chart a reversed edge can span a thousand ranks, so Eades–Lin–Smyth greedy removal is intended to replace the walks. It is not built.</p>
   <div class="callout rule"><span class="t">Rule</span>Which edge of a cycle is reversed is an artefact of declaration order, so reversal is a search dimension, not a rule.</div>
   <div data-fig="order-cycle"></div>
 
@@ -19,49 +20,53 @@
   <ol>
     <li><b>Topological order</b> by Kahn's algorithm, sources in node order.</li>
     <li><b>Longest path</b>: every edge <code>v → w</code> sets <code>rank[w] = max(rank[w], rank[v] + 1)</code>.</li>
-    <li><b>Pull right</b>, in reverse order: a node with fewer in-edges than out-edges moves to one rank before its nearest successor, so a source sits next to its successors rather than at rank 0.</li>
-    <li><b>Sink</b> exit boundary nodes to the last rank, then squeeze out empty ranks.</li>
+    <li><b>Sink</b>: a boundary node with no out-edges moves to the last rank.</li>
+    <li><b>Pull right</b>, in reverse topological order: a node other than a boundary node, with fewer in-edges than out-edges, moves to one rank before its nearest successor. A source then sits next to its successors rather than at rank 0.</li>
+    <li><b>Squeeze</b> out empty ranks.</li>
   </ol>
   <div data-fig="order-rank"></div>
 
   <h4>Pins</h4>
   <ul>
-    <li>A <b>rank pin</b> overwrites one state's rank afterwards, without rerunning longest path, so edges may go flat or backward. Initials are never pinned: each is re-seated one rank before the state it enters (shifting the others if that state is at rank 0), and empty ranks are squeezed out.</li>
-    <li>An <b>end pin</b> that puts a port on a top or bottom border takes the port's edge out of ranking and sweeps, placing it in its mate's rank; one on a left or right border orients the edge so the port is a source or a sink.</li>
+    <li>A <b>rank pin</b> overwrites one state's rank afterwards, without rerunning longest path, so edges may go flat or backward. A rank pin on an initial is ignored.</li>
+    <li>A <b>reverse pin</b> on an initial's transition takes no part in ranking; the edge is flipped after the rank pins.</li>
+    <li>If either kind applied, each initial is then re-seated beside its state: one rank before it (shifting the others if that state is at rank 0), or one rank after it where its transition is reversed. Empty ranks are squeezed out.</li>
+    <li>An <b>end pin</b> that puts a frame's port on its top or bottom border (left or right in a frame turned down) takes the port's edge out of ranking and sweeps. The port takes its mate's rank, first or last in it. An end pin on one of the other two borders orients the edge so the port is a source or a sink, and no reverse pin or walk turns it.</li>
   </ul>
   <div data-fig="order-pin"></div>
 
   <h3>Charging label room</h3>
   <p>Before chaining, each gap between ranks is charged with the room it must hold, in three passes:</p>
   <ol>
-    <li><b>Labels across one gap</b>: an edge crossing one gap charges it its label's width.</li>
+    <li><b>Labels across one gap</b>: an edge crossing one gap charges it its label's width (its height, in a frame turned down).</li>
     <li><b>Lane estimate</b>: within each connected component, every edge counts as turning in the first and last gap it crosses. A gap where two or more turn reserves one line height (269) per edge. This is an upper bound; <a href="#size">sizing</a> counts the edges that really turn.</li>
     <li><b>Labels across several gaps</b>, widest label first: each charges the widest gap it crosses, counting the lane estimate, with ties to the middle.</li>
   </ol>
   <p>Each charge is a maximum, so a label no wider than its gap's label charge adds nothing. Sizing spaces the ranks by the label charges; folding also counts the lane estimate. scav widens gaps instead of adding a dummy node per label, which would double every rank.</p>
 
   <h3>Chaining long edges</h3>
-  <p>An edge spanning several ranks becomes a chain through one <b>bend node</b> per intermediate rank. Bend nodes are ordered like any node, and the router treats them as hard waypoints. A <b>cut</b> pin leaves the edge unchained, for the router to draw freely; this matters because chained edges carry 70% of the kinks.</p>
+  <p>An edge spanning several ranks becomes a chain through one <b>bend node</b> per intermediate rank. Bend nodes are ordered like any node, and the router treats them as hard waypoints. A <b>cut</b> pin leaves the edge unchained, for the router to draw freely, since a route through every bend node can kink where a free route would not.</p>
 
   <h3>Crossing minimisation by median sweeps</h3>
-  <p>Starting from document order (pinned-first ports, states, boundary nodes, bends, pinned-last ports), up to 8 sweeps reorder each rank by its nodes' neighbour positions, alternating down (by predecessors) and up (by successors).</p>
+  <p>Each rank starts with the ports an end pin puts first, then states, boundary nodes and bends in node order, then the ports it puts last. Up to 8 sweeps (<code>sweep_count</code>) reorder each rank by its nodes' neighbour positions, alternating down (by predecessors) and up (by successors).</p>
   <ul>
     <li>A node's key is the <b>upper median</b> of its neighbours' positions; a node with no neighbours on that side keeps its slot.</li>
     <li>Adjacent nodes swap only while strictly out of order, so ties keep their order.</li>
     <li>Crossings are recounted after each sweep (by counting inversions); the best arrangement is kept, and sweeping stops at zero.</li>
+    <li>A port that an end pin holds at a rank's end has no edges in the sweeps, so it keeps its slot. After the sweeps, its mate in that rank moves toward it one swap at a time while no crossing is added. A held port or an earlier mate stops it.</li>
   </ul>
   <div data-fig="order-median"></div>
-  <p>The median has a constant-factor quality bound that the barycenter heuristic lacks. In practice every frame in the corpus ends with zero layered crossings: the crossings a reader sees come from routing.</p>
+  <p>The median is a 3-approximation; the barycenter heuristic has no constant-factor bound. A frame almost always ends with zero layered crossings. That count is a proxy: pairs sharing an endpoint count as uncrossable but may cross once seated on different faces, and pairs in different frames are not counted. The crossings a reader sees come from routing.</p>
 
   <h3>Orientation and fold pins</h3>
   <p>An <b>orient pin</b>, applied by a <a href="#search">kick</a>, turns a frame to run down: ranks become rows. A <b>fold pin</b> passes through untouched; it tells <a href="#size">sizing</a> where to cut a long run of ranks.</p>
 
   <h3>The real ranks</h3>
-  <p><code>brew</code>'s shipped pins include one rank pin and an orient pin that turns its root frame to run down; the depth-first search reverses two edges itself.</p>
+  <p>The figure below shows <code>brew</code>'s ranks as shipped, read from its trace.</p>
   <div data-fig="order-brew"></div>
 
-  <p>Most of the search's moves act here: rank, cut, reverse, side and orient pins. Position within a rank is not searched; measured, it has no slack.</p>
-  <div class="callout why"><span class="t">Rejected</span>Greedy cycle removal (the search chooses reversals); dot's edge-weight schedule; adjacent-swap refinement (<code>transpose</code>), which found nothing to improve.</div>
+  <p>Most of the <a href="#search">search</a>'s pins act here: rank, cut, reverse and orient pins, and end pins at a frame's ports. Position within a rank is not searched.</p>
+  <div class="callout why"><span class="t">Rejected</span>Global sifting, which finds 5–10% fewer crossings but costs <code>O(|V||E|)</code> per pass, too much for a flat 2,000-state frame; adjacent-swap refinement (<code>transpose</code>), which found nothing to improve, since the sweeps already reach a local optimum under adjacent swaps.</div>
 </section>
 <script>
 (function () {
@@ -117,30 +122,35 @@
     for (var r = 0; r < n; r++) if (index[r] == null) visit(r);
     return edges.map(function (e) { return e.src !== e.dst && comp[e.src] === comp[e.dst]; });
   };
-  // orient_acyclic: reverse pins first, then DFS in node order, out-edges in segment order.
-  // Returns the oriented edges and every event, so a figure can step the walk.
-  U.orient = function (n, edges, pinned) {
+  // orient_acyclic: reverse pins first, then DFS walks: backward from each boundary node with
+  // in-edges, forward from each with out-edges, then forward in node order. Returns every event.
+  U.orient = function (n, edges, pinned, kind) {
     var E = edges.map(function (e) { return { src: e.src, dst: e.dst, seg: e.seg, reversed: false }; });
     var ev = [];
     E.forEach(function (e, k) { if (pinned[k]) { var t = e.src; e.src = e.dst; e.dst = t; e.reversed = true; ev.push({ t: 'pin', k: k }); } });
-    var out = []; for (var v = 0; v < n; v++) out.push([]);
-    E.forEach(function (e, k) { out[e.src].push(k); });   // adjacency built once, after the pins, as in the code
+    var out = [], inn = []; for (var v = 0; v < n; v++) { out.push([]); inn.push([]); }
+    E.forEach(function (e, k) { out[e.src].push(k); inn[e.dst].push(k); });   // built once, after the pins, as in the code
     var color = []; for (v = 0; v < n; v++) color.push(0);
-    for (var root = 0; root < n; root++) {
-      if (color[root]) continue;
+    function walk(root, forward) {
+      if (color[root]) return;
+      var adj = forward ? out : inn;
       color[root] = 1; var stack = [{ node: root, next: 0 }]; ev.push({ t: 'root', v: root });
       while (stack.length) {
         var top = stack[stack.length - 1];
-        if (top.next === out[top.node].length) { color[top.node] = 2; stack.pop(); ev.push({ t: 'done', v: top.node }); continue; }
-        var k = out[top.node][top.next++], e = E[k];
-        if (color[e.dst] === 1) { e.reversed = !e.reversed; var t2 = e.src; e.src = e.dst; e.dst = t2; ev.push({ t: 'back', k: k, v: e.src }); continue; }
-        if (color[e.dst] === 0) { color[e.dst] = 1; stack.push({ node: e.dst, next: 0 }); ev.push({ t: 'tree', k: k, v: e.dst }); }
+        if (top.next === adj[top.node].length) { color[top.node] = 2; stack.pop(); ev.push({ t: 'done', v: top.node }); continue; }
+        var k = adj[top.node][top.next++], e = E[k], nx = forward ? e.dst : e.src;
+        if (color[nx] === 1) { e.reversed = !e.reversed; var t2 = e.src; e.src = e.dst; e.dst = t2; ev.push({ t: 'back', k: k, v: nx }); continue; }
+        if (color[nx] === 0) { color[nx] = 1; stack.push({ node: nx, next: 0 }); ev.push({ t: 'tree', k: k, v: nx }); }
         else ev.push({ t: 'skip', k: k });
       }
     }
+    var port = function (v, adj) { return kind && kind[v] === 'boundary' && adj[v].length > 0; };
+    for (var r = 0; r < n; r++) if (port(r, inn)) walk(r, false);
+    for (r = 0; r < n; r++) if (port(r, out)) walk(r, true);
+    for (r = 0; r < n; r++) walk(r, true);
     return { edges: E, events: ev };
   };
-  // assign_ranks: Kahn order, longest path, pull right, sink boundaries last, squeeze. `log` gets each step.
+  // assign_ranks: Kahn order, longest path, sink boundaries last, pull right, squeeze. `log` gets each step.
   U.ranks = function (n, kind, E, log) {
     var ins = [], outs = [], v;
     for (v = 0; v < n; v++) { ins.push([]); outs.push([]); }
@@ -155,6 +165,8 @@
       outs[u].forEach(function (k) { var w = E[k].dst; if (rank[u] + 1 > rank[w]) { rank[w] = rank[u] + 1; moved.push(w); } });
       log && log({ t: 'relax', v: u, moved: moved, rank: rank.slice() });
     });
+    var top = Math.max.apply(null, rank);
+    for (v = 0; v < n; v++) if (kind[v] === 'boundary' && !outs[v].length && rank[v] !== top) { rank[v] = top; log && log({ t: 'sink', v: v, rank: rank.slice() }); }
     for (var i = topo.length - 1; i >= 0; i--) {
       var u = topo[i];
       if (kind[u] === 'boundary' || !outs[u].length || ins[u].length >= outs[u].length) continue;
@@ -162,11 +174,33 @@
       var was = rank[u]; rank[u] = near - 1;
       log && log({ t: 'pull', v: u, from: was, rank: rank.slice() });
     }
-    var top = Math.max.apply(null, rank);
-    for (v = 0; v < n; v++) if (kind[v] === 'boundary' && !outs[v].length && rank[v] !== top) { rank[v] = top; log && log({ t: 'sink', v: v, rank: rank.slice() }); }
     var sq = U.squeeze(rank);
     log && log({ t: 'squeeze', rank: sq.slice(), changed: sq.join() !== rank.join() });
     return sq;
+  };
+  // seat_initials over oriented edges: one rank before the state an initial enters, shifting the
+  // rest up from rank 0, or one rank after its highest neighbour where its edge points in.
+  U.seatInitials = function (rank, isInit, E) {
+    var notes = [];
+    rank.forEach(function (r0, v) {
+      if (!isInit(v)) return;
+      var near = Infinity, far = 0, after = false;
+      E.forEach(function (e) {
+        if (e.src === v && e.dst !== v) near = Math.min(near, rank[e.dst]);
+        if (e.dst === v && e.src !== v) { near = Math.min(near, rank[e.src]); far = Math.max(far, rank[e.src]); after = true; }
+      });
+      if (near === Infinity) return;
+      if (after) { rank[v] = far + 1; notes.push('the initial\'s edge is reversed, so it sits one rank after its state'); return; }
+      if (near === 0) { for (var u = 0; u < rank.length; u++) if (u !== v) rank[u]++; near = 1; notes.push('the initial\'s state sat at rank 0, so every other node moved up one'); }
+      rank[v] = near - 1;
+    });
+    return notes;
+  };
+  // Shipped reverse pins as {segment: true}, from a `rests on` string and the trace's segments.
+  U.reverseSegs = function (pins, segments) {
+    var out = {}, re = /--reverse (\d+):(\d+)/g, m;
+    while ((m = re.exec(pins || ''))) segments.forEach(function (sg) { if (sg.trans === +m[1] && sg.leg === +m[2]) out[sg.seg] = true; });
+    return out;
   };
   U.squeeze = function (rank) {
     var used = {}, map = {}, next = 0; rank.forEach(function (r) { used[r] = 1; });
@@ -193,20 +227,23 @@
 (function () {
   'use strict';
   var F = window.SXF, U = F.ou;
-  // Toys: estop as written, the unit test's three-cycle, and brew's root frame (trace: segs 1 and 9 reversed).
+  // Toys: estop as written, the unit test's three-cycle, and brew's root frame with its shipped reverse pins.
   var TOYS = {
     estop: { label: 'estop', pins: {}, nodes: [
       { name: 'Clear', x: 190, y: 160 }, { name: 'Tripped', x: 360, y: 70 }, { name: 'Latched', x: 360, y: 250 }, { name: 'initial', x: 50, y: 160, r: 9, init: true }],
       edges: [{ src: 3, dst: 0, seg: 0, t: '* → Clear' }, { src: 0, dst: 1, seg: 1, t: 'Clear → Tripped' }, { src: 1, dst: 2, seg: 2, t: 'Tripped → Latched' }, { src: 2, dst: 0, seg: 3, t: 'Latched → Clear' }] },
     abc: { label: 'A → B → C → A', pins: {}, nodes: [{ name: 'A', x: 120, y: 160 }, { name: 'B', x: 320, y: 70 }, { name: 'C', x: 320, y: 250 }],
       edges: [{ src: 0, dst: 1, seg: 0, t: 'A → B' }, { src: 1, dst: 2, seg: 1, t: 'B → C' }, { src: 2, dst: 0, seg: 2, t: 'C → A' }] },
-    brew: { label: 'brew root (shipped pins)', pins: { 1: true }, nodes: [
+    brew: { label: 'brew root (shipped pins)', pins: {}, nodes: [
       { name: 'Off', x: 170, y: 60 }, { name: 'Standby', x: 330, y: 200 }, { name: 'SelfCheck', x: 170, y: 200 }, { name: 'Brewing', x: 480, y: 200 },
       { name: 'initial', x: 40, y: 60, r: 9, init: true }, { name: 'final', x: 330, y: 300, r: 9 }],
       edges: [{ src: 4, dst: 0, seg: 0, t: '* → Off' }, { src: 0, dst: 2, seg: 1, t: 'Off → SelfCheck' }, { src: 2, dst: 1, seg: 2, t: 'SelfCheck → Standby' },
-        { src: 2, dst: 0, seg: 3, t: 'SelfCheck → Off' }, { src: 1, dst: 3, seg: 8, t: 'Standby → Brewing' }, { src: 3, dst: 1, seg: 9, t: 'Brewing → Standby' }, { src: 1, dst: 5, seg: 10, t: 'Standby → *' }] }
+        { src: 2, dst: 0, seg: 3, t: 'SelfCheck → Off' }, { src: 1, dst: 3, seg: 9, t: 'Standby → Brewing' }, { src: 3, dst: 1, seg: 10, t: 'Brewing → Standby' }, { src: 1, dst: 5, seg: 11, t: 'Standby → *' }] }
   };
   F.order['order-cycle'] = function (host) {
+    var S = SX.data('stages'), rev = U.reverseSegs(S.brew.pins, S.brew.decomposition.segments);
+    TOYS.brew.pins = {};
+    TOYS.brew.edges.forEach(function (e, k) { if (rev[e.seg]) TOYS.brew.pins[k] = true; });
     var key = 'estop', pins = {}, stepper = null;
     var f = SX.figure(host, { caption: '<b>Cycle breaking.</b> <b>Step</b> the walk: an edge into a node still on the stack (aqua) is flipped (orange). <b>Click</b> a dashed edge, one on a cycle, to pin its reversal; the right panel ranks the result.' });
     var top = SX.el('div', { class: 'ctrl' });
@@ -329,13 +366,26 @@
 (function () {
   'use strict';
   var F = window.SXF, U = F.ou;
-  // toolchanger's root frame, node order = document order; reverse pins on segments 2 and 4 as shipped.
+  // toolchanger's root frame, node order = document order. `tryPins` reverses two edges of its
+  // cycle for illustration; the shipped pins come from stages.json.
   U.TC = {
     nodes: [{ name: 'arm' }, { name: 'stop' }, { name: 'Parked' }, { name: 'Rotating' }, { name: 'Gripping' }, { name: 'Releasing' }, { name: 'initial', r: 9, init: true }],
     edges: [{ src: 6, dst: 2, seg: 0, t: '* → Parked' }, { src: 2, dst: 3, seg: 1, t: 'Parked → Rotating' }, { src: 3, dst: 4, seg: 2, t: 'Rotating → Gripping' },
       { src: 4, dst: 5, seg: 3, t: 'Gripping → Releasing' }, { src: 5, dst: 2, seg: 4, t: 'Releasing → Parked' }, { src: 3, dst: 0, seg: 5, t: 'Rotating → arm' },
       { src: 4, dst: 0, seg: 7, t: 'Gripping → arm' }, { src: 5, dst: 1, seg: 10, t: 'Releasing → stop' }],
-    pins: { 2: true, 4: true }
+    tryPins: { 2: true, 4: true }
+  };
+  // toolchanger's shipped reverse pins on U.TC's edges, by edge index.
+  U.tcShipped = function () {
+    var S = SX.data('stages').toolchanger, rev = U.reverseSegs(S.pins, S.decomposition.segments), pins = {};
+    U.TC.edges.forEach(function (e, k) { if (rev[e.seg]) pins[k] = true; });
+    return pins;
+  };
+  // A root-frame state id's U.TC node index, by name; the initial by kind.
+  U.tcIndex = function (id) {
+    var st = SX.data('stages').toolchanger.geometry.states[id];
+    for (var v = 0; v < U.TC.nodes.length; v++) if (st.kind === 'initial' ? U.TC.nodes[v].init : U.TC.nodes[v].name === st.name) return v;
+    return -1;
   };
   // Draws a frame's nodes in rank columns (in-rank order = node order) with its oriented edges.
   U.drawColumns = function (svg, T, E, rank, o) {
@@ -372,11 +422,11 @@
 
   F.order['order-rank'] = function (host) {
     var T = U.TC, n = T.nodes.length, steps = [];
-    var E = U.orient(n, T.edges, T.pins).edges;
+    var E = U.orient(n, T.edges, T.tryPins).edges;
     var topoIdx = {};
     U.ranks(n, T.nodes.map(function () { return 'state'; }), E, function (s) { steps.push(s); });
     steps[0].topo.forEach(function (v, i) { topoIdx[v] = i; });
-    var f = SX.figure(host, { caption: '<b>Longest path</b> on toolchanger\'s root frame, with two edges of its cycle reversed. <b>Step</b> through it and watch pull-right move <code>Gripping</code>, a source with three successors, from rank 0 to rank 1.' });
+    var f = SX.figure(host, { caption: '<b>Step</b> through longest path on toolchanger\'s root frame, with reverse pins on two edges of its cycle, Rotating → Gripping and Releasing → Parked (not the shipped pins). Badges give each node\'s place in Kahn\'s order; watch pull-right move <code>Gripping</code>, a source with three successors, from rank 0 to rank 1.' });
     var msg = SX.el('div', { class: 'note', style: { minHeight: '2.6em' } });
     function nm(v) { return T.nodes[v].name; }
     var st = SX.stepper({ steps: steps.length, interval: 900, start: 0,
@@ -393,7 +443,7 @@
         if (s.t === 'topo') msg.textContent = 'Kahn\'s order, sources seeded in node order: ' + s.topo.map(nm).join(', ') + '. Every node starts at rank 0.';
         else if (s.t === 'relax') msg.textContent = nm(s.v) + ' (rank ' + s.rank[s.v] + ') relaxes its out-edges: ' + (s.moved.length ? s.moved.map(function (w) { return nm(w) + ' → rank ' + s.rank[w]; }).join(', ') : 'no successor moves') + '.';
         else if (s.t === 'pull') msg.textContent = 'Pull right: ' + nm(s.v) + ' has fewer in-edges than out-edges, so it moves to one rank before its nearest successor: ' + s.from + ' → ' + s.rank[s.v] + (s.from === s.rank[s.v] ? ' (already there).' : '.');
-        else if (s.t === 'squeeze') msg.textContent = 'No sink boundary nodes here, and no rank is empty, so nothing to squeeze. Final: ' + T.nodes.map(function (nd, v) { return nd.name + ' ' + s.rank[v]; }).join(', ') + '.';
+        else if (s.t === 'squeeze') msg.textContent = (s.changed ? 'Empty ranks squeezed out.' : 'No boundary nodes to sink here, and no rank is empty, so nothing to squeeze.') + ' Final: ' + T.nodes.map(function (nd, v) { return nd.name + ' ' + s.rank[v]; }).join(', ') + '.';
         else msg.textContent = 'Sink boundary ' + nm(s.v) + ' moves to the last rank.';
       } });
     f.ctrl.appendChild(st.el); f.stage.after(msg);
@@ -401,25 +451,20 @@
 
   F.order['order-pin'] = function (host) {
     var T = U.TC, n = T.nodes.length, kinds = T.nodes.map(function () { return 'state'; });
-    var E = U.orient(n, T.edges, T.pins).edges, base = U.ranks(n, kinds, E), pins = [];
-    var f = SX.figure(host, { caption: '<b>Rank pins.</b> <b>Drag</b> a state into another column to pin it there. Edges may go flat or backward (dashed), and re-seating can shift the node one column.' });
+    var E = U.orient(n, T.edges, U.tcShipped()).edges, base = U.ranks(n, kinds, E), pins = [];
+    var TS = SX.data('stages').toolchanger.ordering[0], shipped = Object.keys(TS.pinned).map(function (id) { return { v: U.tcIndex(+id), r: TS.pinned[id] }; });
+    var traced = {}; TS.ranks.forEach(function (b) { b.states.forEach(function (id) { traced[U.tcIndex(id)] = b.rank; }); });
+    var f = SX.figure(host, { caption: '<b>Rank pins</b> on toolchanger\'s root frame, oriented as shipped. <b>Drag</b> a state into another column to pin it there, or apply the shipped pins. Flat and backward edges are dashed; re-seating the initial can shift the other nodes one column.' });
     var out = SX.el('div', { class: 'note', style: { minHeight: '2.6em' } });
     f.ctrl.appendChild(SX.button('Reset', function () { pins = []; draw(); }));
-    f.ctrl.appendChild(SX.button('The search\'s pins (Gripping → 2, Rotating → 1)', function () { pins = [{ v: 4, r: 2 }, { v: 3, r: 1 }]; draw(); }));
+    f.ctrl.appendChild(SX.button('The shipped pins (' + shipped.map(function (p) { return T.nodes[p.v].name + ' → ' + p.r; }).join(', ') + ')', function () { pins = shipped.map(function (p) { return { v: p.v, r: p.r }; }); draw(); }));
     f.ctrl.appendChild(SX.button('Pin Parked → 0', function () { pins = [{ v: 2, r: 0 }]; draw(); }));
     f.stage.after(out);
     function apply() {
       var rank = base.slice(), notes = [];
       pins.forEach(function (p) { rank[p.v] = p.r; });
       if (pins.length) {
-        T.nodes.forEach(function (nd, v) {
-          if (!nd.init) return;
-          var near = Infinity;
-          E.forEach(function (e) { if (e.src === v && e.dst !== v) near = Math.min(near, rank[e.dst]); if (e.dst === v && e.src !== v) near = Math.min(near, rank[e.src]); });
-          if (near === Infinity) return;
-          if (near === 0) { rank = rank.map(function (r, u) { return u === v ? r : r + 1; }); near = 1; notes.push('the initial\'s state sat at rank 0, so every other node moved up one'); }
-          rank[v] = near - 1;
-        });
+        notes = U.seatInitials(rank, function (v) { return T.nodes[v].init; }, E);
         var sq = U.squeeze(rank);
         if (sq.join() !== rank.join()) notes.push('empty ranks squeezed out');
         rank = sq;
@@ -434,7 +479,7 @@
         badge: function (v) { var p = pins.filter(function (q) { return q.v === v; })[0]; return p ? 'pin ' + p.r : null; },
         edgeColor: function (e, k, d) { return d < 0 ? 'var(--serious)' : d === 0 ? 'var(--warning)' : (e.reversed ? 'var(--hl)' : 'var(--text-secondary)'); },
         onNode: function (gg, v, nd) {
-          if (T.nodes[v].init) { SX.tipOn(gg, '<b>initial</b><br><span class="m">Initials are never pinned; they are re-seated after the pins.</span>'); return; }
+          if (T.nodes[v].init) { SX.tipOn(gg, '<b>initial</b><br><span class="m">A rank pin on an initial is ignored; it is re-seated after the pins.</span>'); return; }
           gg.style.cursor = 'grab';
           gg.addEventListener('pointerdown', function (ev) {
             ev.preventDefault(); gg.setPointerCapture(ev.pointerId);
@@ -454,8 +499,10 @@
       f.stage.appendChild(SX.el('div', { class: 'legend' },
         SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--warning)' } }), 'flat edge: ' + flat),
         SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--serious)' } }), 'backward edge: ' + back),
-        SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--hl)' } }), 'reversed by a pin')));
-      out.textContent = pins.length ? 'Pins: ' + pins.map(function (p) { return T.nodes[p.v].name + ' → ' + p.r; }).join(', ') + '. ' + (res.notes.length ? 'Then ' + res.notes.join('; ') + '.' : 'Nothing else moved.') : 'No pins: these are the longest-path ranks. The rightmost column is empty, a place to drop a node into a new rank.';
+        SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--hl)' } }), 'reversed')));
+      var same = pins.length === shipped.length && shipped.every(function (p) { return pins.some(function (q) { return q.v === p.v && q.r === p.r; }); });
+      var match = rank.every(function (r, v) { return traced[v] === r; });
+      out.textContent = pins.length ? 'Pins: ' + pins.map(function (p) { return T.nodes[p.v].name + ' → ' + p.r; }).join(', ') + '. ' + (res.notes.length ? 'Then ' + res.notes.join('; ') + '.' : 'Nothing else moved.') + (same ? (match ? ' These are the ranks in the shipped trace.' : ' MISMATCH with the shipped trace.') : '') : 'No pins: these are the longest-path ranks. The rightmost column is empty, a place to drop a node into a new rank.';
     }
     draw();
   };
@@ -610,32 +657,49 @@
     if (!B) { host.appendChild(SX.el('p', { class: 'note', text: 'stages.json is missing.' })); return; }
     var geom = B.geometry, byId = {};
     geom.states.forEach(function (s) { byId[s.id] = s; });
+    // Transitions whose start arrow a shipped reverse pin turns.
+    var rev = U.reverseSegs(B.pins, B.decomposition.segments), revTrans = {};
+    B.decomposition.segments.forEach(function (sg) { if (rev[sg.seg]) revTrans[sg.trans] = true; });
     // Per frame: longest path (rank_assigned), then the pins (rank_pinned), then what the code does next
     // and the trace does not record: initials re-seated beside their state, empty ranks squeezed.
     var frames = B.ordering.map(function (o) {
-      var ids = Object.keys(o.assigned).map(Number), A = {}, P = {}, C = {};
-      ids.forEach(function (id) { A[id] = o.assigned[id]; P[id] = o.pinned[id] != null ? o.pinned[id] : o.assigned[id]; C[id] = P[id]; });
-      if (Object.keys(o.pinned).length) {
-        ids.forEach(function (id) {
-          if (byId[id].kind !== 'initial') return;
-          var near = Infinity;
-          geom.trans.forEach(function (t) {
-            if (t.src === t.dst) return;
-            if (t.src === id && C[t.dst] != null) near = Math.min(near, C[t.dst]);
-            if (t.dst === id && C[t.src] != null) near = Math.min(near, C[t.src]);
-          });
-          if (near === Infinity) return;
-          if (near === 0) { ids.forEach(function (u) { if (u !== id) C[u]++; }); near = 1; }
-          C[id] = near - 1;
-        });
-        var sq = U.squeeze(ids.map(function (id) { return C[id]; }));
-        ids.forEach(function (id, k) { C[id] = sq[k]; });
+      var ids = Object.keys(o.assigned).map(Number), A = {}, P = {}, at = {};
+      ids.forEach(function (id, v) { at[id] = v; A[id] = o.assigned[id]; P[id] = o.pinned[id] != null ? o.pinned[id] : o.assigned[id]; });
+      var rank = ids.map(function (id) { return P[id]; }), E = [], flips = false;
+      geom.trans.forEach(function (t) {
+        if (t.src === t.dst || at[t.src] == null || at[t.dst] == null) return;
+        var flip = byId[t.src].kind === 'initial' && revTrans[t.id];
+        flips = flips || !!flip;
+        E.push(flip ? { src: at[t.dst], dst: at[t.src] } : { src: at[t.src], dst: at[t.dst] });
+      });
+      if (Object.keys(o.pinned).length || flips) {
+        U.seatInitials(rank, function (v) { return byId[ids[v]].kind === 'initial'; }, E);
+        rank = U.squeeze(rank);
       }
+      var C = {}; ids.forEach(function (id, v) { C[id] = rank[v]; });
       return { o: o, ids: ids, stage: [A, P, C], down: o.down };
     });
+    var nm = function (id) { return byId[id].name || byId[id].path; };
+    var frameName = function (id) { var d = B.decomposition.frames[id]; return d.owner_path ? d.owner_path + (d.name ? ' · ' + d.name : '') : 'the root frame'; };
+    var tName = function (k) { var t = geom.trans[k]; return t.src_path.replace(/^.*\//, '') + ' → ' + t.dst_path.replace(/^.*\//, ''); };
+    // One entry per reversed transition, deduplicated across the trace's ordering passes.
+    var reversed = [];
+    frames.forEach(function (fr) { fr.o.reversed.forEach(function (rv) { if (reversed.indexOf(rv.trans) < 0) reversed.push(rv.trans); }); });
+    var rankPins = [], downs = [];
+    frames.forEach(function (fr) {
+      var here = Object.keys(fr.o.pinned).map(function (id) { return nm(+id) + ' → ' + fr.o.pinned[id]; });
+      if (here.length) rankPins.push(here.join(' and ') + ' in ' + frameName(fr.o.frame));
+      if (fr.down) downs.push(frameName(fr.o.frame));
+    });
+    var byPin = reversed.filter(function (k) { return revTrans[k]; }), byWalk = reversed.filter(function (k) { return !revTrans[k]; });
+    var summary = SX.el('p', { class: 'note', text: 'Shipped pins that act here: ' + (rankPins.length ? 'rank pins ' + rankPins.join(', ') : 'no rank pins') + '; ' +
+      (byPin.length ? 'reverse pins on ' + byPin.map(tName).join(', ') : 'no reverse pins') + '; ' +
+      (downs.length ? 'an orient pin turns ' + downs.join(' and ') + ' to run down' : 'no orient pins') + '. ' +
+      (byWalk.length ? 'The walks reverse ' + byWalk.map(tName).join(' and ') + '.' : 'The walks reverse nothing.') });
     var stage = 2;
-    var f = SX.figure(host, { caption: '<b>brew\'s ranks</b>, from the trace, tinted by rank. <b>Switch</b> between longest path, the rank pins and the final ranks; <b>hover</b> a state or table row for details.' });
+    var f = SX.figure(host, { caption: '<b>Switch</b> between longest path, the rank pins and the final ranks; <b>hover</b> a state or table row for details. This is <code>brew</code> as shipped, from its trace, each state tinted by rank. The table lists the room each label charged to the gap after a rank.' });
     f.ctrl.appendChild(SX.choice({ options: [{ value: 0, label: 'Longest path' }, { value: 1, label: '+ rank pins' }, { value: 2, label: '+ initial re-seated (final)' }], value: stage, onChange: function (v) { stage = v; draw(); } }).el);
+    f.stage.appendChild(summary);
     var chartHost = SX.el('div'); f.stage.appendChild(chartHost);
     var legend = SX.el('div', { class: 'legend' }); f.stage.appendChild(legend);
     var note = SX.el('div', { class: 'note' }); f.stage.appendChild(note);
@@ -660,8 +724,8 @@
       var top = Math.max.apply(null, frames.map(function (fr) { return Math.max.apply(null, fr.ids.map(function (id) { return fr.stage[stage][id]; })); }));
       legend.innerHTML = '';
       for (var r = 0; r <= top; r++) legend.appendChild(SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: RANK_COL[r] } }), 'rank ' + r));
-      legend.appendChild(SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--hl)' } }), 'reversed: ' + frames[0].o.reversed.map(function (rv) { var t = geom.trans[rv.trans]; return t.src_path.replace(/^.*\//, '') + ' → ' + t.dst_path.replace(/^.*\//, ''); }).join(', ')));
-      var root = frames[0], nm = function (id) { return byId[id].name || byId[id].kind; };
+      legend.appendChild(SX.el('span', null, SX.el('span', { class: 'swatch', style: { background: 'var(--hl)' } }), 'reversed: ' + reversed.map(tName).join(', ')));
+      var root = frames[0];
       var ranked = function (k) {
         var by = [];
         root.ids.forEach(function (id) { var r = root.stage[k][id]; (by[r] = by[r] || []).push(nm(id)); });
@@ -670,12 +734,12 @@
       var pinned = Object.keys(root.o.pinned).map(function (id) { return nm(+id) + ' to rank ' + root.o.pinned[id]; }).join(', ');
       note.innerHTML = 'Root frame' + (root.down ? ', which runs down' : '') + ': ' + (stage === 0 ? 'by longest path, ' : stage === 1 ? 'the pins move ' + (pinned || 'nothing') + ': ' : 'each initial sits one rank before the state it enters and empty ranks are squeezed out: ') + ranked(stage) + '.';
       table.innerHTML = '';
-      table.appendChild(SX.el('tr', null, SX.el('th', { text: 'frame' }), SX.el('th', { text: 'boundary (after rank)' }), SX.el('th', { text: 'transition' }), SX.el('th', { text: 'label' }), SX.el('th', { class: 'num', text: 'width charged' })));
+      table.appendChild(SX.el('tr', null, SX.el('th', { text: 'frame' }), SX.el('th', { text: 'boundary (after rank)' }), SX.el('th', { text: 'transition' }), SX.el('th', { text: 'label' }), SX.el('th', { class: 'num', text: 'room charged' })));
       frames.forEach(function (fr) {
         fr.o.gap_charged.forEach(function (gc) {
           var t = geom.trans[gc.trans];
           var tr = SX.el('tr', null, SX.el('td', { text: fr.o.frame + (fr.down ? ' (down)' : '') }), SX.el('td', { class: 'num', text: gc.boundary }),
-            SX.el('td', { text: t.src_path.replace(/^.*\//, '') + ' → ' + t.dst_path.replace(/^.*\//, '') }), SX.el('td', { text: t.label }), SX.el('td', { class: 'num', text: SX.fmt(gc.width) }));
+            SX.el('td', { text: tName(gc.trans) }), SX.el('td', { text: t.label }), SX.el('td', { class: 'num', text: SX.fmt(gc.width) }));
           tr.addEventListener('mouseenter', function () { tr.classList.add('hl'); h.mark('trans', gc.trans, 'var(--hl-2)'); });
           tr.addEventListener('mouseleave', function () { tr.classList.remove('hl'); h.mark('trans', gc.trans, null, false); fr.o.reversed.forEach(function (rv) { if (rv.trans === gc.trans) h.mark('trans', rv.trans, 'var(--hl)'); }); });
           table.appendChild(tr);
