@@ -16,6 +16,7 @@ import scavtest  # noqa: E402
 
 CHART = Path("test_data/charts/brew.scav")
 GOLDEN = Path("test_data/golden/dump/brew.txt")
+GAUNTLET = Path("test_data/charts/gauntlet")
 NETWORK = Path("test_data/charts/vac.scav")
 NETWORK_GOLDEN = Path("test_data/golden/dump/vac.txt")
 MILL = Path("test_data/charts/mill.scav")
@@ -143,6 +144,34 @@ class TestDump(unittest.TestCase):
                             if ln.startswith("geometry ")]
                 self.assertEqual(geometry, [ln for ln in again.stdout.splitlines()
                                             if ln.startswith("geometry ")])
+
+    @scavtest.full_only
+    def test_every_chart_lays_out_again_from_the_flags_it_rests_on(self) -> None:
+        # `--no-search` plus the `rests on` flags dumps every line but the profile's again,
+        # at both scales and under `--search fast`; heavy charts run under `fast` only.
+        charts = sorted((self.cfg.repo_root / "test_data/charts").glob("*.scav"))
+        charts += sorted((self.cfg.repo_root / GAUNTLET).glob("*.scav"))
+        self.assertTrue(charts)
+
+        def lines(out: str) -> list[str]:
+            return [ln for ln in out.splitlines() if not ln.startswith("  profile ")]
+
+        fast = ["--search", "fast"]
+        for given in ([], ["--no-text"], fast):
+            for chart in charts:
+                if (given != fast) and scavtest.cli_skipped(chart.name):
+                    continue
+                with self.subTest(given=given, chart=chart.name):
+                    shipped = self.run_dump("--layout", *given, chart.as_posix())
+                    self.assertEqual(0, shipped.returncode, shipped.stderr)
+                    rests = [ln for ln in shipped.stdout.splitlines()
+                             if ln.startswith("  rests on ")]
+                    self.assertEqual(1, len(rests))
+                    again = self.run_dump("--layout", "--no-search",
+                                          *rests[0][len("  rests on "):].split(),
+                                          chart.as_posix())
+                    self.assertEqual(0, again.returncode, again.stderr)
+                    self.assertEqual(lines(shipped.stdout), lines(again.stdout))
 
     def test_a_frame_turned_down_is_part_of_what_a_layout_rests_on(self) -> None:
         # A given `--orient F` is reported in `rests on`.

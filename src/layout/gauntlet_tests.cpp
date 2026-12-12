@@ -33,6 +33,16 @@ namespace scav {
 
 // Portfolio row `index` as a delta from `p`; defined in `layout.cpp` under SCAV_INTERNAL.
 Row search_row(scav_profile const &p, uint32_t index);
+// Phase 1, sizing and the facing pass from `pins`; a `layout.cpp` test hook.
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned);
 
 }  // namespace scav
 
@@ -64,6 +74,7 @@ struct Laid {
   SizedLayout z;
   Routes r;
   SearchPins pins;            // the kept drawing's pins
+  SearchPins turned;          // `pins` with the facing pass's turns
   uint32_t tuple{ INVALID };  // the portfolio row the run kept
   uint32_t lane_moves{ 0 };   // segments nudging moved onto a lane
   uint32_t unplaced{ 0 };     // path boxes that took the centred placement
@@ -137,11 +148,13 @@ void lay(char const *name,
                      seed));
   CHECK(diags.empty());  // RouteDegraded included
 
-  auto const [knobs, dar, pack, fold]{ search_row(p, out.tuple) };
+  Row const row{ search_row(p, out.tuple) };
+  scav_profile const &knobs{ row.knobs };
   out.g = decompose(out.c);
-  // Re-derives the kept drawing from its row and pins; order and route both read the pins.
-  out.o = order_submachines(out.c, out.g, s, knobs, 0, pins);
-  REQUIRE(size_layout(out.c, out.g, out.o, s, knobs, out.z, diags, dar, pack, fold));
+  // Re-derives the kept drawing from its row and pins: phases 1 and 2 with the facing
+  // pass, then routing, which reads the pins too.
+  REQUIRE(
+      layout_test_laid_ordering(out.c, out.g, s, p, row, pins, out.o, out.z, out.turned));
   TraceRecord routed;
   trace_sink_set(&routed);
   out.r = route_transitions(out.c,
@@ -940,11 +953,11 @@ TEST_CASE(
       if (l.c.transitions[t].src.v == source) { drop = t; }
     }
     REQUIRE(drop != INVALID);
-    REQUIRE(l.pins.ends.size() == 1);
-    CHECK(l.pins.ends[0].trans.v == drop);
-    CHECK(l.pins.ends[0].leg == 1);
-    CHECK(l.pins.ends[0].end == 0);
-    CHECK(l.pins.ends[0].face == 2);
+    REQUIRE(l.turned.ends.size() == 1);
+    CHECK(l.turned.ends[0].trans.v == drop);
+    CHECK(l.turned.ends[0].leg == 1);
+    CHECK(l.turned.ends[0].end == 0);
+    CHECK(l.turned.ends[0].face == 2);
     REQUIRE(l.r.port[drop].len == 1);
     CHECK(l.r.slots[l.r.port[drop].off].side == 2);
 

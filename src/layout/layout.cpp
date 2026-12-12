@@ -84,6 +84,15 @@ uint64_t layout_test_taken_degraded();
 void layout_test_bound_replay(bool on);
 uint64_t layout_test_bound_replayed();
 uint64_t layout_test_bound_replay_mismatches();
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned);
 #endif
 
 SCAV_INTERNAL_BEGIN
@@ -3824,27 +3833,7 @@ bool layout_run(Chart &c,
     uint32_t const had{ count(seed) };
     *moves = (now > had) ? (now - had) : 0U;
   }
-  // `taken`: the winning pins, with the reversals and sides of its laid-out drawing.
-  if (taken != nullptr) {
-    *taken = held[best];
-    taken->reverses = candidates[best].laid.reverses;
-    taken->ends = candidates[best].laid.ends;
-    // Each port end the facing pass would turn on a re-lay from `taken` keeps its side.
-    SubmachineOrders const drawn{ order_submachines(c, g, s, p, o.threads, *taken) };
-    Facing again;
-    PodVector<FacingTaken> seats;
-    facing_flips(again, seats, c, g, drawn, candidates[best].sized, s);
-    for (EndPin const &e : again.sides) {
-      if (e.trans.v >= g.trans_segments.size()) { continue; }
-      Span const segs{ g.trans_segments[e.trans.v] };
-      if (e.leg >= segs.len) { continue; }
-      vec_push_back(taken->ends,
-                    { .trans = e.trans,
-                      .leg = e.leg,
-                      .end = e.end,
-                      .face = drawn.seg_side[segs.off + e.leg] });
-    }
-  }
+  if (taken != nullptr) { *taken = held[best]; }  // the pins the winner was laid from
 
   SizedLayout sized{ std::move(candidates[best].sized) };
   Routes routes{ std::move(candidates[best].routes) };
@@ -4238,6 +4227,28 @@ uint64_t layout_test_bound_replayed() {
 uint64_t layout_test_bound_replay_mismatches() {
   ScopedLock const held{ test_dont_look_lock };
   return test_bound_replay_mismatches;
+}
+// Phase 1 from `pins`, then sizing and the facing pass under `row`: the ordering, sizing
+// and turned pins a drawing laid from `pins` routes over; false on a failed sizing.
+bool layout_test_laid_ordering(Chart const &c,
+                               SplitGraph const &g,
+                               scav_spaces const &s,
+                               scav_profile const &p,
+                               Row const &row,
+                               SearchPins const &pins,
+                               SubmachineOrders &laid,
+                               SizedLayout &sized,
+                               SearchPins &turned) {
+  SubmachineOrders const orders{ order_submachines(c, g, s, p, 1, pins) };
+  Candidate out;
+  CandidateScratch sc;
+  std::vector<Diagnostic> diags;
+  SubmachineOrders const *use{ &orders };
+  if (!lay_facing(out, sc, c, g, orders, s, row, 1, diags, &pins, use)) { return false; }
+  laid = *use;
+  sized = std::move(out.sized);
+  turned = std::move(out.laid);
+  return true;
 }
 #endif
 

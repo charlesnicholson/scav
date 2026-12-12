@@ -198,7 +198,7 @@ struct SearchStats;
 // `row`: runs that row alone, ignoring `portfolio_m`; `INVALID` searches, any other
 // value must be below `LAYOUT_SEARCH_ROWS`.
 // `moves`: how many more pins the drawing rests on than the seed `pins`.
-// `taken`: every pin the drawing rests on.
+// `taken`: the pins the drawing was laid from, before the facing pass turns its ports.
 // `pins`: a prior run's `taken`, seeding phase 1. With that run's row in `row` and
 // `portfolio_k` 0 it reproduces that run; a nonzero `portfolio_k` searches on from it.
 // `stats`: gains this run's search counts.
