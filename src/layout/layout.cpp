@@ -3492,9 +3492,7 @@ bool layout_run(Chart &c,
     uint32_t kick_scored{ 0 };  // kicks offered, capped at `budget`
     uint32_t rounds{ 0 };       // kick rounds run, capped at a nonzero `kick_rounds`
     for (;;) {
-      if ((p.kick_rounds != 0) && (rounds == static_cast<uint32_t>(p.kick_rounds))) {
-        break;
-      }
+      if ((p.kick_rounds != 0) && std::cmp_equal(rounds, p.kick_rounds)) { break; }
       ++rounds;
       SubmachineOrders const here{ order_submachines(c, g, s, p, o.threads, held[best]) };
       PodVector<uint8_t> turned(g.segments.size(), 0);
