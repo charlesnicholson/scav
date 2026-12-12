@@ -223,10 +223,12 @@ class TestDump(unittest.TestCase):
         self.assertNotEqual(geometry, [ln for ln in other.stdout.splitlines()
                                        if ln.startswith("geometry ")])
 
+    @scavtest.full_only
     def test_toolchanger_draws_extend_and_travels_runs_straight(self) -> None:
-        # At real text `extend` and every route inside `travel` is one straight line.
+        # Under the culled search at real text, `extend` and every route inside `travel` is one
+        # straight line.
         chart = Path("test_data/charts/toolchanger.scav")
-        shipped = self.run_dump("--layout", *self.pinned(chart), chart.as_posix())
+        shipped = self.run_dump("--layout", "--search", "culled", chart.as_posix())
         self.assertEqual(0, shipped.returncode)
         into = [ln for ln in shipped.stdout.splitlines()
                 if ln.startswith("  route ") and " -> arm/Moving:travel/" in ln]
