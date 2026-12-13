@@ -6,8 +6,8 @@ brew.scav --no-text --portfolio-row 0 --rank 2:3 --rank 0:3 --rank 4:2 --reverse
 brew.scav --portfolio-row 0 --rank 1:4 --rank 5:1 --end 3:0:1:2 --end 2:0:1:1
 dock.scav --no-text --portfolio-row 0 --rank 1:2 --rank 4:3 --rank 7:2 --rank 7:1 --orient 2
 dock.scav --portfolio-row 0 --rank 6:2 --rank 1:2 --end 9:0:0:3
-elevator.scav --no-text --portfolio-row 0 --rank 13:1 --rank 9:3 --rank 2:3 --rank 1:0 --cut 25:1 --reverse 4:0 --reverse 5:0 --reverse 12:0 --reverse 6:0 --end 14:0:0:2 --end 7:0:0:2 --orient 0 --orient 2 --loop 4:2:0 --loop 12:2:0 --loop 9:2:0
-elevator.scav --portfolio-row 0 --rank 13:0 --rank 9:1 --rank 3:2 --rank 12:1 --rank 5:4 --rank 2:1 --rank 7:1 --rank 6:1 --cut 25:0 --reverse 11:1 --reverse 15:1 --end 14:0:1:1 --end 25:0:1:0 --end 14:1:1:1 --end 13:0:1:1 --end 12:0:0:2 --end 7:0:0:3 --loop 4:0:0
+elevator.scav --no-text --portfolio-row 0 --rank 12:1 --rank 10:2 --rank 4:3 --rank 1:1 --rank 6:3 --rank 4:1 --cut 2:0 --reverse 12:0 --reverse 10:0 --reverse 0:0 --end 18:0:1:2 --end 15:0:1:3 --end 11:0:1:1 --end 25:0:1:0 --end 26:0:1:2 --orient 2 --loop 9:0:0 --loop 12:2:1 --loop 4:2:0
+elevator.scav --portfolio-row 0 --rank 13:0 --rank 9:1 --rank 12:1 --rank 3:2 --rank 5:4 --rank 2:1 --rank 7:1 --rank 6:1 --cut 25:0 --reverse 11:1 --reverse 15:1 --end 14:0:1:1 --end 25:0:1:0 --end 14:1:1:1 --end 13:0:1:1 --end 12:0:0:2 --end 7:0:0:3 --loop 4:0:0
 estop.scav --no-text --portfolio-row 0 --rank 0:2
 estop.scav --portfolio-row 0 --cut 3:0 --end 3:0:0:2
 kiln.scav --no-text --portfolio-row 0 --rank 2:3 --rank 0:2 --rank 11:1 --rank 6:2 --cut 20:0 --reverse 2:0 --end 20:0:0:3 --orient 0 --fold 2:2 --loop 0:3:0 --loop 2:3:0 --loop 0:0:0 --loop 2:2:0 --loop 4:0:0 --loop 6:2:0
@@ -18,8 +18,8 @@ mill.scav --no-text --portfolio-row 0 --rank 64:1 --rank 64:3 --rank 61:3 --rank
 mill.scav --portfolio-row 0 --rank 13:3 --rank 60:4 --rank 62:1 --rank 11:1 --rank 63:2 --rank 45:4 --rank 23:4 --rank 35:3 --rank 33:1 --rank 44:3 --rank 22:1 --rank 51:3 --rank 54:3 --rank 57:3 --rank 3:4 --rank 7:3 --rank 8:1 --rank 50:0 --rank 48:0 --cut 95:0 --cut 60:1 --cut 10:1 --reverse 50:0 --reverse 36:0 --reverse 38:0 --reverse 52:0 --reverse 2:0 --reverse 57:0 --reverse 90:0 --reverse 1:0 --reverse 54:0 --reverse 58:0 --reverse 24:0 --reverse 55:0 --reverse 65:0 --reverse 88:0 --reverse 78:0 --reverse 37:0 --reverse 51:0 --reverse 56:0 --reverse 4:0 --reverse 69:0 --reverse 73:0 --reverse 77:0 --reverse 99:0 --reverse 3:0 --reverse 63:0 --end 6:1:0:0 --end 55:0:0:2 --end 61:0:0:2 --end 67:0:1:3 --end 71:0:1:3 --end 75:0:1:3 --end 99:0:0:2 --end 99:0:1:2 --end 63:0:0:1 --end 63:0:1:1 --end 10:0:0:3 --end 95:0:0:2 --orient 16 --orient 6 --orient 9 --loop 18:3:1 --loop 29:3:1 --loop 40:3:1
 ota.scav --no-text --portfolio-row 0 --rank 8:4 --rank 5:5 --rank 2:2 --cut 14:0 --reverse 9:0 --end 11:0:1:1 --end 9:0:1:3 --orient 0 --orient 1 --loop 3:2:0
 ota.scav --portfolio-row 0 --rank 8:3 --rank 1:1 --rank 11:3 --end 8:0:1:2 --end 10:0:0:3 --end 12:0:0:2 --orient 0
-printer.scav --no-text --portfolio-row 0 --rank 2:2 --rank 9:5 --rank 0:1 --rank 16:2 --rank 19:1 --reverse 13:0 --reverse 24:1 --end 13:0:0:2 --end 24:0:1:1 --orient 3 --loop 15:2:0
-printer.scav --portfolio-row 0 --rank 9:7 --rank 19:2 --rank 5:2 --rank 16:1 --rank 1:1 --end 27:0:1:0 --end 24:0:1:3 --end 27:0:0:0 --end 30:0:0:1 --end 25:0:0:3
+printer.scav --no-text --portfolio-row 0 --rank 2:2 --rank 0:0 --rank 15:6 --rank 16:0 --rank 19:2 --reverse 28:0 --reverse 30:0 --end 24:0:1:3 --end 21:0:1:3 --end 25:0:0:3 --loop 15:2:0
+printer.scav --portfolio-row 0 --rank 19:2 --rank 9:7 --rank 5:2 --rank 16:1 --rank 1:1 --reverse 25:0 --end 24:0:1:3 --end 27:0:1:0 --end 27:0:0:0 --end 30:0:0:1 --end 28:0:0:2 --end 25:0:0:3
 tcp.scav --no-text --portfolio-row 0 --rank 10:5 --rank 0:2 --rank 3:0 --end 3:0:0:2 --orient 0
 tcp.scav --portfolio-row 0 --rank 0:2 --rank 10:5 --rank 3:0 --rank 5:2 --reverse 5:0 --reverse 1:0 --end 12:1:1:3 --end 4:0:0:3 --orient 1 --fold 2:2
 toolchanger.scav --no-text --portfolio-row 0 --rank 0:5 --rank 3:3 --rank 20:1 --rank 4:4 --rank 3:1 --rank 18:1 --rank 13:1 --rank 16:0 --rank 10:3 --rank 6:3 --rank 11:4 --rank 6:4 --rank 7:3 --cut 5:0 --end 6:1:0:0 --end 15:0:0:2 --orient 1 --loop 15:2:0
