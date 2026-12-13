@@ -31,7 +31,7 @@
     <tr><td class="num">3</td><td>fold</td><td>fold where the scale measure prefers, or wherever a run is long</td></tr>
   </table>
   <p><b>Level 2</b> lays out, in parallel, every row its schedule admits: row 0 alone under <code>fast</code>, the 8 rows without compaction under <code>culled</code>, and all 16 under <code>full</code>. Each row is scored under the caller's profile, so all rows compare on one scale. An unviable row 0 fails the run, and rows that differ only in knobs no sizing of the chart reads reduce to one row and are searched once.</p>
-  <p>A row's starting cost is a poor guide to where its search ends, so <code>culled</code> and <code>full</code> search every row they lay out. On <code>tcp</code>, row 1 starts cheapest, at 14,046, and <code>fast</code>'s search takes it to 6,743. Row 4 starts at 19,004, yet the same search takes it to 6,179. <code>fast</code> lays out and searches row 0 alone, which is most of its <a href="#fast">saving</a>.</p>
+  <p>A row's starting cost is a poor guide to where its search ends, so <code>culled</code> and <code>full</code> search every row they lay out. On <code>tcp</code>, row 8 starts at 20,619, and <code>fast</code>'s search takes it to 8,680. Row 5 starts dearer, at 20,761, yet the same search takes it to 8,236. <code>fast</code> lays out and searches row 0 alone, which is most of its <a href="#fast">saving</a>.</p>
   <div data-fig="search-rows"></div>
 
   <h3>Level 1: steepest descent over pins</h3>

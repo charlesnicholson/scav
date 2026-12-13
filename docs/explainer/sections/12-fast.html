@@ -32,7 +32,7 @@
   </ul>
   <p><code>culled</code> drew clearly better only on <code>bottler</code>, <code>kiln</code> and <code>tcp</code>, where its drawings cost much less. Over the corpus, <code>fast</code> takes about a twelfth of <code>culled</code>'s wall time and a sixteenth of its CPU time, and draws most charts dearer by Tier 2. Depth also exposes what the objective fails to price, and the fix for that is a <a href="#cost">cost</a> term, not more search.</p>
   <p>Some search is needed for correctness, not just polish. With no search, row 0 as the stages draw it breaks Tier 0 on 6 of the 14 corpus charts with real text.</p>
-  <p><code>culled</code> still reaches some drawings <code>fast</code> does not. On the gauntlet chart <code>unfolded</code> it lays a folded run out straight, on <code>corner</code> its exits from a composite turn once instead of twice, and on <code>fanwide</code> it seats the start dot by its state. Building straight runs and one-turn exits into the stages is the next step. Until then, tests hold these charts to the properties under <code>culled</code>.</p>
+  <p><code>culled</code> still reaches some drawings <code>fast</code> does not. On the gauntlet chart <code>unfolded</code> it lays a run of three states on one line, where <code>fast</code> turns the run at its middle state. Building straight runs into the stages is the next step. Until then, a test holds <code>unfolded</code> to the property under <code>culled</code>.</p>
   <div data-fig="fast-schedules"></div>
 
   <h3>Speed that changes nothing</h3>

@@ -563,12 +563,13 @@ table.sx-table tr.hl td { background: color-mix(in srgb, var(--series-2) 12%, tr
   // ---- window.SXcost: cost.cpp's weights, units and term kernels ----
   window.SXcost = (function () {
     var D = null;
+    function wkey(k) { return k === 'jogs' ? 'w_jog' : 'w_' + k; }  // a term's weight in the profile
     // The term list, weights, em and units of brew's dump: its profile and each term's em power.
     function d() {
       if (D) return D;
       var g = SX.data('charts').charts.brew.text, P = g.profile, EM = P.em, W = {}, UNIT = {}, UNAME = {};
       var TERMS = Object.keys(g.cost.terms);
-      TERMS.forEach(function (k) { W[k] = P['w_' + k]; UNIT[k] = Math.pow(EM, g.cost.em_power[k]); });
+      TERMS.forEach(function (k) { W[k] = P[wkey(k)]; UNIT[k] = Math.pow(EM, g.cost.em_power[k]); });
       UNAME[1] = 'count'; UNAME[EM] = 'em'; UNAME[EM * EM] = 'em²';
       return (D = { TERMS: TERMS, W: W, EM: EM, UNIT: UNIT, UNAME: UNAME });
     }

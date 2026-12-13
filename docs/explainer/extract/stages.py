@@ -9,7 +9,7 @@ NOTES = [
     "decomposition: frames are submachines (subs). A transition whose ends lie in different frames is split into one segment per frame it passes through; `ports` are where its route crosses a composite border (side 0 left, 1 right, 2 top, 3 bottom; depth = nesting depth of the border crossed) and `boundary_nodes` are the node each inner segment starts or ends at on its frame's edge (node_placed with bend_of_seg).",
     "ordering: ranks are rank_assigned (longest path) overridden by rank_pinned (the --rank pins), then, where a frame has pins, each initial re-seated one rank before the state it touches and empty ranks squeezed, as order.cpp does after the pins. In-rank order is NOT emitted by the trace: it is recovered here from the sizing pass's node_placed cross coordinate (y in a frame running across, x in a frame turned down), which is the order sizing kept. `reversed` lists cycle-breaking flips and --reverse pins. `chained` (edge_chained, bend nodes for multi-rank segments) is empty when no segment spans more than one rank. gap_charged is the width a segment's label (or its lanes) asked of the rank boundary after rank `boundary`.",
     "sizing: node_placed `at` is (rank-axis start, cross-axis centre) in chart coordinates -- (x, centre y) across, (centre x, y) down. Each pass ends at its run of node_placed; a later pass is a re-size: a row that packs toward each owner's interior sizes twice per ordering, and when the facing pass turns ports, ordering and sizing run again. Final rects are the sized rects: routing and labels do not move boxes.",
-    "routing: net_planned src/dst are the node centres a net runs between before seating; `seats` are the seating passes moving each end (PRD 8.6): attach, reface, align, spread, separate, loop and occupied before routing, slide and order after it. In the attach pass a seat's `from` is the point the end aims at (the code sets `was = toward`), not a previous seat. lanes are corridor lanes from nudging. `routes` are the final polylines; `arrow` is the least straight run before the target border, which the arrowhead takes (the dump's `path_clear` destination end).",
+    "routing: net_planned src/dst are the node centres a net runs between before seating; `seats` are the seating passes moving each end (PRD 8.6): attach, reface, align, spread, separate, loop and occupied before routing, slide and order after it. In the attach pass a seat's `from` is the point the end aims at (the code sets `was = toward`), not a previous seat. lanes are corridor lanes from nudging each frame; `chart_lanes` are the chart-wide nudge's, by transition. `routes` are the final polylines; `arrow` is the least straight run before the target border, which the arrowhead takes (the dump's `path_clear` destination end).",
     "labels: `box` is the placed label box (the dump's `placed`); `text` is the SVG text drawn in it. An internal self-transition's route is a loop inside its state, in the state's loop room, and its box sits beside the loop's far leg. `leader` is the dump's `profile` `label_leader`."]
 SIZING_KINDS = {"fold_pinned", "fold_cut", "boundary_carried", "piece_packed", "pseudostate_seated",
                 "column_centred", "port_attached", "node_placed", "spacing_inflated", "port_turned",
@@ -103,6 +103,7 @@ def stages(scav: X.Scav, name: str) -> dict:
 
     nets = []
     frame_nets = collections.defaultdict(list)
+    chart_lanes = []
     cur_net = None
     for e in ev:
         k = e["kind"]
@@ -116,10 +117,13 @@ def stages(scav: X.Scav, name: str) -> dict:
         elif k == "seat_moved":
             n = frame_nets[e["frame"]][e["net"]]
             n["seats"].append({"pass": e["pass"], "end": e["end"], "from": e["from"], "to": e["to"]})
-        elif k == "lane_assigned":
+        elif k == "lane_assigned" and "frame" in e:
             n = frame_nets[e["frame"]][e["net"]]
             n["lanes"].append({"lane": e["lane"], "at": e["at"]})
-    routing = {"nets": nets, "routes": {str(t["id"]): t["points"] for t in geo["trans"]},
+        elif k == "lane_assigned":  # the chart-wide nudge: `net` is a transition
+            chart_lanes.append({"trans": e["net"], "lane": e["lane"], "at": e["at"]})
+    routing = {"nets": nets, "chart_lanes": chart_lanes,
+               "routes": {str(t["id"]): t["points"] for t in geo["trans"]},
                "degraded": [e for e in ev if e["kind"] == "route_degraded"],
                "arrow": max(t["clear"][1] for t in geo["trans"])}
 
