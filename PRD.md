@@ -353,7 +353,7 @@ A statechart's lines carry meaning: a line crossing a border means entering or l
 - A straight line beats a kinked one. States joined within a column share a centre line.
 - A state sits toward the face its port takes, and an end leaves through the face the flow runs through.
 - A composite's contents face its outside connections.
-- A start dot sits beside the state it enters, on the side that shrinks the drawing.
+- A start dot sits beside the state it enters, on the side that shrinks the drawing, never between two other ends on that face.
 - Hubs grow so their neighbours can form a ring. Long chains fold and snake rather than draw a strip.
 - A move that shortens routes or shrinks the canvas at no other cost is always taken.
 - A drawing is no larger than its content needs, at an aspect a page can take without rotation.
@@ -440,7 +440,9 @@ The *loop room* holds a state's internal self-transitions. It sits at either end
 
 Packing uses LR-rectpacking (Domrös et al., IVAPP 2021) for a frame's components, a fold's pieces and a state's sibling submachines. Each rect goes in one of four places relative to its predecessor, so packing preserves order and the geometry is a function of that choice list. The target width comes from the area and an aspect ratio, either the profile's or the owner's hole. The search tries both, and decides whether compaction runs. A packing that leaves the coordinate domain never displaces one that fits.
 
-A component whose every edge ends on ports of one face is *held* to that face. If the packing leaves it off that face, it moves to the front of the order (leading face) or the back (trailing face), and the frame packs again. On a trailing face it sits at the far end of its cell. So a state reached only across its frame's border sits against the face its port is on: flush on a cross border, `box_clearance` away on a rank border, or `rank_sep` plus the label's width when that leg carries a label.
+A component whose every edge ends on ports of one face is *held* to that face. If the packing leaves it off that face, it moves to the front of the order (leading face) or the back (trailing face), and the frame packs again. On a trailing face it sits at the far end of its cell, and moves with that face when its region grows to a sibling's size. So a state reached only across its frame's border sits against the face its port is on: flush on a cross border, `box_clearance` away on a rank border, or `rank_sep` plus the label's width when that leg carries a label.
+
+A start dot takes the rank before the state it enters. Where that state takes other arrivals from the same rank, the dot sits outside them, before all or after all, and off the state's centre on its side. An end pin on the start arrow at the state's leading cross face (the top when ranks run right, the left when they run down) seats the dot across instead: in the state's rank, `node_sep` before it. The search prices the two.
 
 A long rank run grows without bound, and nesting multiplies it. So each frame running across is laid out both whole and *folded*, its run cut into packed pieces, and the one that scales better wins unless a fold pin decides. A cut never separates a pseudostate or port from the state it joins.
 
@@ -770,7 +772,7 @@ The score memo compares keys whole. The frame and search memos compare a 64-bit 
 An exact cut must draw byte-identical results whether it is on or off. Each one has a test mode that lays out every skipped candidate whole and compares (§13.3). A cut that changes what the search finds is a schedule choice.
 
 - **Parallelism.** Rows, moves, kicks and the rows' kick loops all run on the process's one pool. Each candidate's stages run on one thread. Results reduce in enumeration order, so the thread count never reaches the output (§12). A round keeps a cost per candidate, not a layout. It re-lays only its winner, reusing the routes of frames the move left alone or only shifted.
-- **Moves not offered.** These are a rank move to the rank its state's last pin names, a loop move that leaves the room in place, and a face at a box end the router would seat the same way. Faces are also not offered at ends whose route neither bends nor pays a charged term while Tier 0 is zero. A drawing another thread is routing waits for the memo's answer.
+- **Moves not offered.** These are a rank move to the rank its state's last pin names, a loop move that leaves the room in place, and a face at a box end the router would seat the same way. Faces are also not offered at ends whose route neither bends nor pays a charged term while Tier 0 is zero, except a start arrow's arrival at its frame's leading cross face, which seats the dot across (§8.5) and so is scored through ordering and sizing. A drawing another thread is routing waits for the memo's answer.
 - **Bounds.** After sizing, a lower bound on Tier 2 counts what any routing must pay. That is area, whitespace and adjacency as sized, plus, per transition, the L1 distance between its end boxes and the fewest turns from seat to seat. Each term holds because weights are non-negative, routing only grows the chart, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring stops term by term, once the count reaches the incumbent. A labelled round routes first and places labels only where the bound can still win.
 - **Lean candidates.** A candidate makes almost no heap allocations in steady state, keeps its scratch per thread, and uses compact records.
 
