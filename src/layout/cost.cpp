@@ -114,6 +114,44 @@ Wide borders_of(SplitGraph const &g, uint32_t tr) {
              : Wide{ 0 };
 }
 
+// The length of segment `a`-`b` inside `r`, borders included, by Liang-Barsky clipping.
+Wide length_within(scav_point a, scav_point b, scav_rect const &r) {
+  Wide const dx{ Wide{ b.x } - a.x };
+  Wide const dy{ Wide{ b.y } - a.y };
+  std::array<Wide, 4> const step{ -dx, dx, -dy, dy };
+  std::array<Wide, 4> const room{ Wide{ a.x } - r.x,
+                                  (Wide{ r.x } + r.w) - a.x,
+                                  Wide{ a.y } - r.y,
+                                  (Wide{ r.y } + r.h) - a.y };
+  // The kept span of the segment's parameter, lo_n / lo_d to hi_n / hi_d.
+  Wide lo_n{ 0 };
+  Wide lo_d{ 1 };
+  Wide hi_n{ 1 };
+  Wide hi_d{ 1 };
+  for (uint32_t k = 0; k < 4; ++k) {
+    if (step[k] == 0) {
+      if (room[k] < 0) { return 0; }
+      continue;
+    }
+    Wide const n{ (step[k] < 0) ? -room[k] : room[k] };
+    Wide const d{ (step[k] < 0) ? -step[k] : step[k] };
+    if ((step[k] < 0) && ((n * lo_d) > (lo_n * d))) {
+      lo_n = n;
+      lo_d = d;
+    }
+    if ((step[k] > 0) && ((n * hi_d) < (hi_n * d))) {
+      hi_n = n;
+      hi_d = d;
+    }
+  }
+  if ((lo_n * hi_d) >= (hi_n * lo_d)) { return 0; }
+  scav_point const from{ .x = a.x + static_cast<int32_t>(floor_div(dx * lo_n, lo_d)),
+                         .y = a.y + static_cast<int32_t>(floor_div(dy * lo_n, lo_d)) };
+  scav_point const to{ .x = a.x + static_cast<int32_t>(floor_div(dx * hi_n, hi_d)),
+                       .y = a.y + static_cast<int32_t>(floor_div(dy * hi_n, hi_d)) };
+  return length_of(from, to);
+}
+
 // Which line a piece can share a run along: 0 the horizontal at `at`, 1 the vertical at
 // it, 2 for a degenerate or diagonal piece.
 uint32_t piece_axis(Piece const &p, int32_t &at) {
@@ -1523,6 +1561,29 @@ CostTerms cost_terms(CostContext const &ctx,
     if (crossings_of[tr] != 0) {
       blame(by(p.w_crossings), tr, INVALID, em * crossings_of[tr] * (1 + borders));
     }
+    // `inside_len`: per end, in each region from the end up to the outermost state not
+    // enclosing the other end, the route's length outside the state it reaches next.
+    auto const within = [&](scav_rect const &box) {
+      Wide sum{ 0 };
+      for (uint32_t k = 0; (k + 1) < route.len; ++k) {
+        sum += length_within(r.points[route.off + k], r.points[route.off + k + 1], box);
+      }
+      return sum;
+    };
+    Wide inside{ 0 };
+    for (uint32_t i = 0; (i < 2) && (tr < g.trans_common.size()); ++i) {
+      StateId const top{ g.trans_common[tr].child[i] };
+      StateId st{ (i == 0) ? c.transitions[tr].src : c.transitions[tr].dst };
+      for (size_t step = 0; (step < c.states.size()) && (top.v != INVALID) && (st != top);
+           ++step) {
+        SubmachineId const m{ c.states[st.v].parent };
+        if ((m.v == INVALID) || (m.v >= z.sub.size())) { break; }
+        inside += imax(within(z.sub[m.v]) - within(z.state[st.v]), Wide{ 0 });
+        st = c.submachines[m.v].owner;
+      }
+    }
+    t.inside_len += inside;
+    if (inside > 0) { blame(by(p.w_inside_len), tr, INVALID, inside); }
   }
   t.adjacency = adjacency_of(c, g, z, p);
   if (stop != nullptr) {
@@ -1896,7 +1957,8 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_transit_bends } * t.transit_bends,
            Wide{ p.w_whitespace } * ceil_div(t.whitespace, em2),
            Wide{ p.w_backward_starts } * t.backward_starts,
-           Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em) };
+           Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em),
+           Wide{ p.w_inside_len } * ceil_div(t.inside_len, em) };
 }
 
 }  // namespace
@@ -1918,7 +1980,7 @@ std::array<int32_t, TIER0_TERMS> tier0_terms(CostTerms const &t) {
 Cost cost_of(CostTerms const &t, scav_profile const &p) {
   Cost out;
   out.t0_violations = tier0_of(t);
-  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; fifteen terms under
+  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; sixteen terms under
   // weights capped at 2^10 sum below 2^54.
   for (Wide const term : weighted_terms(t, p)) { out.t2 += term; }
   return out;

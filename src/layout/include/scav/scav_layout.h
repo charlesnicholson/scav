@@ -289,13 +289,14 @@ uint32_t layout_inputs_digest(Chart const &c);
 
 // Cost ======================================================================
 
-inline constexpr uint32_t TIER2_TERMS{ 15 };
+inline constexpr uint32_t TIER2_TERMS{ 16 };
 
 // The Tier-2 quantities before weighting, and the Tier-0 counts.
 struct CostTerms {
-  int64_t bends{ 0 };      // direction changes at a route's interior vertices
-  int64_t corridor{ 0 };   // length two routes' segments run collinear over
-  int64_t crossings{ 0 };  // properly crossing route segment pairs
+  int64_t bends{ 0 };     // direction changes at a route's interior vertices
+  int64_t corridor{ 0 };  // length two routes' segments run collinear over
+  // Properly crossing route segment pairs, each once more per border either route crosses.
+  int64_t crossings{ 0 };
   // Per route: its length past max(end-to-end distance, its boxes' summed widths), times
   // one plus its crossings.
   int64_t excess_len{ 0 };
@@ -325,6 +326,9 @@ struct CostTerms {
   // Per live leaf `Normal` state, `max(0, long - 2 * short)` of its box past that of its
   // box before seats floored it.
   int64_t leaf_aspect{ 0 };
+  // Per route end, in each region from that end up to the outermost state not enclosing
+  // the other end, the route's length outside the state on that chain it reaches next.
+  int64_t inside_len{ 0 };
 
   // Tier 0 counts, summed into `Cost::t0_violations`.
   int32_t through_box{ 0 };

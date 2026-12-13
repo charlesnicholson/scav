@@ -642,12 +642,12 @@ Tier 2 is the sum of each term times its weight. Weights are integers in `[0, 10
 
 Every term is scored in ems: counts stay counts, lengths are divided by the em and areas by its square, rounding up so a nonzero term stays nonzero. Counts, lengths and areas have degree 0, 1 and 2 in the coordinates. Scored in grid units, area was about 99% of the sum, and no weight inside the cap could bridge quantities seven orders of magnitude apart. In ems a weight reads as an exchange rate: `w_crowding` equal to `w_bends` means an em of lane at zero separation costs one bend. Normalising by `rank_sep × node_sep` was rejected because it ties the objective to spacing knobs.
 
-Area is under 2^40 before division, so fifteen terms at weights up to 2^10 stay below 2^54, inside `int64`; the weight cap exists to keep that true. The em is at least 1, so no valid profile divides by zero.
+Area is under 2^40 before division, so sixteen terms at weights up to 2^10 stay below 2^54, inside `int64`; the weight cap exists to keep that true. The em is at least 1, so no valid profile divides by zero.
 
 | Term | Measures | Unit |
 |---|---|---|
 | `bends` | direction changes at a route's interior vertices | count |
-| `crossings` | pairs of legs that properly cross, over the routed chart | count |
+| `crossings` | pairs of legs that properly cross, over the routed chart, each once more per border either route crosses | count |
 | `corridor` | length two transitions run collinear, per pair, except the last leg two routes share into a common destination | em |
 | `crowding` | per pair of parallel overlapping legs closer than an em but not collinear, `along × (em − apart) / em` | em |
 | `excess_len` | per route, length past `max(end-to-end distance, its labels' summed width)`, times one plus its crossings | em |
@@ -661,6 +661,7 @@ Area is under 2^40 before division, so fifteen terms at weights up to 2^10 stay 
 | `whitespace` | per composite, its interior less its children | em² |
 | `backward_starts` | start arrows against the reading direction, in quarter bends: up 1, left 4 | count |
 | `leaf_aspect` | per leaf, `max(0, long − 2 × short)` beyond what its own content forced | em |
+| `inside_len` | per route end inside a state the other end is not in, the route's length in each region on the way, outside the state it reaches next | em |
 
 Reasons behind the less obvious terms:
 
@@ -668,6 +669,7 @@ Reasons behind the less obvious terms:
 - `label_near` prices a label a reader will attach to the wrong line. A box clear of every line can still sit in the wrong channel. The margin is one line of the label's own text.
 - `transit_bends`: a crossing route's bends belong in its lowest common ancestor or an end's own machine. A jog inside an unrelated state reads as part of it.
 - `backward_starts`: a start dot below its state reads as the start of the flow beneath it; one to its right turns the row to read right to left, so it costs four times as much.
+- `inside_len`: a route leaving its machine should leave it soon, so an end entered across a border sits near the face the route crosses. It is zero when each end on the way sits against that face.
 - `leaf_aspect` prices only the growth seats add (§8.6). `whitespace` has weight 0: no weight tightened a composite without trading terms a reader sees.
 - `area` has the smallest weight, because minimising it directly gives crammed drawings with snaking edges.
 - `canvas` is the box a reader views the drawing in. A drawing taller than wide, or wider than 2:1, leaves the rest of a screen empty, so that space is priced as area too. Within that range it equals `area`, so both weigh space a reader sees.
@@ -802,7 +804,7 @@ A profile holds every number layout reads, as a flat block of 32-bit integers. `
 | type | `font_size_grid`, also the em that Tier 2 lengths and area are scored in (§8.10); line height as a ratio |
 | pseudostates | minimum width and height per state kind |
 | packing | the desired aspect ratio `dar_num`/`dar_den`, `trybox`, `sm_tiebreak` (§8.5) |
-| cost | the fifteen Tier 2 weights (§8.10) |
+| cost | the sixteen Tier 2 weights (§8.10) |
 | search | budget and schedule fields, `sweep_count` and `jitter_seed` (§8.11) |
 | retry | how many times, and by how much, layout widens every separation when a route finds no way through (§8.6) |
 

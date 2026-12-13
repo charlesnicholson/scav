@@ -332,6 +332,62 @@ TEST_CASE("cost: a crossing counts once more per border each of its routes cross
   CHECK(transit_terms(k, { jog_at(150), {}, above }).crossings == 0);
 }
 
+TEST_CASE(
+    "cost: inside_len is how far a nested end sits from the border its route crosses") {
+  // `Out` beside `Box`; a route into `Box/Mid/Target` and one out of `Box/Mid`.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const out{ build_state(c, root, "Out", StateKind::Normal, {}) };
+  StateId const box{ build_state(c, root, "Box", StateKind::Normal, {}) };
+  SubmachineId const box_m{ build_submachine(c, box, {}, {}) };
+  StateId const mid{ build_state(c, box_m, "Mid", StateKind::Normal, {}) };
+  SubmachineId const mid_m{ build_submachine(c, mid, {}, {}) };
+  StateId const target{ build_state(c, mid_m, "Target", StateKind::Normal, {}) };
+  build_trans(c, out, target, TransKind::Default, {});
+  build_trans(c, mid, out, TransKind::Default, {});
+  SplitGraph const g{ decompose(c) };
+  scav_profile const p{ profile() };
+
+  SizedLayout z{ blank(c) };
+  z.state[out.v] = { .x = 0, .y = 100, .w = 100, .h = 40 };
+  z.state[box.v] = { .x = 400, .y = 0, .w = 1000, .h = 400 };
+  z.sub[box_m.v] = { .x = 432, .y = 32, .w = 936, .h = 336 };
+  // `Mid` `gap` in from `Box`'s region, `Target` `deep` in from `Mid`'s.
+  auto const inside = [&](int32_t gap, int32_t deep) {
+    int32_t const x{ 432 + gap };
+    z.state[mid.v] = { .x = x, .y = 64, .w = 600, .h = 272 };
+    z.sub[mid_m.v] = { .x = x + 32, .y = 96, .w = 536, .h = 208 };
+    z.state[target.v] = { .x = x + 32 + deep, .y = 100, .w = 100, .h = 40 };
+    Routes const r{ routes_of(
+        c,
+        { { { .x = 100, .y = 120 }, { .x = x + 32 + deep, .y = 120 } },
+          { { .x = x, .y = 300 }, { .x = 100, .y = 300 }, { .x = 100, .y = 140 } } }) };
+    return cost_terms(c, g, z, r, {}, p).inside_len;
+  };
+  CHECK(inside(0, 0) == 0);  // each end against the face its route crosses
+  CHECK(inside(168, 0) == 168 + 168);
+  CHECK(inside(0, 368) == 368);
+  CHECK(inside(168, 368) == 168 + 368 + 168);
+
+  // A diagonal leg counts its clipped length, from (432, 191) to (932, 300); `Mid` fills
+  // `Box`'s region.
+  z.state[mid.v] = z.sub[box_m.v];
+  z.sub[mid_m.v] = z.sub[box_m.v];
+  z.state[target.v] = { .x = 932, .y = 280, .w = 100, .h = 40 };
+  Routes const diagonal{
+    routes_of(c, { { { .x = 100, .y = 120 }, { .x = 932, .y = 300 } } })
+  };
+  CHECK(cost_terms(c, g, z, diagonal, {}, p).inside_len == 511);
+
+  // The route is charged `w_inside_len` per unit of it.
+  PodVector<uint8_t> party;
+  PodVector<Wide> charge;
+  (void)cost_terms(cost_context(c, g), c, g, z, diagonal, {}, p, &party, &charge);
+  REQUIRE(charge.size() == 2);
+  CHECK(charge[0] == Wide{ p.w_inside_len } * 511);
+  CHECK(party[0] != 0);
+}
+
 TEST_CASE("cost: two routes that properly cross count once") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
@@ -1429,6 +1485,7 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::length, 1) == int64_t{ p.w_length });
   CHECK(only(&CostTerms::transit_bends, 1) == int64_t{ p.w_transit_bends });
   CHECK(only(&CostTerms::whitespace, 1) == int64_t{ p.w_whitespace });
+  CHECK(only(&CostTerms::inside_len, 1) == int64_t{ p.w_inside_len });
 
   // One em, or one em squared, costs one unit; one grid unit more costs two.
   CHECK(only(&CostTerms::corridor, em) == int64_t{ p.w_corridor });

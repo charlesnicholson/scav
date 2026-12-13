@@ -61,6 +61,7 @@ constexpr scav_profile READABLE{
   .w_whitespace = 0,
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
+  .w_inside_len = 16,
   .portfolio_k = 1024,
   .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
@@ -124,6 +125,7 @@ constexpr scav_profile COMPACT{
   .w_whitespace = 0,
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
+  .w_inside_len = 16,
   .portfolio_k = 1024,
   .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
@@ -228,7 +230,7 @@ bool profile_validate(scav_profile const &p) {
            in_range(p.w_crowding, 0, 1024) && in_range(p.w_length, 0, 1024) &&
            in_range(p.w_transit_bends, 0, 1024) && in_range(p.w_whitespace, 0, 1024) &&
            in_range(p.w_backward_starts, 0, 1024) && in_range(p.w_leaf_aspect, 0, 1024) &&
-           in_range(p.portfolio_k, 0, 1 << 20) &&
+           in_range(p.w_inside_len, 0, 1024) && in_range(p.portfolio_k, 0, 1 << 20) &&
            in_range(p.portfolio_m, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
            in_range(p.search_cull, 0, 1) &&
            in_range(p.kick_rows, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
