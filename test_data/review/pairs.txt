@@ -33,7 +33,8 @@ blind4 vac text holds blind4/vac.frames beats blind4/vac.culled
 # blind5: 2026-12-13, PR #41's head (today) against the fast and culled searches under
 # price-gaps' pricing (gaps, gapsculled), real text. Pairs that repeat an earlier round's
 # drawings are left out. The reader marked bottler and kiln's top two a near tie. mill is left
-# out: the reader ranked it by how alike its three instances of one submachine look.
+# out: the reader ranked it by how alike its three instances of one submachine look. led is
+# close: round 6 tied the same two drawings.
 blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.gaps
 blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.today
 blind5 axis text pending blind5/axis.gaps beats blind5/axis.today
@@ -47,7 +48,7 @@ blind5 elevator text pending blind5/elevator.gapsculled beats blind5/elevator.to
 blind5 kiln text close blind5/kiln.gapsculled beats blind5/kiln.gaps
 blind5 kiln text holds blind5/kiln.gapsculled beats blind5/kiln.today
 blind5 kiln text holds blind5/kiln.gaps beats blind5/kiln.today
-blind5 led text holds blind5/led.today beats blind5/led.gaps
+blind5 led text close blind5/led.today beats blind5/led.gaps
 blind5 ota text holds blind5/ota.today beats blind5/ota.gaps
 blind5 ota text holds blind5/ota.today beats blind5/ota.gapsculled
 blind5 printer text holds blind5/printer.gapsculled beats blind5/printer.today
@@ -56,3 +57,26 @@ blind5 tcp text pending blind5/tcp.today beats blind5/tcp.gapsculled
 blind5 toolchanger text pending blind5/toolchanger.gaps beats blind5/toolchanger.today
 blind5 toolchanger text pending blind5/toolchanger.gaps beats blind5/toolchanger.gapsculled
 blind5 vac text holds blind5/vac.gapsculled beats blind5/vac.gaps
+
+# blind6: 2026-12-13, PR #41's head (today) against the fast and culled searches under
+# price-fit3's pricing (pf3, pf3culled), real text. Pairs that repeat an earlier round's
+# drawings are left out, and so are mill and tcp, which the reader tied. brew is a close call,
+# and so is dock's pf3 over pf3culled, which round 5 tied.
+blind6 axis text holds blind6/axis.pf3 beats blind6/axis.today
+blind6 bottler text pending blind6/bottler.today beats blind6/bottler.pf3culled
+blind6 bottler text pending blind6/bottler.pf3 beats blind6/bottler.pf3culled
+blind6 brew text close blind6/brew.today beats blind6/brew.pf3
+blind6 dock text close blind6/dock.pf3 beats blind6/dock.pf3culled
+blind6 elevator text holds blind6/elevator.pf3 beats blind6/elevator.pf3culled
+blind6 elevator text pending blind6/elevator.pf3 beats blind6/elevator.today
+blind6 kiln text holds blind6/kiln.pf3culled beats blind6/kiln.today
+blind6 kiln text holds blind6/kiln.pf3culled beats blind6/kiln.pf3
+blind6 ota text holds blind6/ota.today beats blind6/ota.pf3
+blind6 ota text holds blind6/ota.pf3culled beats blind6/ota.pf3
+blind6 printer text holds blind6/printer.pf3culled beats blind6/printer.today
+blind6 printer text holds blind6/printer.pf3culled beats blind6/printer.pf3
+blind6 toolchanger text holds blind6/toolchanger.pf3culled beats blind6/toolchanger.pf3
+blind6 toolchanger text holds blind6/toolchanger.pf3culled beats blind6/toolchanger.today
+blind6 toolchanger text pending blind6/toolchanger.pf3 beats blind6/toolchanger.today
+blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.pf3
+blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.today
