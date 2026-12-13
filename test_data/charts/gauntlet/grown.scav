@@ -3,11 +3,7 @@
 chart grown "a history in the smaller of two regions, entered from outside" {
   state Box {
     submachine left { state Last history },
-    submachine right {
-      state First,
-      state Second,
-      trans First -> Second,
-    },
+    submachine right { state First, state Second, trans First -> Second },
   },
   state Outside,
 
