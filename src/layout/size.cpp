@@ -144,6 +144,10 @@ std::array<Wide, 2> box_extent(scav_box_space const &b,
                ring };
 }
 
+// A component's face in `place_sub`: a side 0..3, or one of these.
+constexpr uint8_t UNHELD{ 4 };  // no edge read yet
+constexpr uint8_t MIXED{ 5 };   // an edge with no boundary end, or two faces
+
 // A pseudostate the seating pass moved, levelled or declined.
 struct Seated {
   uint32_t state;
@@ -255,6 +259,12 @@ struct SizeScratch {
   PodVector<uint32_t> piece_of, ride_edge;
   PodVector<scav_rect> pieces;
   Packing packed, row, placed;  // a frame's pieces, `pack_best`'s other, a frame's boxes
+  // Per component of a frame: its face, whether it moved, its rect in `ordered`, and its
+  // origin as packed.
+  PodVector<uint8_t> held, moved;
+  PodVector<uint32_t> slot;
+  PodVector<scav_rect> ordered;
+  PodVector<scav_point> origin;
   Shape best, folded, stacked;
   // One chunk.
   CoordGraph cg;
@@ -365,6 +375,13 @@ struct Sizer {
   [[nodiscard]] bool on_cross_border(uint32_t node) const {
     return (o.nodes[node].kind == OrderKind::Boundary) &&
            (cross_of(o.nodes[node].subject) != 0);
+  }
+  // The face 0..3, as `TracePort::side`, boundary node `node` sits on: its cross border,
+  // else the leading rank border for a source and the trailing one for a sink.
+  [[nodiscard]] uint8_t side_of(uint32_t node, bool down, uint32_t out_deg) const {
+    uint32_t const cross{ cross_of(o.nodes[node].subject) };
+    if (cross != 0) { return static_cast<uint8_t>((down ? 0U : 2U) + cross - 1U); }
+    return static_cast<uint8_t>((down ? 2U : 0U) + ((out_deg != 0) ? 0U : 1U));
   }
   [[nodiscard]] scav_extent room_of(uint32_t state) const {
     return (state < loop_room.size()) ? loop_room[state] : scav_extent{};
@@ -1994,8 +2011,65 @@ void Sizer::place_sub(uint32_t m,
                       PodVector<scav_point> const &local) {
   Span const span{ o.sub_nodes[m] };
   Span const espan{ o.sub_edges[m] };
+  PodVector<uint32_t> &out_deg{ sc.out_deg };
+  out_deg.assign(span.len, 0);
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    ++out_deg[o.edges[espan.off + k].src - span.off];
+  }
+
+  // A component whose every edge ends on a boundary node, all on one face, is held to it.
+  uint32_t const n{ static_cast<uint32_t>(boxes.size()) };
+  PodVector<uint8_t> &held{ sc.held };
+  held.assign(n, UNHELD);
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    OrderEdge const &e{ o.edges[espan.off + k] };
+    bool const at_src{ o.nodes[e.src].kind == OrderKind::Boundary };
+    bool const at_dst{ o.nodes[e.dst].kind == OrderKind::Boundary };
+    uint32_t const end{ at_src ? e.src : e.dst };
+    uint8_t const side{ (at_src == at_dst) ? MIXED
+                                           : side_of(end, down, out_deg[end - span.off]) };
+    uint8_t &h{ held[component[e.src - span.off]] };
+    h = ((h == UNHELD) || (h == side)) ? side : MIXED;
+  }
+  auto const rank_face = [&](uint8_t side) { return down == (side >= 2); };
+  // Whether a packed cell reaches face `side` of the packing.
+  auto const reaches = [&](Packing const &pk, scav_rect const &cell, uint8_t side) {
+    bool const trailing{ (side & 1U) != 0 };
+    if (rank_face(side)) { return trailing ? ((cell.x + cell.w) == pk.w) : (cell.x == 0); }
+    return trailing ? ((cell.y + cell.h) == pk.h) : (cell.y == 0);
+  };
   Packing &packed{ sc.placed };
   pack_best(packed, sc.row, boxes, p.node_sep, p, dar, compaction);
+  // A held component the packing left off its face moves first for a leading face and
+  // last for a trailing one, and the frame packs again.
+  PodVector<uint8_t> &moved{ sc.moved };
+  moved.assign(n, 0);
+  bool missed{ false };
+  for (uint32_t id = 0; id < n; ++id) {
+    if ((held[id] < UNHELD) && !reaches(packed, packed.at[id], held[id])) {
+      moved[id] = 1;
+      missed = true;
+    }
+  }
+  PodVector<uint32_t> &slot{ sc.slot };
+  slot.assign(n, 0);
+  for (uint32_t id = 0; id < n; ++id) { slot[id] = id; }
+  if (missed) {
+    auto const pass_of = [&](uint32_t id) {
+      if (moved[id] == 0) { return 1U; }
+      return ((held[id] & 1U) == 0) ? 0U : 2U;
+    };
+    PodVector<scav_rect> &ordered{ sc.ordered };
+    ordered.clear();
+    for (uint32_t pass = 0; pass < 3; ++pass) {
+      for (uint32_t id = 0; id < n; ++id) {
+        if (pass_of(id) != pass) { continue; }
+        slot[id] = static_cast<uint32_t>(ordered.size());
+        ordered.push_back(boxes[id]);
+      }
+    }
+    pack_best(packed, sc.row, ordered, p.node_sep, p, dar, compaction);
+  }
   if (!fits(packed)) {
     overflow(diags, ElemKind::Submachine, m);
     ok = false;
@@ -2004,14 +2078,23 @@ void Sizer::place_sub(uint32_t m,
   out.sub[m].w = down ? packed.h : packed.w;
   out.sub[m].h = down ? packed.w : packed.h;
 
-  PodVector<uint32_t> &out_deg{ sc.out_deg };
-  out_deg.assign(span.len, 0);
-  for (uint32_t k = 0; k < espan.len; ++k) {
-    ++out_deg[o.edges[espan.off + k].src - span.off];
+  // Each component's origin in the packing; held to a trailing face, at that end of its
+  // cell.
+  PodVector<scav_point> &origin{ sc.origin };
+  origin.assign(n, scav_point{});
+  for (uint32_t id = 0; id < n; ++id) {
+    scav_rect const &cell{ packed.at[slot[id]] };
+    origin[id] = { .x = cell.x, .y = cell.y };
+    if ((held[id] >= UNHELD) || ((held[id] & 1U) == 0)) { continue; }
+    if (rank_face(held[id])) {
+      origin[id].x += cell.w - boxes[id].w;
+    } else {
+      origin[id].y += cell.h - boxes[id].h;
+    }
   }
 
   for (uint32_t k = 0; k < span.len; ++k) {
-    scav_rect const &at{ packed.at[component[k]] };
+    scav_point const &at{ origin[component[k]] };
     OrderNode const &nd{ o.nodes[span.off + k] };
     int32_t lead{ local[k].x + at.x };  // along the ranks
     if (nd.kind == OrderKind::Boundary) {
@@ -2047,6 +2130,26 @@ void Sizer::place_sub(uint32_t m,
     int32_t const cross{ (cross_of(o.nodes[port].subject) == 1) ? 0 : packed.h };
     out.node[port] =
         down ? scav_point{ .x = cross, .y = lead } : scav_point{ .x = lead, .y = cross };
+  }
+
+  if (trace_sink() == nullptr) { return; }
+  for (uint32_t id = 0; id < n; ++id) {
+    uint32_t state{ INVALID };
+    for (uint32_t k = 0; (k < span.len) && (state == INVALID); ++k) {
+      OrderNode const &nd{ o.nodes[span.off + k] };
+      if ((component[k] == id) && (nd.kind == OrderKind::State)) { state = nd.subject; }
+    }
+    scav_point const at{ origin[id] };
+    scav_rect const &box{ boxes[id] };
+    trace_emit({ .kind = TraceKind::ComponentPacked,
+                 .frame = m,
+                 .component = { .state = state,
+                                .side = (held[id] < UNHELD) ? held[id] : INVALID,
+                                .moved = moved[id],
+                                .x = down ? at.y : at.x,
+                                .y = down ? at.x : at.y,
+                                .w = down ? box.h : box.w,
+                                .h = down ? box.w : box.h } });
   }
 }
 

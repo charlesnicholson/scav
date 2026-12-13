@@ -187,6 +187,7 @@ char const *trace_kind_name(TraceKind k) {
     case TraceKind::KickTaken: return "kick_taken";
     case TraceKind::StateGrown: return "state_grown";
     case TraceKind::FaceSpread: return "face_spread";
+    case TraceKind::ComponentPacked: return "component_packed";
     case TraceKind::None: break;
   }
   return "none";
@@ -383,6 +384,13 @@ void trace_event_json(TraceEvent const &e,
       j.kxy("at", e.piece.x, e.piece.y);
       j.kxy("size", e.piece.w, e.piece.h);
       j.kv("carried", e.piece.carried);
+      break;
+    case TraceKind::ComponentPacked:
+      j.kstate(states, e.component.state);
+      if (e.component.side != INVALID) { j.kv("side", e.component.side); }
+      if (e.component.moved != 0) { j.kv("moved", e.component.moved); }
+      j.kxy("at", e.component.x, e.component.y);
+      j.kxy("size", e.component.w, e.component.h);
       break;
     case TraceKind::GapCharged:
       switch (static_cast<GapCause>(e.pass)) {

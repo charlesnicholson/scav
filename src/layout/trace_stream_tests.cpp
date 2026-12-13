@@ -215,6 +215,15 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.spread.relaxed);
       f(e.spread.frozen);
       break;
+    case TraceKind::ComponentPacked:
+      f(e.component.state);
+      f(e.component.side);
+      f(e.component.moved);
+      f(e.component.x);
+      f(e.component.y);
+      f(e.component.w);
+      f(e.component.h);
+      break;
   }
 }
 

@@ -52,9 +52,12 @@ enum class TraceKind : uint16_t {
   KickTaken,      // a row took a kick search's result; `pass` is its `KickHow`
   StateGrown,     // seats per face raised a state's box; `pass` 1 for a pin, 0 the default
   FaceSpread,     // the spread moved seats on one box face in one round
+  ComponentPacked,  // where a frame's packing put one component, and the face it is held
+                    // to
 };
 
-inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::FaceSpread) + 1U };
+inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::ComponentPacked) +
+                                       1U };
 
 // The kind's name in the JSON and the stream header; "none" for any other value.
 char const *trace_kind_name(TraceKind k);
@@ -128,6 +131,13 @@ struct TraceCarry {
 struct TracePiece {
   uint32_t rank;
   int32_t x, y, w, h, carried;
+};
+// One component of a frame: its first state, the frame-local rect its nodes fill, `side`,
+// the face its ports hold it against as `TracePort::side`, else INVALID, and `moved`, 1
+// when the frame packed again to put it on that face.
+struct TraceComponent {
+  uint32_t state, side, moved;
+  int32_t x, y, w, h;
 };
 // `boundary` is the frame's rank boundary after rank `boundary`; `seg` is the segment
 // whose edge charged `width` there.
@@ -251,6 +261,7 @@ struct TraceEvent {
     TracePort port;
     TraceShift shift;
     TracePiece piece;
+    TraceComponent component;
     TraceGap gap;
     TraceCarry carry;
     TraceGrow grow;

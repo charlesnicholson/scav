@@ -2899,15 +2899,16 @@ TEST_CASE("gauntlet: a cycle member entered through a port sits on the port's si
 namespace {
 
 // A state's gap to the face of its frame its routes leave through, 0..3 as `face_of`, and
-// that face's spacing: `rank_sep` on a rank border, `node_sep` on a cross border.
+// whether that face is a rank border.
 struct FaceGap {
   uint32_t face;
-  int32_t gap, sep;
+  int32_t gap;
+  bool rank;
 };
 
 // Whether every transition of `st` joins it to a state outside its frame and all leave
 // through one face of the frame; sets `out` where so.
-bool faced(Laid const &l, scav_profile const &p, uint32_t st, FaceGap &out) {
+bool faced(Laid const &l, uint32_t st, FaceGap &out) {
   uint32_t const m{ l.c.states[st].parent.v };
   scav_rect const f{ l.z.sub[m] };
   scav_rect const box{ l.z.state[st] };
@@ -2947,8 +2948,7 @@ bool faced(Laid const &l, scav_profile const &p, uint32_t st, FaceGap &out) {
                                      box.y - f.y,
                                      (f.y + f.h) - (box.y + box.h) };
   bool const down{ l.o.sub_down[m] != 0 };
-  bool const rank{ down == (face >= 2) };
-  out = { .face = face, .gap = gaps[face], .sep = rank ? p.rank_sep : p.node_sep };
+  out = { .face = face, .gap = gaps[face], .rank = (down == (face >= 2)) };
   return true;
 }
 
@@ -2956,26 +2956,125 @@ bool faced(Laid const &l, scav_profile const &p, uint32_t st, FaceGap &out) {
 
 TEST_CASE(
     "gauntlet: a state entered only across its frame's border sits against that face") {
-  // `Resume`, `Last` and `Resumed` join only states outside their frames. Each sits within
-  // `node_sep` of the frame face its route crosses, or `rank_sep` on a rank border.
+  // `Resume`, `Last`, `Resumed` and `Reset` join only states outside their frames. Each
+  // sits within `node_sep` of the frame face its route crosses, on either axis.
   using Named = std::pair<char const *, char const *>;
   for (auto const &[name, state] : { Named{ "history.scav", "Resume" },
                                      Named{ "concurrent.scav", "Last" },
-                                     Named{ "resumed.scav", "Resumed" } }) {
-    for (scav_profile const &p : { readable(), compact() }) {
+                                     Named{ "resumed.scav", "Resumed" },
+                                     Named{ "labelled.scav", "Reset" } }) {
+    for (scav_profile const &p :
+         { readable(), compact(), one_row(readable()), one_row(compact()) }) {
       CAPTURE(name);
       CAPTURE(p.profile_id);
+      CAPTURE(p.portfolio_m);
       Laid l;
       lay(name, p, l);
       uint32_t const st{ state_named(l.c, state) };
       REQUIRE(st != INVALID);
       FaceGap g{};
-      REQUIRE(faced(l, p, st, g));
+      REQUIRE(faced(l, st, g));
       CAPTURE(g.face);
-      CAPTURE(g.gap);
-      CAPTURE(g.sep);
-      CHECK(g.gap <= g.sep);
+      CAPTURE(g.rank);
+      CHECK(g.gap <= p.node_sep);
     }
+  }
+}
+
+TEST_CASE("gauntlet: a label on the leg to the face puts rank_sep and its width between") {
+  // `reset` labels the leg from `Box`'s leading face into `Reset`. The rank step there is
+  // `rank_sep` plus the label's width, wider than `node_sep`.
+  for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {
+    CAPTURE(p.profile_id);
+    int32_t const w{ 3 * p.font_size_grid };
+    std::vector<scav_path_box> const boxes{
+      label_boxes(loaded("labelled.scav"), w, p.font_size_grid)
+    };
+    scav_spaces s{};
+    s.path_box = boxes.data();
+    s.n_path_box = static_cast<uint32_t>(boxes.size());
+    s.path_box_stride = static_cast<uint32_t>(sizeof(scav_path_box));
+    Laid l;
+    lay("labelled.scav", p, l, s, nullptr);
+    uint32_t const reset{ state_named(l.c, "Reset") };
+    REQUIRE(reset != INVALID);
+    FaceGap g{};
+    REQUIRE(faced(l, reset, g));
+    CHECK(g.rank);
+    CHECK(g.gap == (p.rank_sep + w));
+    CHECK(g.gap > p.node_sep);
+  }
+}
+
+TEST_CASE("gauntlet: the trace names a component's face, and the packing that moved it") {
+  // Row 0 packs `Reset` after the chain, off `Box`'s leading face. The frame packs again
+  // with `Reset` first; its last `ComponentPacked` holds that face and touches it.
+  for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("labelled.scav", p, l);
+    uint32_t const reset{ state_named(l.c, "Reset") };
+    REQUIRE(reset != INVALID);
+    FaceGap g{};
+    REQUIRE(faced(l, reset, g));
+    SubmachineOrders laid;
+    SizedLayout sized;
+    SearchPins turned;
+    TraceRecord t;
+    trace_sink_set(&t);
+    bool const ran{ layout_test_laid_ordering(l.c,
+                                              l.g,
+                                              {},
+                                              p,
+                                              search_row(p, l.tuple),
+                                              l.pins,
+                                              laid,
+                                              sized,
+                                              turned) };
+    trace_sink_set(nullptr);
+    REQUIRE(ran);
+    uint32_t const m{ l.c.states[reset].parent.v };
+    TraceComponent last{ .state = INVALID };
+    for (TraceEvent const &e : t.events()) {
+      if ((e.kind == TraceKind::ComponentPacked) && (e.frame == m) &&
+          (e.component.state == reset)) {
+        last = e.component;
+      }
+    }
+    REQUIRE(last.state == reset);
+    CHECK(last.side == g.face);
+    CHECK(last.moved == 1);
+    scav_rect const &f{ sized.sub[m] };
+    std::array<bool, 4> const touches{ last.x == 0,
+                                       (last.x + last.w) == f.w,
+                                       last.y == 0,
+                                       (last.y + last.h) == f.h };
+    CHECK(touches[g.face]);
+  }
+}
+
+TEST_CASE(
+    "gauntlet: every state entered only across its frame's border, open ones counted") {
+  // Each such state sits within `node_sep` of its face but the divider's: lanes widen the
+  // step beside `Spinning`, and `Dim`'s routes cross the divider from rank-border ports.
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    uint32_t open{ 0 };
+    for (char const *name : GAUNTLET) {
+      Laid l;
+      lay(name, p, l);
+      for (uint32_t st = 0; st < l.c.states.size(); ++st) {
+        FaceGap g{};
+        if ((l.c.states[st].live == 0) || !faced(l, st, g) || (g.gap <= p.node_sep)) {
+          continue;
+        }
+        CAPTURE(name);
+        CAPTURE(st);
+        CHECK(std::string_view{ name } == "divider.scav");
+        ++open;
+      }
+    }
+    CHECK(open == ((p.profile_id == readable().profile_id) ? 2U : 1U));
   }
 }
 

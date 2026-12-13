@@ -144,6 +144,15 @@ void each_field(Event &e, F &&f) {
       f("h", e.piece.h);
       f("carried", e.piece.carried);
       break;
+    case TraceKind::ComponentPacked:
+      f("state", e.component.state);
+      f("side", e.component.side);
+      f("moved", e.component.moved);
+      f("x", e.component.x);
+      f("y", e.component.y);
+      f("w", e.component.w);
+      f("h", e.component.h);
+      break;
     case TraceKind::GapCharged:
       f("boundary", e.gap.boundary);
       f("seg", e.gap.seg);
