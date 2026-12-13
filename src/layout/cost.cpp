@@ -986,6 +986,61 @@ int64_t adjacency_of(Chart const &c,
   return out;
 }
 
+// The face of `r` route end `at` lies on, its leg running to `next`: 0 left, 1 right, 2
+// top, 3 bottom, 4 off the border; a corner takes the face the leg crosses.
+uint32_t end_face(scav_point at, scav_point next, scav_rect const &r) {
+  if ((at.x < r.x) || (at.x > (r.x + r.w)) || (at.y < r.y) || (at.y > (r.y + r.h))) {
+    return 4;
+  }
+  bool const side{ (at.x == r.x) || (at.x == (r.x + r.w)) };
+  bool const cap{ (at.y == r.y) || (at.y == (r.y + r.h)) };
+  if (side && (!cap || (next.y == at.y))) { return (at.x == r.x) ? 0U : 1U; }
+  if (cap) { return (at.y == r.y) ? 2U : 3U; }
+  return 4;
+}
+
+// `CostTerms::bar_side`; `key` and `spare` are the sort's buffers.
+int32_t bar_side_of(Chart const &c,
+                    SizedLayout const &z,
+                    Routes const &r,
+                    PodVector<uint64_t> &key,
+                    PodVector<uint64_t> &spare) {
+  // Per bar end: the bar, its face, 1 inbound, and the transition.
+  key.clear();
+  for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
+    scav_span const route{ r.route[tr] };
+    if (route.len < 2) { continue; }
+    std::array<StateId, 2> const ends{ c.transitions[tr].src, c.transitions[tr].dst };
+    for (uint64_t in = 0; in < 2; ++in) {
+      StateKind const kind{ c.states[ends[in].v].kind };
+      if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+      uint32_t const at{ (in == 0) ? route.off : (route.off + route.len - 1) };
+      uint32_t const next{ (in == 0) ? (at + 1) : (at - 1) };
+      uint64_t const face{ end_face(r.points[at], r.points[next], z.state[ends[in].v]) };
+      if (face == 4) { continue; }
+      key.push_back((uint64_t{ ends[in].v } << 35U) | (face << 33U) | (in << 32U) | tr);
+    }
+  }
+  if (key.empty()) { return 0; }
+  sort_keys(key, spare);
+  int32_t total{ 0 };
+  for (size_t lo = 0; lo < key.size();) {
+    uint64_t const bar{ key[lo] >> 35U };
+    std::array<std::array<int32_t, 2>, 4> n{};  // per face, outbound then inbound
+    size_t hi{ lo };
+    for (; (hi < key.size()) && ((key[hi] >> 35U) == bar); ++hi) {
+      ++n[(key[hi] >> 33U) & 3U][(key[hi] >> 32U) & 1U];
+    }
+    lo = hi;
+    scav_rect const &box{ z.state[bar] };
+    uint32_t const a{ (box.w < box.h) ? 0U : 2U };  // the long faces are `a` and `a + 1`
+    uint32_t const s{ 2U - a };                     // the short faces are `s` and `s + 1`
+    total += imin(n[a][0] + n[a + 1][1], n[a][1] + n[a + 1][0]);
+    total += imin(n[s][0], n[s][1]) + imin(n[s + 1][0], n[s + 1][1]);
+  }
+  return total;
+}
+
 // A closed axis-aligned region: x in [x0, x1], y in [y0, y1].
 struct Region {
   Wide x0, x1, y0, y1;
@@ -1764,6 +1819,7 @@ CostTerms cost_terms(CostContext const &ctx,
       ++t.loop_unanchored;
     }
   }
+  t.bar_side = bar_side_of(c, z, r, sc.key, sc.spare);
 
   // Counts each axial piece that runs along a state's border, found through the grid of
   // states grown by `near`.
@@ -1971,10 +2027,10 @@ SCAV_COLD CostTerms layout_cost(Chart const &c,
 }
 
 std::array<int32_t, TIER0_TERMS> tier0_terms(CostTerms const &t) {
-  return { t.through_box,    t.through_band,   t.box_overlap,      t.vanished,
-           t.flush,          t.through_region, t.retrace,          t.self_crossing,
-           t.shared_run,     t.label_over_box, t.label_over_route, t.label_far,
-           t.loop_unanchored };
+  return { t.through_box,     t.through_band,   t.box_overlap,      t.vanished,
+           t.flush,           t.through_region, t.retrace,          t.self_crossing,
+           t.shared_run,      t.label_over_box, t.label_over_route, t.label_far,
+           t.loop_unanchored, t.bar_side };
 }
 
 Cost cost_of(CostTerms const &t, scav_profile const &p) {

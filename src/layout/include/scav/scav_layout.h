@@ -359,15 +359,19 @@ struct CostTerms {
   int32_t label_far{ 0 };
   // Inner loops with an end on neither their state's border nor a ruled band's inner edge.
   int32_t loop_unanchored{ 0 };
+  // Per fork or join bar, the fewest ends on its long faces that must move for one to
+  // hold only inbound routes and the other only outbound, plus per short face the fewer
+  // of its inbound and outbound ends.
+  int32_t bar_side{ 0 };
 };
 
-inline constexpr uint32_t TIER0_TERMS{ 13 };
+inline constexpr uint32_t TIER0_TERMS{ 14 };
 
 // Tier-0 term names, in `tier0_terms` order.
 inline constexpr std::array<char const *, TIER0_TERMS> TIER0_NAMES{
-  "through_box",      "through_band", "box_overlap",    "vanished",   "flush",
-  "through_region",   "retrace",      "self_crossing",  "shared_run", "label_over_box",
-  "label_over_route", "label_far",    "loop_unanchored"
+  "through_box",      "through_band", "box_overlap",     "vanished",   "flush",
+  "through_region",   "retrace",      "self_crossing",   "shared_run", "label_over_box",
+  "label_over_route", "label_far",    "loop_unanchored", "bar_side"
 };
 
 // The Tier-0 counts in `TIER0_NAMES` order; `cost_of` sums them.

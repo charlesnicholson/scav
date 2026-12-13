@@ -14,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 22,
+  .profile_version = 23,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -80,7 +80,7 @@ constexpr scav_profile READABLE{
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 22,
+  .profile_version = 23,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,

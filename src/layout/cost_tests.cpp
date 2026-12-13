@@ -388,6 +388,166 @@ TEST_CASE(
   CHECK(party[0] != 0);
 }
 
+namespace {
+
+// Src -> Fork, Fork -> Left, Fork -> Right, Left -> Join, Right -> Join, Join -> Dst.
+struct Bars {
+  Chart c;
+  StateId fork, join;
+};
+
+Bars bars_chart() {
+  Bars out;
+  Chart &c{ out.c };
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const src{ build_state(c, root, "Src", StateKind::Normal, {}) };
+  out.fork = build_state(c, root, "Fork", StateKind::Fork, {});
+  StateId const left{ build_state(c, root, "Left", StateKind::Normal, {}) };
+  StateId const right{ build_state(c, root, "Right", StateKind::Normal, {}) };
+  out.join = build_state(c, root, "Join", StateKind::Join, {});
+  StateId const dst{ build_state(c, root, "Dst", StateKind::Normal, {}) };
+  build_trans(c, src, out.fork, TransKind::Default, {});
+  build_trans(c, out.fork, left, TransKind::Default, {});
+  build_trans(c, out.fork, right, TransKind::Default, {});
+  build_trans(c, left, out.join, TransKind::Default, {});
+  build_trans(c, right, out.join, TransKind::Default, {});
+  build_trans(c, out.join, dst, TransKind::Default, {});
+  return out;
+}
+
+// The two bars at `fork` and `join` with the six routes in transition order.
+CostTerms bar_terms(scav_rect fork,
+                    scav_rect join,
+                    std::vector<PodVector<scav_point>> const &lines) {
+  Bars const k{ bars_chart() };
+  SizedLayout z{ blank(k.c) };
+  z.state[k.fork.v] = fork;
+  z.state[k.join.v] = join;
+  return cost_terms(k.c, decompose(k.c), z, routes_of(k.c, lines), {}, profile());
+}
+
+// Route ends at either bar that lie off its two long faces.
+uint32_t short_ends(scav_rect fork,
+                    scav_rect join,
+                    std::vector<PodVector<scav_point>> const &lines) {
+  auto const off_long = [](scav_point at, scav_rect const &r) {
+    bool const sides{ r.w < r.h };
+    return sides ? ((at.x != r.x) && (at.x != (r.x + r.w)))
+                 : ((at.y != r.y) && (at.y != (r.y + r.h)));
+  };
+  uint32_t out{ 0 };
+  out += off_long(lines[0].back(), fork) ? 1U : 0U;
+  out += off_long(lines[1].front(), fork) ? 1U : 0U;
+  out += off_long(lines[2].front(), fork) ? 1U : 0U;
+  out += off_long(lines[3].back(), join) ? 1U : 0U;
+  out += off_long(lines[4].back(), join) ? 1U : 0U;
+  out += off_long(lines[5].front(), join) ? 1U : 0U;
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("cost: bar_side counts a fork or join end off its in or out side") {
+  // ota's fork and join in three drawings a reader ranked. Rows: the join's exit leaves
+  // the face both arrivals enter, marked unacceptable.
+  scav_rect const rows_fork{ .x = 11202, .y = 2188, .w = 64, .h = 960 };
+  scav_rect const rows_join{ .x = 17168, .y = 1008, .w = 64, .h = 960 };
+  std::vector<PodVector<scav_point>> const rows{
+    { { .x = 8078, .y = 2989 }, { .x = 11202, .y = 2989 } },
+    { { .x = 11266, .y = 2284 }, { .x = 11394, .y = 2284 }, { .x = 11394, .y = 2169 } },
+    { { .x = 11266, .y = 3052 }, { .x = 11394, .y = 3052 }, { .x = 11394, .y = 3168 } },
+    { { .x = 14505, .y = 1713 }, { .x = 17168, .y = 1713 } },
+    { { .x = 14275, .y = 3168 },
+      { .x = 17040, .y = 3168 },
+      { .x = 17040, .y = 1872 },
+      { .x = 17168, .y = 1872 } },
+    { { .x = 17168, .y = 1104 }, { .x = 12380, .y = 1104 }, { .x = 12380, .y = 182 } }
+  };
+  // Fast, preferred to culled for its fork and join: one branch leaves the fork's short
+  // end, one arrival enters the join's, and the exit leaves the join's other.
+  scav_rect const fast_fork{ .x = 6151, .y = 3611, .w = 960, .h = 64 };
+  scav_rect const fast_join{ .x = 6151, .y = 7145, .w = 960, .h = 64 };
+  std::vector<PodVector<scav_point>> const fast{
+    { { .x = 7110, .y = 2766 }, { .x = 7110, .y = 3611 } },
+    { { .x = 6631, .y = 3675 }, { .x = 6631, .y = 5378 } },
+    { { .x = 7111, .y = 3643 }, { .x = 10031, .y = 3643 }, { .x = 10031, .y = 5378 } },
+    { { .x = 6631, .y = 6031 }, { .x = 6631, .y = 7145 } },
+    { { .x = 10031, .y = 6031 }, { .x = 10031, .y = 7177 }, { .x = 7111, .y = 7177 } },
+    { { .x = 6151, .y = 7177 }, { .x = 1808, .y = 7177 }, { .x = 1808, .y = 1773 } }
+  };
+  // Culled: one branch leaves the fork's short end, one arrival enters the join's.
+  scav_rect const culled_fork{ .x = 6622, .y = 3611, .w = 960, .h = 64 };
+  scav_rect const culled_join{ .x = 1559, .y = 4520, .w = 960, .h = 64 };
+  std::vector<PodVector<scav_point>> const culled{
+    { { .x = 7581, .y = 2766 }, { .x = 7581, .y = 3611 } },
+    { { .x = 7102, .y = 3675 }, { .x = 7102, .y = 4520 } },
+    { { .x = 6622, .y = 3643 }, { .x = 2891, .y = 3643 }, { .x = 2891, .y = 6287 } },
+    { { .x = 6040, .y = 4616 },
+      { .x = 2647, .y = 4616 },
+      { .x = 2647, .y = 4552 },
+      { .x = 2519, .y = 4552 } },
+    { { .x = 2039, .y = 6287 }, { .x = 2039, .y = 4584 } },
+    { { .x = 2039, .y = 4520 }, { .x = 2039, .y = 1773 } }
+  };
+  // Short ends rank the three backwards: the unacceptable drawing has none.
+  CHECK(short_ends(rows_fork, rows_join, rows) == 0);
+  CHECK(short_ends(fast_fork, fast_join, fast) == 3);
+  CHECK(short_ends(culled_fork, culled_join, culled) == 2);
+  CHECK(bar_terms(rows_fork, rows_join, rows).bar_side == 1);
+  CHECK(bar_terms(fast_fork, fast_join, fast).bar_side == 0);
+  CHECK(bar_terms(culled_fork, culled_join, culled).bar_side == 0);
+  CostTerms const t{ bar_terms(rows_fork, rows_join, rows) };
+  CHECK(cost_of(t, profile()).t0_violations == 1);
+}
+
+TEST_CASE("cost: bar_side is the fewest ends to move onto a bar's in and out sides") {
+  // A fork on top and a join below, each 960 wide; Fork -> Left leaves its bottom.
+  scav_rect const fork{ .x = 0, .y = 0, .w = 960, .h = 64 };
+  scav_rect const join{ .x = 0, .y = 2000, .w = 960, .h = 64 };
+  PodVector<scav_point> const in{ { .x = 480, .y = -500 }, { .x = 480, .y = 0 } };
+  PodVector<scav_point> const left{ { .x = 200, .y = 64 }, { .x = 200, .y = 1000 } };
+  // A route from `from` into the join at `at`.
+  auto const into = [](scav_point from, scav_point at) {
+    return PodVector<scav_point>{ from, at };
+  };
+  auto const count = [&](PodVector<scav_point> const &right,
+                         PodVector<scav_point> const &arrive_a,
+                         PodVector<scav_point> const &arrive_b,
+                         PodVector<scav_point> const &exit) {
+    return bar_terms(fork, join, { in, left, right, arrive_a, arrive_b, exit }).bar_side;
+  };
+  PodVector<scav_point> const right_down{ { .x = 700, .y = 64 }, { .x = 700, .y = 1000 } };
+  PodVector<scav_point> const a_top{ into({ .x = 200, .y = 1500 },
+                                          { .x = 200, .y = 2000 }) };
+  PodVector<scav_point> const b_top{ into({ .x = 700, .y = 1500 },
+                                          { .x = 700, .y = 2000 }) };
+  PodVector<scav_point> const exit_down{ { .x = 480, .y = 2064 },
+                                         { .x = 480, .y = 2500 } };
+  CHECK(count(right_down, a_top, b_top, exit_down) == 0);
+  // The exit on the arrivals' face, then also an arrival on the exit's.
+  PodVector<scav_point> const exit_up{ { .x = 480, .y = 2000 }, { .x = 480, .y = 1500 } };
+  CHECK(count(right_down, a_top, b_top, exit_up) == 1);
+  PodVector<scav_point> const b_bottom{ into({ .x = 700, .y = 2500 },
+                                             { .x = 700, .y = 2064 }) };
+  CHECK(count(right_down, a_top, b_bottom, exit_down) == 1);
+  // A branch leaving the face its fork is entered on.
+  PodVector<scav_point> const right_up{ { .x = 700, .y = 0 }, { .x = 700, .y = -500 } };
+  CHECK(count(right_up, a_top, b_top, exit_down) == 1);
+  // Arrivals on both long faces with the exit on a short end: one is off its side.
+  PodVector<scav_point> const exit_end{ { .x = 960, .y = 2032 },
+                                        { .x = 1500, .y = 2032 } };
+  CHECK(count(right_down, a_top, b_bottom, exit_end) == 1);
+  // A short end holding one direction is no side's; holding both, one of them is off.
+  PodVector<scav_point> const b_end{ into({ .x = 1500, .y = 2016 },
+                                          { .x = 960, .y = 2016 }) };
+  CHECK(count(right_down, a_top, b_end, exit_down) == 0);
+  CHECK(count(right_down, a_top, b_end, exit_end) == 1);
+  // A corner end takes the face its leg crosses: here the top, not the exit's short end.
+  PodVector<scav_point> const b_corner{ into({ .x = 960, .y = 1500 },
+                                             { .x = 960, .y = 2000 }) };
+  CHECK(count(right_down, a_top, b_corner, exit_end) == 0);
+}
+
 TEST_CASE("cost: two routes that properly cross count once") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
@@ -3138,6 +3298,49 @@ CostTerms terms(Chart const &c,
       ++t.loop_unanchored;
     }
   }
+  // Per bar, each way of giving its faces a direction, long faces opposite: the fewest
+  // ends against their face's.
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if ((c.states[st].kind != StateKind::Fork) && (c.states[st].kind != StateKind::Join)) {
+      continue;
+    }
+    scav_rect const box{ z.state[st] };
+    PodVector<std::array<uint32_t, 2>> ends;  // face, 1 inbound
+    for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
+      scav_span const route{ r.route[tr] };
+      if (route.len < 2) { continue; }
+      for (uint32_t in = 0; in < 2; ++in) {
+        StateId const end{ (in == 0) ? c.transitions[tr].src : c.transitions[tr].dst };
+        if (end.v != st) { continue; }
+        scav_point const at{ r.points[route.off + ((in == 0) ? 0 : (route.len - 1))] };
+        scav_point const to{ r.points[route.off + ((in == 0) ? 1 : (route.len - 2))] };
+        bool const lr{ ((at.x == box.x) || (at.x == box.x + box.w)) && (at.y >= box.y) &&
+                       (at.y <= box.y + box.h) };
+        bool const tb{ ((at.y == box.y) || (at.y == box.y + box.h)) && (at.x >= box.x) &&
+                       (at.x <= box.x + box.w) };
+        if (lr && (!tb || (to.y == at.y))) {
+          ends.push_back({ (at.x == box.x) ? 0U : 1U, in });
+        } else if (tb) {
+          ends.push_back({ (at.y == box.y) ? 2U : 3U, in });
+        }
+      }
+    }
+    uint32_t const lead{ (box.w < box.h) ? 0U : 2U };  // the first long face
+    int32_t best{ -1 };
+    for (uint32_t way = 0; way < 8; ++way) {
+      std::array<uint32_t, 4> owner{};  // the direction each face takes
+      owner[lead] = way & 1U;
+      owner[lead + 1] = 1U - (way & 1U);
+      owner[2 - lead] = (way >> 1U) & 1U;
+      owner[3 - lead] = (way >> 2U) & 1U;
+      int32_t off{ 0 };
+      for (std::array<uint32_t, 2> const &e : ends) {
+        off += (owner[e[0]] != e[1]) ? 1 : 0;
+      }
+      best = (best < 0) ? off : imin(best, off);
+    }
+    t.bar_side += best;
+  }
   return t;
 }
 
@@ -3172,6 +3375,7 @@ std::string first_difference(CostTerms const &got, CostTerms const &want) {
   if (got.label_over_box != want.label_over_box) { return "label_over_box"; }
   if (got.label_over_route != want.label_over_route) { return "label_over_route"; }
   if (got.loop_unanchored != want.loop_unanchored) { return "loop_unanchored"; }
+  if (got.bar_side != want.bar_side) { return "bar_side"; }
   return {};
 }
 
@@ -3294,6 +3498,32 @@ Candidate random_candidate(Chart const &c, Lattice &r) {
           lines[t].push_back(into[into.size() - 1]);
         }
       }
+    }
+  }
+  // Each route end at a fork or join moved to the nearest point of its bar's border.
+  auto const onto_border = [](scav_point at, scav_rect const &b) {
+    scav_point const in{ .x = imin(imax(at.x, b.x), b.x + b.w),
+                         .y = imin(imax(at.y, b.y), b.y + b.h) };
+    std::array<int32_t, 4> const gap{ in.x - b.x,
+                                      (b.x + b.w) - in.x,
+                                      in.y - b.y,
+                                      (b.y + b.h) - in.y };
+    uint32_t const face{ static_cast<uint32_t>(std::ranges::min_element(gap) -
+                                               gap.begin()) };
+    std::array<scav_point, 4> const to{ { { .x = b.x, .y = in.y },
+                                          { .x = b.x + b.w, .y = in.y },
+                                          { .x = in.x, .y = b.y },
+                                          { .x = in.x, .y = b.y + b.h } } };
+    return to[face];
+  };
+  for (uint32_t t = 0; t < lines.size(); ++t) {
+    if (lines[t].size() < 2) { continue; }
+    for (uint32_t end = 0; end < 2; ++end) {
+      StateId const st{ (end == 0) ? c.transitions[t].src : c.transitions[t].dst };
+      StateKind const kind{ c.states[st.v].kind };
+      if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+      scav_point &at{ (end == 0) ? lines[t].front() : lines[t].back() };
+      at = onto_border(at, z.state[st.v]);
     }
   }
   out.r = routes_of(c, lines);

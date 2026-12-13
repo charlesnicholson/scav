@@ -29,7 +29,7 @@ TEST_CASE("profile: both shipped profiles load and pass their own validation") {
     CAPTURE(name);
     scav_profile const p{ named(name) };
     CHECK(profile_validate(p));
-    CHECK(p.profile_version == 22);
+    CHECK(p.profile_version == 23);
     // Both run the fast search: row 0, a candidate list and capped kicks.
     CHECK(p.portfolio_m == 1);
     CHECK(p.search_cull == 1);

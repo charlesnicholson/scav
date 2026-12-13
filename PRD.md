@@ -631,6 +631,7 @@ Tier 0 counts defects a reader cannot recover from, and a drawing with fewer alw
 | `label_over_route` | a label over any route, its own included |
 | `label_far` | a label farther than the leader (§8.7) from its own route |
 | `loop_unanchored` | an inner loop with an end on neither its state's border nor a ruled band's inner edge |
+| `bar_side` | a fork or join bar end off its side: inbound ends share one long face, outbound ends the other, and no short end holds both |
 
 `vanished` shows why some defects are forbidden rather than priced: every Tier 2 term scores an undrawn route as perfect, so a search that can reach one prefers it.
 

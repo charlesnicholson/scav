@@ -315,6 +315,42 @@ void shape_counts(Laid const &l, uint32_t &through, uint32_t &back) {
   }
 }
 
+// Counts fork and join bars with a face holding inbound and outbound ends, or with one
+// direction's ends on both long faces.
+uint32_t sideless_bars(Laid const &l) {
+  uint32_t bad{ 0 };
+  for (uint32_t st = 0; st < l.c.states.size(); ++st) {
+    StateKind const kind{ l.c.states[st].kind };
+    if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+    scav_rect const box{ l.z.state[st] };
+    std::array<std::array<bool, 2>, 4> held{};  // per face, outbound then inbound
+    for (uint32_t t = 0; t < l.c.transitions.size(); ++t) {
+      scav_span const route{ l.r.route[t] };
+      if (route.len < 2) { continue; }
+      Transition const &tr{ l.c.transitions[t] };
+      for (uint32_t in = 0; in < 2; ++in) {
+        if (((in == 0) ? tr.src.v : tr.dst.v) != st) { continue; }
+        scav_point const at{ l.r.points[route.off + ((in == 0) ? 0 : (route.len - 1))] };
+        uint32_t face{ 3 };
+        if (at.x == box.x) {
+          face = 0;
+        } else if (at.x == (box.x + box.w)) {
+          face = 1;
+        } else if (at.y == box.y) {
+          face = 2;
+        }
+        held[face][in] = true;
+      }
+    }
+    uint32_t const a{ (box.w < box.h) ? 0U : 2U };  // the long faces
+    bool mixed{ false };
+    for (std::array<bool, 2> const &f : held) { mixed = mixed || (f[0] && f[1]); }
+    bool const split{ (held[a][0] && held[a + 1][0]) || (held[a][1] && held[a + 1][1]) };
+    bad += (mixed || split) ? 1U : 0U;
+  }
+  return bad;
+}
+
 // Counts route ends at a fork or join bar that are off its two long faces.
 uint32_t capped_branches(Laid const &l) {
   uint32_t capped{ 0 };
@@ -504,6 +540,16 @@ TEST_CASE("gauntlet: a fork's bar is used along its length, not at one point") {
       }
       CHECK(seats.size() >= 2);
     }
+  }
+}
+
+TEST_CASE(
+    "gauntlet: a fork or join bar is entered on one long face and left by the other") {
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("fork.scav", p, l);
+    CHECK(sideless_bars(l) == 0);
   }
 }
 
