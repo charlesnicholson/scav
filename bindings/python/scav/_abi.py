@@ -270,8 +270,8 @@ class scav_profile(ctypes.Structure):
         ("w_adjacency", ctypes.c_int32),
         ("w_label", ctypes.c_int32),
         ("w_label_near", ctypes.c_int32),
-        ("w_aspect", ctypes.c_int32),
         ("w_area", ctypes.c_int32),
+        ("w_canvas", ctypes.c_int32),
         ("w_crowding", ctypes.c_int32),
         ("w_length", ctypes.c_int32),
         ("w_transit_bends", ctypes.c_int32),
@@ -317,8 +317,8 @@ assert getattr(scav_profile, "w_excess_len").offset == 136
 assert getattr(scav_profile, "w_adjacency").offset == 140
 assert getattr(scav_profile, "w_label").offset == 144
 assert getattr(scav_profile, "w_label_near").offset == 148
-assert getattr(scav_profile, "w_aspect").offset == 152
-assert getattr(scav_profile, "w_area").offset == 156
+assert getattr(scav_profile, "w_area").offset == 152
+assert getattr(scav_profile, "w_canvas").offset == 156
 assert getattr(scav_profile, "w_crowding").offset == 160
 assert getattr(scav_profile, "w_length").offset == 164
 assert getattr(scav_profile, "w_transit_bends").offset == 168

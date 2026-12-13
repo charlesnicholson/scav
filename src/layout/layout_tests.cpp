@@ -1332,7 +1332,7 @@ constexpr std::array<char const *, 2> SCALE_PROFILES{ "readable", "compact" };
 constexpr std::array<char const *, 2> SCALE_ROUTERS{ "orthogonal", "straight" };
 
 // One row per cell, chart-major then profile then router: through_box, box_overlap,
-// bends, corridor, crossings, excess_len, adjacency, label, label_near, aspect, area.
+// bends, corridor, crossings, excess_len, adjacency, label, label_near, area, canvas.
 constexpr std::array<std::array<int64_t, 11>, 8> SCALE_PINNED{
   { { 0, 0, 2528, 0, 0, 1990520, 0, 0, 0, 2766634, 36433557408 },
     { 21624, 0, 3072, 46799624, 52960, 95675392, 0, 0, 0, 2766634, 36433557408 },
@@ -1408,7 +1408,7 @@ TEST_CASE("layout: both scale targets score to pinned terms, profile by router" 
         std::array<int64_t, 11> const got{ t.through_box, t.box_overlap, t.bends,
                                            t.corridor,    t.crossings,   t.excess_len,
                                            t.adjacency,   t.label,       t.label_near,
-                                           t.aspect,      t.area };
+                                           t.area,        t.canvas };
         REQUIRE(row < SCALE_PINNED.size());
         actual += "    { ";
         for (uint32_t i = 0; i < got.size(); ++i) {
@@ -2775,8 +2775,8 @@ TEST_CASE("layout: the corpus cost vector is committed, term by term and by shar
                                 t.adjacency,
                                 t.label,
                                 t.label_near,
-                                t.aspect,
                                 t.area,
+                                t.canvas,
                                 t.length,
                                 t.transit_bends,
                                 t.whitespace,

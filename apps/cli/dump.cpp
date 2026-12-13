@@ -284,22 +284,20 @@ void append_rect(std::string &out, scav_rect r) {
 
 // Tier-2 term names in CostTerms order, the order `cost_shares` returns.
 constexpr std::array<char const *, TIER2_TERMS> TERMS{
-  "bends",      "corridor",        "crossings",  "excess_len",
-  "adjacency",  "label",           "label_near", "aspect",
-  "area",       "crowding",        "length",     "transit_bends",
-  "whitespace", "backward_starts", "leaf_aspect"
+  "bends",  "corridor",      "crossings",  "excess_len",      "adjacency",
+  "label",  "label_near",    "area",       "canvas",          "crowding",
+  "length", "transit_bends", "whitespace", "backward_starts", "leaf_aspect"
 };
 
 // Per Tier-2 term, the power of the em it is divided by before weighting: 0 counts, 1
 // lengths, 2 areas.
-constexpr std::array<uint32_t, TIER2_TERMS> EM_POWER{ 0, 1, 0, 1, 0, 0, 1, 1,
+constexpr std::array<uint32_t, TIER2_TERMS> EM_POWER{ 0, 1, 0, 1, 0, 0, 1, 2,
                                                       2, 1, 1, 0, 2, 0, 1 };
 
 std::array<int64_t, TIER2_TERMS> term_values(CostTerms const &t) {
-  return { t.bends,      t.corridor,        t.crossings,  t.excess_len,
-           t.adjacency,  t.label,           t.label_near, t.aspect,
-           t.area,       t.crowding,        t.length,     t.transit_bends,
-           t.whitespace, t.backward_starts, t.leaf_aspect };
+  return { t.bends,  t.corridor,      t.crossings,  t.excess_len,      t.adjacency,
+           t.label,  t.label_near,    t.area,       t.canvas,          t.crowding,
+           t.length, t.transit_bends, t.whitespace, t.backward_starts, t.leaf_aspect };
 }
 
 // The profile values layout reads and the spacing it derives from them, parallel to
@@ -327,8 +325,8 @@ constexpr std::array<char const *, 45> PROFILE{ "em",
                                                 "w_adjacency",
                                                 "w_label",
                                                 "w_label_near",
-                                                "w_aspect",
                                                 "w_area",
+                                                "w_canvas",
                                                 "w_crowding",
                                                 "w_length",
                                                 "w_transit_bends",
@@ -376,8 +374,8 @@ std::array<int64_t, PROFILE.size()> profile_values(scav_profile const &p) {
            p.w_adjacency,
            p.w_label,
            p.w_label_near,
-           p.w_aspect,
            p.w_area,
+           p.w_canvas,
            p.w_crowding,
            p.w_length,
            p.w_transit_bends,

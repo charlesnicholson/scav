@@ -1544,7 +1544,7 @@
               "size": 4
             },
             {
-              "name": "w_aspect",
+              "name": "w_area",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1554,7 +1554,7 @@
               "size": 4
             },
             {
-              "name": "w_area",
+              "name": "w_canvas",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,

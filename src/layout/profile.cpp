@@ -14,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 21,
+  .profile_version = 22,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -53,8 +53,8 @@ constexpr scav_profile READABLE{
   .w_adjacency = 16,
   .w_label = 768,
   .w_label_near = 48,
-  .w_aspect = 2,
   .w_area = 1,
+  .w_canvas = 1,
   .w_crowding = 512,
   .w_length = 8,
   .w_transit_bends = 768,
@@ -79,7 +79,7 @@ constexpr scav_profile READABLE{
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 21,
+  .profile_version = 22,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,
@@ -116,8 +116,8 @@ constexpr scav_profile COMPACT{
   .w_adjacency = 16,
   .w_label = 768,
   .w_label_near = 48,
-  .w_aspect = 2,
   .w_area = 1,
+  .w_canvas = 1,
   .w_crowding = 512,
   .w_length = 8,
   .w_transit_bends = 768,
@@ -224,7 +224,7 @@ bool profile_validate(scav_profile const &p) {
            in_range(p.w_corridor, 0, 1024) && in_range(p.w_crossings, 0, 1024) &&
            in_range(p.w_excess_len, 0, 1024) && in_range(p.w_adjacency, 0, 1024) &&
            in_range(p.w_label, 0, 1024) && in_range(p.w_label_near, 0, 1024) &&
-           in_range(p.w_aspect, 0, 1024) && in_range(p.w_area, 0, 1024) &&
+           in_range(p.w_area, 0, 1024) && in_range(p.w_canvas, 0, 1024) &&
            in_range(p.w_crowding, 0, 1024) && in_range(p.w_length, 0, 1024) &&
            in_range(p.w_transit_bends, 0, 1024) && in_range(p.w_whitespace, 0, 1024) &&
            in_range(p.w_backward_starts, 0, 1024) && in_range(p.w_leaf_aspect, 0, 1024) &&

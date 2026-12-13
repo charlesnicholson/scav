@@ -121,7 +121,7 @@ TEST_CASE("cost: a straight route between two boxes costs its length and the cha
   CHECK(t.through_box == 0);
   CHECK(t.box_overlap == 0);
   CHECK(t.area == 400LL * 40);
-  CHECK(t.aspect == ((400LL * 10) - (40LL * 16)));
+  CHECK(t.canvas == 400LL * 200);  // 400 by 40 drawn, on a 2:1 canvas
 }
 
 namespace {
@@ -1408,8 +1408,8 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::corridor, 1) == int64_t{ p.w_corridor });
   CHECK(only(&CostTerms::excess_len, 1) == int64_t{ p.w_excess_len });
   CHECK(only(&CostTerms::label_near, 1) == int64_t{ p.w_label_near });
-  CHECK(only(&CostTerms::aspect, 1) == int64_t{ p.w_aspect });
   CHECK(only(&CostTerms::area, 1) == int64_t{ p.w_area });
+  CHECK(only(&CostTerms::canvas, 1) == int64_t{ p.w_canvas });
   CHECK(only(&CostTerms::crowding, 1) == int64_t{ p.w_crowding });
   CHECK(only(&CostTerms::length, 1) == int64_t{ p.w_length });
   CHECK(only(&CostTerms::transit_bends, 1) == int64_t{ p.w_transit_bends });
@@ -1422,6 +1422,8 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::length, em + 1) == (2 * int64_t{ p.w_length }));
   CHECK(only(&CostTerms::area, em * em) == int64_t{ p.w_area });
   CHECK(only(&CostTerms::area, (em * em) + 1) == (2 * int64_t{ p.w_area }));
+  CHECK(only(&CostTerms::canvas, em * em) == int64_t{ p.w_canvas });
+  CHECK(only(&CostTerms::canvas, (em * em) + 1) == (2 * int64_t{ p.w_canvas }));
   // The shipped `w_whitespace` is 0; these checks price it at 3.
   scav_profile priced{ p };
   priced.w_whitespace = 3;
@@ -1451,8 +1453,8 @@ TEST_CASE("cost: the shipped weights sum a hand-built term vector") {
   t.adjacency = 2;
   t.label = 4;
   t.label_near = 300;  // 2
-  t.aspect = 500;      // 3
   t.area = 100000;     // 3 em squared
+  t.canvas = 200000;   // 6 em squared
   t.length = 2000;     // 11
   t.transit_bends = 2;
   t.whitespace = 40000;  // 2 em squared
@@ -1460,8 +1462,8 @@ TEST_CASE("cost: the shipped weights sum a hand-built term vector") {
         ((int64_t{ p.w_bends } * 3) + (int64_t{ p.w_corridor } * 3) +
          (int64_t{ p.w_crossings } * 5) + (int64_t{ p.w_excess_len } * 6) +
          (int64_t{ p.w_adjacency } * 2) + (int64_t{ p.w_label } * 4) +
-         (int64_t{ p.w_label_near } * 2) + (int64_t{ p.w_aspect } * 3) +
-         (int64_t{ p.w_area } * 3) + (int64_t{ p.w_length } * 11) +
+         (int64_t{ p.w_label_near } * 2) + (int64_t{ p.w_area } * 3) +
+         (int64_t{ p.w_canvas } * 6) + (int64_t{ p.w_length } * 11) +
          (int64_t{ p.w_transit_bends } * 2) + (int64_t{ p.w_whitespace } * 2)));
   CHECK(cost_of(t, p).t2 == 7473 + (int64_t{ p.w_length } * 11) +
                                 (int64_t{ p.w_transit_bends } * 2) +
@@ -1478,14 +1480,14 @@ TEST_CASE("cost: an em of one grid unit leaves every length where it stood") {
   t.corridor = 400;
   t.excess_len = 1000;
   t.label_near = 300;
-  t.aspect = 500;
   t.area = 100000;
+  t.canvas = 500;
   t.length = 2000;
   t.whitespace = 40000;
   CHECK(cost_of(t, p).t2 ==
         ((int64_t{ p.w_corridor } * 400) + (int64_t{ p.w_excess_len } * 1000) +
-         (int64_t{ p.w_label_near } * 300) + (int64_t{ p.w_aspect } * 500) +
-         (int64_t{ p.w_area } * 100000) + (int64_t{ p.w_length } * 2000) +
+         (int64_t{ p.w_label_near } * 300) + (int64_t{ p.w_area } * 100000) +
+         (int64_t{ p.w_canvas } * 500) + (int64_t{ p.w_length } * 2000) +
          (int64_t{ p.w_whitespace } * 40000)));
 }
 
@@ -1691,8 +1693,8 @@ TEST_CASE("cost: a chart with no geometry columns scores as nothing") {
   CHECK(t.adjacency == 0);
   CHECK(t.label == 0);
   CHECK(t.label_near == 0);
-  CHECK(t.aspect == 0);
   CHECK(t.area == 0);
+  CHECK(t.canvas == 0);
   CHECK(t.through_box == 0);
   CHECK(t.box_overlap == 0);
   CHECK(cost_of(t, profile()).t2 == 0);
@@ -1756,8 +1758,8 @@ TEST_CASE("cost: a chart that was never laid out scores nothing") {
   CHECK(unlaid.adjacency == 0);
   CHECK(unlaid.label == 0);
   CHECK(unlaid.label_near == 0);
-  CHECK(unlaid.aspect == 0);
   CHECK(unlaid.area == 0);
+  CHECK(unlaid.canvas == 0);
   CHECK(unlaid.through_box == 0);
   CHECK(unlaid.box_overlap == 0);
   CHECK(cost_of(unlaid, profile()).t2 == 0);
@@ -1769,7 +1771,7 @@ TEST_CASE("cost: a chart that was never laid out scores nothing") {
   z.chart = { .x = 0, .y = 0, .w = 400, .h = 40 };
   CostTerms const routeless{ cost_terms(c, decompose(c), z, {}, {}, profile()) };
   CHECK(routeless.area == 0);
-  CHECK(routeless.aspect == 0);
+  CHECK(routeless.canvas == 0);
   CHECK(routeless.box_overlap == 0);
   CHECK(cost_of(routeless, profile()).t2 == 0);
 
@@ -1808,7 +1810,7 @@ TEST_CASE("cost: a route reaching past the points scores nothing") {
   CostTerms const past{ cost_terms(c, decompose(c), z, r, {}, profile()) };
   CHECK(past.bends == 0);
   CHECK(past.area == 0);
-  CHECK(past.aspect == 0);
+  CHECK(past.canvas == 0);
   CHECK(cost_of(past, profile()).t2 == 0);
 
   // With the correct span, the route scores normally.
@@ -1820,29 +1822,63 @@ TEST_CASE("cost: a route reaching past the points scores nothing") {
   CHECK(t.through_box == 0);
   CHECK(t.box_overlap == 0);
   CHECK(t.area == 400LL * 40);
-  CHECK(t.aspect == ((400LL * 10) - (40LL * 16)));
+  CHECK(t.canvas == 400LL * 200);
 }
 
-TEST_CASE("cost: a chart already at the desired ratio pays no aspect") {
+TEST_CASE("cost: area and canvas hold what is drawn, not the chart rect") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
-  build_state(c, root, "A", StateKind::Normal, {});
-  scav_profile const p{ profile() };
-
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
+  build_trans(c, a, b, TransKind::Default, {});
   SizedLayout z{ blank(c) };
-  z.chart = { .x = 0, .y = 0, .w = 16 * 40, .h = 10 * 40 };
-  CostTerms const fitting{ cost_terms(c, decompose(c), z, {}, {}, p) };
-  CHECK(fitting.aspect == 0);
-  CHECK(fitting.area == ((16LL * 40) * (10LL * 40)));
+  z.state[a.v] = { .x = 100, .y = 100, .w = 100, .h = 100 };
+  z.state[b.v] = { .x = 300, .y = 100, .w = 100, .h = 100 };
+  z.chart = { .x = 0, .y = 0, .w = 1000, .h = 1000 };  // room nothing is drawn in
+  Routes r{ routes_of(c, { { { .x = 200, .y = 150 }, { .x = 300, .y = 150 } } }) };
+  // 300 by 100 drawn, wider than 2:1: the canvas is 300 by 150.
+  CostTerms t{ cost_terms(c, decompose(c), z, r, {}, profile()) };
+  CHECK(t.area == 300LL * 100);
+  CHECK(t.canvas == 300LL * 150);
 
-  // One grid unit wider adds `dar_den` to `aspect`; aspect converts to ems and area to
-  // ems squared before weighting.
-  z.chart.w += 1;
-  CostTerms const off{ cost_terms(c, decompose(c), z, {}, {}, p) };
-  CHECK(off.aspect == p.dar_den);
-  int64_t const em{ p.font_size_grid };
-  CHECK(cost_of(off, p).t2 == ((int64_t{ p.w_aspect } * ceil_div(off.aspect, em)) +
-                               (int64_t{ p.w_area } * ceil_div(off.area, em * em))));
+  // A route dipping below the boxes extends both to 300 by 300.
+  r = routes_of(c,
+                { { { .x = 150, .y = 200 },
+                    { .x = 150, .y = 400 },
+                    { .x = 350, .y = 400 },
+                    { .x = 350, .y = 200 } } });
+  t = cost_terms(c, decompose(c), z, r, {}, profile());
+  CHECK(t.area == 300LL * 300);
+  CHECK(t.canvas == 300LL * 300);
+
+  // A label above them extends the box to 300 by 400, taller than wide: a 400 square.
+  r.placed = { { .x = 200, .y = 0, .w = 50, .h = 20 } };
+  t = cost_terms(c, decompose(c), z, r, {}, profile());
+  CHECK(t.area == 300LL * 400);
+  CHECK(t.canvas == 400LL * 400);
+
+  // A dead state is not drawn.
+  c.states[b.v].live = 0;
+  t = cost_terms(c, decompose(c), z, routes_of(c, { {} }), {}, profile());
+  CHECK(t.area == 100LL * 100);
+  CHECK(t.canvas == 100LL * 100);
+}
+
+TEST_CASE("cost: the canvas is the drawn box widened to square or heightened to 2:1") {
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  SizedLayout z{ blank(c) };
+  auto const canvas = [&](int32_t w, int32_t h) {
+    z.state[a.v] = { .x = 0, .y = 0, .w = w, .h = h };
+    return cost_terms(c, decompose(c), z, routes_of(c, {}), {}, profile()).canvas;
+  };
+  CHECK(canvas(200, 200) == 200LL * 200);
+  CHECK(canvas(300, 200) == 300LL * 200);
+  CHECK(canvas(400, 200) == 400LL * 200);
+  CHECK(canvas(500, 200) == 500LL * 250);  // as if 250 tall
+  CHECK(canvas(200, 300) == 300LL * 300);  // as if 300 wide
+  CHECK(canvas(201, 100) == (201LL * 201) / 2);
 }
 
 namespace {
@@ -1907,11 +1943,6 @@ TEST_CASE("cost: whitespace is a composite's hole less its children's rects") {
   k.c.submachines[k.inner.v].live = 0;
   CHECK(composite_terms(k, tight, p).whitespace == 0);
   k.c.submachines[k.inner.v].live = 1;
-
-  // Whitespace is capped at the chart's area.
-  SizedLayout small{ tight };
-  small.chart = { .x = 0, .y = 0, .w = 10, .h = 10 };
-  CHECK(composite_terms(k, small, p).whitespace == 100);
 }
 
 TEST_CASE("cost: a padded composite costs more than the same composite tight") {
@@ -1919,12 +1950,12 @@ TEST_CASE("cost: a padded composite costs more than the same composite tight") {
   scav_profile p{ profile() };
   REQUIRE(p.font_size_grid == 192);  // the ceilings below divide by this em
   p.w_whitespace = 1;
+  p.w_area = 0;  // the padding grows the drawn box
   CostTerms const tight{ composite_terms(k, composite_sizing(k, 240, 130), p) };
   CostTerms const padded{ composite_terms(k, composite_sizing(k, 440, 330), p) };
   CHECK(padded.whitespace > tight.whitespace);
-  REQUIRE(padded.area == tight.area);
-  REQUIRE(padded.aspect == tight.aspect);
-  // Same chart rect and route: the difference is whitespace, 1 em squared against 3.
+  REQUIRE(padded.canvas == tight.canvas);  // both wider than 2:1 with Leaf
+  // Same canvas and route: the difference is whitespace, 1 em squared against 3.
   CHECK(cost_of(tight, p).t2 < cost_of(padded, p).t2);
   CHECK((cost_of(padded, p).t2 - cost_of(tight, p).t2) == 2);
 }
@@ -2784,9 +2815,35 @@ CostTerms terms(Chart const &c,
                 scav_profile const &p) {
   CostTerms t;
   if (!geometry_complete(c, z, r)) { return t; }
-  t.aspect = (Wide{ z.chart.w } * p.dar_den) - (Wide{ z.chart.h } * p.dar_num);
-  if (t.aspect < 0) { t.aspect = -t.aspect; }
-  t.area = Wide{ z.chart.w } * z.chart.h;
+  // The box of the live states, every route point and every placed box.
+  std::vector<scav_rect> marks;
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if (c.states[st].live != 0) { marks.push_back(z.state[st]); }
+  }
+  for (scav_span const &span : r.route) {
+    for (uint32_t k = 0; k < span.len; ++k) {
+      scav_point const at{ r.points[span.off + k] };
+      marks.push_back({ .x = at.x, .y = at.y, .w = 0, .h = 0 });
+    }
+  }
+  for (scav_rect const &box : r.placed) { marks.push_back(box); }
+  if (!marks.empty()) {
+    Wide x0{ marks[0].x };
+    Wide y0{ marks[0].y };
+    Wide x1{ x0 };
+    Wide y1{ y0 };
+    for (scav_rect const &box : marks) {
+      x0 = imin(x0, Wide{ box.x });
+      y0 = imin(y0, Wide{ box.y });
+      x1 = imax(x1, Wide{ box.x } + box.w);
+      y1 = imax(y1, Wide{ box.y } + box.h);
+    }
+    Wide const w{ x1 - x0 };
+    Wide const h{ y1 - y0 };
+    t.area = w * h;
+    // As if square when taller than wide, as if 2:1 when wider than that.
+    t.canvas = (h > w) ? (h * h) : (w > (2 * h)) ? ((w * w) / 2) : (w * h);
+  }
 
   // Each live state's rect charged to its region's owner by the parent link; a composite
   // is a live owner of a live region.
@@ -2812,7 +2869,6 @@ CostTerms terms(Chart const &c,
     Wide const hole{ Wide{ b.w } * imax(bottom - top, Wide{ 0 }) };
     t.whitespace += imax(hole - held[st], Wide{ 0 });
   }
-  t.whitespace = imin(t.whitespace, t.area);
 
   PodVector<Piece> pieces;
   PodVector<uint32_t> crossings_of(c.transitions.size(), 0);
@@ -3015,14 +3071,14 @@ constexpr uint32_t TERMS{ 19 };
 
 std::array<int64_t, TERMS> terms_of(CostTerms const &t) {
   return { t.bends,    t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
-           t.label,    t.label_near,    t.aspect,         t.area,        t.crowding,
+           t.label,    t.label_near,    t.area,           t.canvas,      t.crowding,
            t.length,   t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
            t.vanished, t.flush,         t.through_region, t.label_far };
 }
 
 constexpr std::array<char const *, TERMS> TERM_NAMES{
   "bends",    "corridor",      "crossings",      "excess_len",  "adjacency",
-  "label",    "label_near",    "aspect",         "area",        "crowding",
+  "label",    "label_near",    "area",           "canvas",      "crowding",
   "length",   "transit_bends", "whitespace",     "through_box", "box_overlap",
   "vanished", "flush",         "through_region", "label_far"
 };
@@ -3444,12 +3500,6 @@ TEST_CASE("cost: a stop ends the count once the Tier 2 terms but the labels' rea
   CostTerms const all{ cost_terms(ctx, c, g, z, r, {}, p, nullptr, nullptr, &high) };
   CHECK_FALSE(high.stopped);
   CHECK(first_difference(all, whole).empty());
-
-  // Without aspect the same stop is not reached.
-  REQUIRE(whole.aspect > 0);
-  CostStop flat{ .t2 = t2, .aspect = false };
-  (void)cost_terms(ctx, c, g, z, r, {}, p, nullptr, nullptr, &flat);
-  CHECK_FALSE(flat.stopped);
 }
 
 TEST_CASE("cost: a context built once scores every candidate as one built for it") {
@@ -3621,6 +3671,7 @@ TEST_CASE("cost bound: area, length and bends of two boxes, and a named face") {
 
   CostTerms const t{ cost_bound(two.c, two.g, two.bends, two.z, {}, p, clear, ANY_FACE) };
   CHECK(t.area == 400LL * 1000);
+  CHECK(t.canvas == 1000LL * 1000);  // taller than wide: a square
   CHECK(t.length == 200 + 200);
   CHECK(t.bends == 1);
   CHECK(cost_of(t, p).t0_violations == 0);

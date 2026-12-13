@@ -307,8 +307,9 @@ struct CostTerms {
   // Per placed box: its gap to its own route plus its height, less its gap to the
   // nearest other route, when positive.
   int64_t label_near{ 0 };
-  int64_t aspect{ 0 };  // |w * dar_den - h * dar_num| of the root bounding box
-  int64_t area{ 0 };    // the root bounding box
+  int64_t area{ 0 };  // the box holding the live states, routes and placed boxes
+  // The smallest box, from square to twice as wide as tall, holding that box.
+  int64_t canvas{ 0 };
   // Per pair of different transitions' parallel segments that overlap along their axis
   // and lie closer than an em but not collinear: `along * (em - apart) / em`.
   int64_t crowding{ 0 };

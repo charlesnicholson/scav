@@ -69,11 +69,10 @@ struct CostContext {
 
 CostContext cost_context(Chart const &c, SplitGraph const &g);
 
-// Where `cost_terms` may stop: once its Tier 2 terms less the labels', with aspect only
-// where `aspect`, reach `t2`, it sets `stopped` and counts no more.
+// Where `cost_terms` may stop: once its Tier 2 terms less the labels' reach `t2`, it sets
+// `stopped` and counts no more.
 struct CostStop {
   int64_t t2{ 0 };
-  bool aspect{ true };
   bool stopped{ false };
 };
 

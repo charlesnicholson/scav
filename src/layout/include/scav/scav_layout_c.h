@@ -98,8 +98,8 @@ typedef struct {
   int32_t w_adjacency;
   int32_t w_label;
   int32_t w_label_near;
-  int32_t w_aspect;
   int32_t w_area;
+  int32_t w_canvas;
   int32_t w_crowding;
   int32_t w_length;
   int32_t w_transit_bends;

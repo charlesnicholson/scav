@@ -641,6 +641,45 @@ bool in_transit(Chart const &c,
 
 Wide area_of(scav_rect const &r) { return Wide{ r.w } * r.h; }
 
+// The width and height of the box holding the live states and, where `r`, the routes and
+// placed boxes; zero when nothing is drawn.
+std::array<Wide, 2> drawn_box(Chart const &c, SizedLayout const &z, Routes const *r) {
+  bool any{ false };
+  Wide x0{ 0 };
+  Wide y0{ 0 };
+  Wide x1{ 0 };
+  Wide y1{ 0 };
+  auto const cover = [&](Wide ax, Wide ay, Wide bx, Wide by) {
+    x0 = any ? imin(x0, ax) : ax;
+    y0 = any ? imin(y0, ay) : ay;
+    x1 = any ? imax(x1, bx) : bx;
+    y1 = any ? imax(y1, by) : by;
+    any = true;
+  };
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if (c.states[st].live == 0) { continue; }
+    scav_rect const &b{ z.state[st] };
+    cover(b.x, b.y, Wide{ b.x } + b.w, Wide{ b.y } + b.h);
+  }
+  if (r != nullptr) {
+    for (scav_span const &span : r->route) {
+      for (uint32_t k = 0; k < span.len; ++k) {
+        scav_point const at{ r->points[span.off + k] };
+        cover(at.x, at.y, at.x, at.y);
+      }
+    }
+    for (scav_rect const &b : r->placed) {
+      cover(b.x, b.y, Wide{ b.x } + b.w, Wide{ b.y } + b.h);
+    }
+  }
+  return { x1 - x0, y1 - y0 };
+}
+
+// The area of the smallest box, from square to twice as wide as tall, holding `box`.
+Wide canvas_of(std::array<Wide, 2> const &box) {
+  return imax(imax(box[0] * box[1], (box[0] * box[0]) / 2), box[1] * box[1]);
+}
+
 // Per live leaf `Normal` state, the long side's excess of its box past its box's before
 // seats floored it, floored at zero; nothing where `z` holds no extents before seats.
 Wide leaf_aspect_of(Chart const &c, SizedLayout const &z) {
@@ -662,8 +701,8 @@ Wide leaf_aspect_of(Chart const &c, SizedLayout const &z) {
 }
 
 // Per live composite, the hole between its bands inside its padding less its live
-// children's rects and its loop room, floored at zero; the sum capped at `chart`.
-Wide whitespace_of(Chart const &c, SizedLayout const &z, Wide chart) {
+// children's rects and its loop room, floored at zero.
+Wide whitespace_of(Chart const &c, SizedLayout const &z) {
   Wide total{ 0 };
   for (uint32_t st = 0; st < c.states.size(); ++st) {
     if (c.states[st].live == 0) { continue; }
@@ -692,7 +731,7 @@ Wide whitespace_of(Chart const &c, SizedLayout const &z, Wide chart) {
     if (st < z.loop.size()) { held += area_of(z.loop[st]); }
     total += imax((imax(w, Wide{ 0 }) * imax(h, Wide{ 0 })) - held, Wide{ 0 });
   }
-  return imin(total, chart);
+  return total;
 }
 
 // A grid over the rects' bounds, about one cell per rect.
@@ -1371,11 +1410,11 @@ CostTerms cost_terms(CostContext const &ctx,
                     .any = (party != nullptr) || (charge != nullptr) };
   };
   if (!geometry_complete(c, z, r)) { return t; }
-  t.aspect = (Wide{ z.chart.w } * p.dar_den) - (Wide{ z.chart.h } * p.dar_num);
-  if (t.aspect < 0) { t.aspect = -t.aspect; }
-  t.area = area_of(z.chart);
+  std::array<Wide, 2> const drawn{ drawn_box(c, z, &r) };
+  t.area = drawn[0] * drawn[1];
+  t.canvas = canvas_of(drawn);
   Scratch &sc{ scratch() };
-  t.whitespace = whitespace_of(c, z, t.area);
+  t.whitespace = whitespace_of(c, z);
   t.leaf_aspect = leaf_aspect_of(c, z);
   // Every route segment once; transition `tr`'s pieces are `first[tr]..first[tr + 1]`.
   PodVector<Piece> &pieces{ sc.pieces };
@@ -1478,9 +1517,7 @@ CostTerms cost_terms(CostContext const &ctx,
   }
   t.adjacency = adjacency_of(c, g, z, p);
   if (stop != nullptr) {
-    CostTerms counted{ t };
-    if (!stop->aspect) { counted.aspect = 0; }
-    stop->stopped = cost_of(counted, p).t2 >= stop->t2;
+    stop->stopped = cost_of(t, p).t2 >= stop->t2;
     if (stop->stopped) { return t; }
   }
 
@@ -1696,8 +1733,10 @@ CostTerms cost_bound(Chart const &c,
                      PodVector<int32_t> *per_trans) {
   CostTerms t;
   if (per_trans != nullptr) { per_trans->assign(c.transitions.size(), 0); }
-  t.area = area_of(z.chart);
-  t.whitespace = (p.w_whitespace != 0) ? whitespace_of(c, z, t.area) : 0;
+  std::array<Wide, 2> const drawn{ drawn_box(c, z, nullptr) };
+  t.area = drawn[0] * drawn[1];
+  t.canvas = canvas_of(drawn);
+  t.whitespace = (p.w_whitespace != 0) ? whitespace_of(c, z) : 0;
   t.leaf_aspect = leaf_aspect_of(c, z);
   t.adjacency = adjacency_of(c, g, z, p);
   bool const rectilinear{ router.rectilinear() };
@@ -1841,8 +1880,8 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_adjacency } * t.adjacency,
            Wide{ p.w_label } * t.label,
            Wide{ p.w_label_near } * ceil_div(t.label_near, em),
-           Wide{ p.w_aspect } * ceil_div(t.aspect, em),
            Wide{ p.w_area } * ceil_div(t.area, em2),
+           Wide{ p.w_canvas } * ceil_div(t.canvas, em2),
            Wide{ p.w_crowding } * ceil_div(t.crowding, em),
            Wide{ p.w_length } * ceil_div(t.length, em),
            Wide{ p.w_transit_bends } * t.transit_bends,

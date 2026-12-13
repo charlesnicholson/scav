@@ -1100,23 +1100,14 @@ std::atomic<uint64_t> test_route_bound_checked{ 0 };
 std::atomic<uint64_t> test_route_bound_mismatches{ 0 };
 #endif
 
-// True when every path box fits `chart`; a placed box then lies inside it.
-bool labels_fit(scav_spaces const &s, scav_rect const &chart) {
-  for (uint32_t i = 0; (s.path_box != nullptr) && (i < s.n_path_box); ++i) {
-    if ((s.path_box[i].w > chart.w) || (s.path_box[i].h > chart.h)) { return false; }
-  }
-  return true;
-}
-
-// Without `labelled`, scores a candidate routed unlabelled as a lower bound on its cost:
-// label terms unpriced, the chart at its least extent.
+// Scores a candidate; one routed unlabelled scores a lower bound on its cost, its label
+// terms and boxes unpriced.
 Scored scored_of(Chart const &c,
                  SplitGraph const &g,
                  CostContext const &scoring,
                  scav_spaces const &s,
                  scav_profile const &objective,
                  Candidate const &cand,
-                 bool labelled = true,
                  int64_t stop_at = -1) {  // 0 or more: stop once Tier 2 reaches it
   Scored out;
   if (!cand.viable) { return out; }
@@ -1129,20 +1120,17 @@ Scored scored_of(Chart const &c,
     out.degraded = true;
     return out;
   }
-  // A bound zeroes aspect while a path box could still grow the chart.
-  bool const aspect{ labelled || labels_fit(s, cand.sized_chart) };
-  CostStop stop{ .t2 = stop_at, .aspect = aspect };
-  CostTerms terms{ cost_terms(scoring,
-                              c,
-                              g,
-                              cand.sized,
-                              cand.routes,
-                              s,
-                              objective,
-                              nullptr,
-                              nullptr,
-                              (stop_at >= 0) ? &stop : nullptr) };
-  if (!aspect) { terms.aspect = 0; }
+  CostStop stop{ .t2 = stop_at };
+  CostTerms const terms{ cost_terms(scoring,
+                                    c,
+                                    g,
+                                    cand.sized,
+                                    cand.routes,
+                                    s,
+                                    objective,
+                                    nullptr,
+                                    nullptr,
+                                    (stop_at >= 0) ? &stop : nullptr) };
   if (stop.stopped) {
     out.cost = { .t0_violations = 0, .t1_hints = 0, .t2 = cost_of(terms, objective).t2 };
     out.stopped = true;
@@ -1285,9 +1273,10 @@ void check_route_bound(Chart const &c,
     CostTerms const t{ cost_terms(scoring, c, g, cand.sized, cand.routes, s, objective) };
     Cost const cost{ cost_of(t, objective) };
     holds = (cost.t0_violations != 0) ||
-            ((t.area >= bound.area) && (t.whitespace >= bound.whitespace) &&
-             (t.adjacency >= bound.adjacency) && (t.length >= bound.length) &&
-             (t.bends >= bound.bends) && (cost.t2 >= cost_of(bound, objective).t2));
+            ((t.area >= bound.area) && (t.canvas >= bound.canvas) &&
+             (t.whitespace >= bound.whitespace) && (t.adjacency >= bound.adjacency) &&
+             (t.length >= bound.length) && (t.bends >= bound.bends) &&
+             (cost.t2 >= cost_of(bound, objective).t2));
     for (uint32_t tr = 0; (cost.t0_violations == 0) && (tr < shares.size()); ++tr) {
       holds = holds && (static_cast<int64_t>(route_turns(cand.routes, tr)) >= shares[tr]);
     }
@@ -1520,8 +1509,7 @@ Scored score_memoized(Chart const &c,
     table.release(use.entry, labels, stop.reached);
     return out;
   }
-  out =
-      scored_of(c, g, scoring, s, objective, cand, labels, stops ? memo.incumbent.t2 : -1);
+  out = scored_of(c, g, scoring, s, objective, cand, stops ? memo.incumbent.t2 : -1);
 #ifdef SCAV_TESTING
   if (test_route_bound_verify && bounded) {
     check_route_bound(c, g, scoring, s, objective, cand, bound, shares);
@@ -1633,7 +1621,7 @@ Scored score_move(Chart const &c,
                        &pins,
                        { .reuse = reuse },
                        labels);
-      Scored const want{ scored_of(c, g, scoring, s, objective, fresh, labels) };
+      Scored const want{ scored_of(c, g, scoring, s, objective, fresh) };
       bool const holds{ !want.viable || want.inflated || want.degraded ||
                         !cost_less(want.cost, out.cost) };
       ScopedLock const held{ test_route_bound_lock };
@@ -1657,7 +1645,7 @@ Scored score_move(Chart const &c,
                        &pins,
                        { .reuse = reuse },
                        false);
-      Scored const want{ scored_of(c, g, scoring, s, objective, fresh, false) };
+      Scored const want{ scored_of(c, g, scoring, s, objective, fresh) };
       bool const holds{ !want.viable || want.inflated || want.degraded ||
                         !cost_less(want.cost, out.cost) };
       ScopedLock const held{ test_route_bound_lock };
@@ -1682,7 +1670,7 @@ Scored score_move(Chart const &c,
                        &pins,
                        { .reuse = reuse },
                        labelled);
-      Scored const want{ scored_of(c, g, scoring, s, objective, fresh, labelled) };
+      Scored const want{ scored_of(c, g, scoring, s, objective, fresh) };
       if ((want.viable != out.viable) || (want.inflated != out.inflated) ||
           (want.degraded != out.degraded) ||
           (want.viable && !want.inflated && !want.degraded &&
@@ -1695,7 +1683,7 @@ Scored score_move(Chart const &c,
     return out;
   }
   if (!shortcut) {
-    Scored const out{ scored_of(c, g, scoring, s, objective, whole(), labels) };
+    Scored const out{ scored_of(c, g, scoring, s, objective, whole()) };
     if (routed != nullptr) { *routed = { .cand = &sc.whole }; }
     return out;
   }
@@ -1714,7 +1702,7 @@ Scored score_move(Chart const &c,
                    &pins,
                    { .reuse = reuse, .from = from, .scratch = &sc.keep },
                    labels);
-  Scored const out{ scored_of(c, g, scoring, s, objective, cand, labels) };
+  Scored const out{ scored_of(c, g, scoring, s, objective, cand) };
 #ifdef SCAV_TESTING
   {
     ScopedLock const held{ test_prefix_lock };
@@ -1722,7 +1710,7 @@ Scored score_move(Chart const &c,
   }
   if (test_prefix_verify) {
     Candidate const &full{ whole() };
-    Scored const want{ scored_of(c, g, scoring, s, objective, full, labels) };
+    Scored const want{ scored_of(c, g, scoring, s, objective, full) };
     if (!same_scored(want, out) || !same_candidate(full, cand)) {
       ScopedLock const held{ test_prefix_lock };
       ++test_prefix_mismatches;

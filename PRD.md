@@ -655,8 +655,8 @@ Area is under 2^40 before division, so fifteen terms at weights up to 2^10 stay 
 | `adjacency` | legs joining concurrent submachines that are not adjacent, fork and join excluded (§8.8) | count |
 | `label` | overlapping label pairs, and labels over a band or divider of a state enclosing both ends | count |
 | `label_near` | per label, `max(0, own gap + box height − nearest foreign gap)` | em |
-| `aspect` | `|w × dar_den − h × dar_num|` of the chart, against the profile's target aspect | em |
-| `area` | the chart's bounding box | em² |
+| `area` | the box holding the drawn states, routes and labels | em² |
+| `canvas` | that box widened to square, or heightened to 2:1, whichever it lacks | em² |
 | `transit_bends` | bends inside a state the route only passes through | count |
 | `whitespace` | per composite, its interior less its children | em² |
 | `backward_starts` | start arrows against the reading direction, in quarter bends: up 1, left 4 | count |
@@ -670,6 +670,7 @@ Reasons behind the less obvious terms:
 - `backward_starts`: a start dot below its state reads as the start of the flow beneath it; one to its right turns the row to read right to left, so it costs four times as much.
 - `leaf_aspect` prices only the growth seats add (§8.6). `whitespace` has weight 0: no weight tightened a composite without trading terms a reader sees.
 - `area` has the smallest weight, because minimising it directly gives crammed drawings with snaking edges.
+- `canvas` is the box a reader views the drawing in. A drawing taller than wide, or wider than 2:1, leaves the rest of a screen empty, so that space is priced as area too. Within that range it equals `area`, so both weigh space a reader sees.
 - `excess_len` pulls against area: a compact drawing forces detours, so pricing detours rewards sprawl.
 
 `label` and `label_near` are zero without space requests, since nothing is placed (§8.14). Ordering's crossing count, inversions within one rank gap of one frame (one submachine's drawing area), is not interchangeable with Tier 2's count over the routed chart; a decision taken on the first should be checked against the second.
