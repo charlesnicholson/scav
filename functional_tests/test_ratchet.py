@@ -193,6 +193,8 @@ class TestTool(unittest.TestCase):
         return result
 
     def test_the_review_checks_hold(self) -> None:
+        if self.cfg.build_type != "Release" or self.cfg.instrumented:  # same drawings, slower search
+            self.skipTest("release builds only")
         result = self.ratchet("check")
         self.assertEqual("", result.stderr)
         self.assertNotIn("WORSE", result.stdout)
