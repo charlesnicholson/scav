@@ -103,6 +103,13 @@ void order_submachines(SubmachineOrders &o,
                        uint32_t threads,
                        SearchPins const &pins);
 
+// Whether `pin` puts a one-leg start arrow's arrival on its state's leading cross face
+// under `sub_down`, which seats the initial across the ranks from its state.
+bool seats_across(Chart const &c,
+                  SplitGraph const &g,
+                  PodVector<uint8_t> const &sub_down,
+                  EndPin const &pin);
+
 // Crossings between two adjacent ranks: inversions of the south positions in north order.
 uint64_t rank_crossings(PodVector<uint32_t> const &south_positions);
 

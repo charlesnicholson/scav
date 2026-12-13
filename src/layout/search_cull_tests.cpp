@@ -533,8 +533,8 @@ TEST_CASE("search: kicks stacked after a round's pick rank by cost plus jitter")
 }
 
 TEST_CASE("search: a jitter seed draws one drawing at every thread count") {
-  // A seed breaks near-ties the same way on any thread; seed 1 moves estop and kiln.
-  char const *const chart{ scav::test::corpus_exhaustive() ? "kiln.scav" : "estop.scav" };
+  // A seed breaks near-ties the same way on any thread; seed 1 moves brew and kiln.
+  char const *const chart{ scav::test::corpus_exhaustive() ? "kiln.scav" : "brew.scav" };
   for (bool const cull : { false, true }) {
     CAPTURE(cull);
     scav_profile p{ cull ? culled() : full() };
@@ -630,14 +630,14 @@ TEST_CASE("search: kick_outward 0 ends each kick's search in the frame it kicked
 
 TEST_CASE("search: kick_rounds caps the kick rounds of a row") {
   std::vector<uint32_t> const free{ kicks_by_round(
-      outline("gauntlet/mixed.scav", one_row())) };
+      outline("gauntlet/corner.scav", one_row())) };
   REQUIRE(free.size() > 2);
   for (int32_t const cap : { 1, 2 }) {
     CAPTURE(cap);
     scav_profile p{ one_row() };
     p.kick_rounds = cap;
     std::vector<uint32_t> const capped{ kicks_by_round(
-        outline("gauntlet/mixed.scav", p)) };
+        outline("gauntlet/corner.scav", p)) };
     CHECK(capped.size() == static_cast<size_t>(cap));
     // The rounds run are the uncapped run's first rounds.
     CHECK(std::equal(capped.begin(), capped.end(), free.begin()));

@@ -86,9 +86,10 @@ struct FrameScratch {
   PodVector<uint32_t> lanes;        // boundaries x components, row-major
   PodVector<uint32_t> spanning;     // -> edges, labelled across several boundaries
   PodVector<OrderEdge> flat;        // edges into a cross-border port, held out
+  PodVector<OrderEdge> beside;      // initials' edges seated across, held out
   PodVector<uint8_t> fixed;         // parallel to edges; 1 = oriented by an end pin
   PodVector<uint32_t> flips;        // -> edges, an initial's reversed by a pin
-  PodVector<uint8_t> extreme;       // parallel to nodes; 1 first in its rank, 2 last
+  PodVector<uint8_t> extreme;       // parallel to nodes; 1 first, 2 last, 3 unranked
 
   // The helpers' working buffers; each sizes what it reads before reading it.
   struct Visit {
@@ -126,7 +127,7 @@ FrameScratch &frame_scratch(Chart const &c, SplitGraph const &g) {
 struct CallScratch {
   PodVector<uint32_t> seg_count, seg_off, frame_segs, fill, global;
   PodVector<int32_t> seg_label;
-  PodVector<uint8_t> cut, pre_reversed, sided;
+  PodVector<uint8_t> cut, pre_reversed, sided, across;
   std::vector<FrameOrder> frames;
 };
 
@@ -441,7 +442,7 @@ void chain_long_edges(Frame &f, PodVector<uint8_t> const &cut, FrameScratch &sc)
 }
 
 // Rank buckets in node order; an `extreme` node goes first (1) or last (2) and no sweep
-// moves it.
+// moves it, or is left out (3).
 void bucket_ranks(Frame &f, PodVector<uint8_t> const &extreme) {
   if (f.nodes.empty()) {
     f.ranks.clear();
@@ -721,6 +722,47 @@ void initials_outside(Chart const &c, Frame &f) {
   }
 }
 
+// Moves out of `f.edges` into `beside` each edge `across` marks whose initial enters a
+// state, and gives the initial its state's rank.
+void seat_across(Chart const &c,
+                 Frame &f,
+                 PodVector<uint8_t> const &across,
+                 PodVector<OrderEdge> &beside) {
+  auto const initial = [&](uint32_t v) {
+    return (f.nodes[v].kind == OrderKind::State) &&
+           (c.states[f.nodes[v].subject].kind == StateKind::Initial);
+  };
+  uint32_t kept{ 0 };
+  for (OrderEdge const &e : f.edges) {
+    uint32_t const dot{ initial(e.src) ? e.src : e.dst };
+    uint32_t const target{ (dot == e.src) ? e.dst : e.src };
+    if ((across[e.segment] == 0) || !initial(dot) ||
+        (f.nodes[target].kind != OrderKind::State)) {
+      f.edges[kept++] = e;
+      continue;
+    }
+    f.nodes[dot].rank = f.nodes[target].rank;
+    beside.push_back(e);
+  }
+  f.edges.resize(kept);
+}
+
+// Puts each `beside` edge's initial just before its state in their rank, and returns the
+// edge to `f.edges`.
+void place_across(Chart const &c, Frame &f, PodVector<OrderEdge> const &beside) {
+  for (OrderEdge const &e : beside) {
+    bool const at_src{ (f.nodes[e.src].kind == OrderKind::State) &&
+                       (c.states[f.nodes[e.src].subject].kind == StateKind::Initial) };
+    uint32_t const dot{ at_src ? e.src : e.dst };
+    uint32_t const target{ at_src ? e.dst : e.src };
+    PodVector<uint32_t> &bucket{ f.ranks[f.nodes[target].rank] };
+    uint32_t const at{ f.nodes[target].pos };
+    bucket.insert(bucket.begin() + at, dot);
+    for (uint32_t i = at; i < bucket.size(); ++i) { f.nodes[bucket[i]].pos = i; }
+    f.edges.push_back(e);
+  }
+}
+
 // Renumbers ranks onto those that still hold a node, keeping their order.
 void squeeze_ranks(Frame &f, FrameScratch &sc) {
   uint32_t top{ 0 };
@@ -837,6 +879,20 @@ void rank_derived(Frame &f,
 }
 
 }  // namespace
+
+bool seats_across(Chart const &c,
+                  SplitGraph const &g,
+                  PodVector<uint8_t> const &sub_down,
+                  EndPin const &pin) {
+  if ((pin.trans.v >= g.trans_segments.size()) || (pin.end != 1) || (pin.leg != 0) ||
+      (g.trans_segments[pin.trans.v].len != 1) ||
+      (c.states[c.transitions[pin.trans.v].src.v].kind != StateKind::Initial)) {
+    return false;
+  }
+  SplitSegment const &seg{ g.segments[g.trans_segments[pin.trans.v].off] };
+  return (seg.dst_port == INVALID) && (seg.frame.v < sub_down.size()) &&
+         (pin.face == ((sub_down[seg.frame.v] != 0) ? 0U : 2U));
+}
 
 uint32_t label_segment(Chart const &c, SplitGraph const &g, uint32_t t) {
   if (t < g.trans_label.size()) { return g.trans_label[t]; }
@@ -989,6 +1045,16 @@ void order_submachines(SubmachineOrders &o,
     sided[seg] = static_cast<uint8_t>(pin.face + 1);
   }
 
+  // Per segment, 1 where an end pin puts a one-leg start arrow's arrival on its state's
+  // leading cross face.
+  PodVector<uint8_t> &across{ cs.across };
+  across.clear();
+  for (EndPin const &pin : pins.ends) {
+    if (!seats_across(c, g, o.sub_down, pin)) { continue; }
+    if (across.empty()) { across.assign(g.segments.size(), 0); }
+    across[g.trans_segments[pin.trans.v].off] = 1;
+  }
+
   // A pinned side against the frame: 1 or 2 for the leading or trailing cross border, and
   // likewise for a rank border in `lead_side`.
   auto const cross_side = [&](uint32_t seg, uint32_t m) -> uint8_t {
@@ -1117,7 +1183,10 @@ void order_submachines(SubmachineOrders &o,
           key.push_back(e.dst);
           key.push_back(e.segment);
         }
-        uint32_t const reversed{ pre_reversed.empty() ? 0U : pre_reversed[e.segment] };
+        uint32_t const reversed{
+          (pre_reversed.empty() ? 0U : pre_reversed[e.segment]) |
+          (across.empty() ? 0U : (uint32_t{ across[e.segment] } << 1U))
+        };
         uint32_t const cuts{ cut.empty() ? 0U : cut[e.segment] };
         // Each field fits in a byte.
         key.push_back(reversed | (cuts << 8U) | (uint32_t{ cross_of(e) } << 16U) |
@@ -1252,6 +1321,18 @@ void order_submachines(SubmachineOrders &o,
         }
         squeeze_ranks(f, sc);
       }
+      // An initial pinned across takes its state's rank, unranked until it is put there.
+      PodVector<OrderEdge> &beside{ sc.beside };
+      beside.clear();
+      if (!across.empty()) { seat_across(c, f, across, beside); }
+      if (!beside.empty()) {
+        squeeze_ranks(f, sc);
+        if (extreme.empty()) { extreme.assign(f.nodes.size(), 0); }
+        for (OrderEdge const &e : beside) {
+          bool const at_src{ c.states[f.nodes[e.src].subject].kind == StateKind::Initial };
+          extreme[at_src ? e.src : e.dst] = 3;
+        }
+      }
       rank_derived(f,
                    frames[m].gaps,
                    frames[m].labels,
@@ -1263,6 +1344,7 @@ void order_submachines(SubmachineOrders &o,
                    sc);
       initials_outside(c, f);
       f.edges.insert(f.edges.end(), flat.begin(), flat.end());
+      place_across(c, f, beside);
       if (!tracing) {
         value.clear();
         auto const put = [](uint32_t w) { value.push_back(static_cast<int32_t>(w)); };

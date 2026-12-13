@@ -838,14 +838,16 @@ TEST_CASE(
 TEST_CASE("gauntlet: a turn that pays once the root re-ranks around it is reached") {
   // `kicked` at row 1 with `outbound` turned down, the root re-ranked and its exit
   // re-faced: a kick searched in its own frame alone stops dearer, and a search that
-  // kicks outward costs no more than this drawing.
+  // kicks outward costs no more than this drawing. Both hold `inbound`'s start dot across.
   scav_profile p{ readable() };
   REQUIRE(profile_search("culled", p));
+  SearchPins held;
   uint32_t row{ INVALID };
+  REQUIRE(scav::test::corpus_pins_read("--end 0:0:1:2", row, held));
   SearchPins known;
   REQUIRE(scav::test::corpus_pins_read(
       "--portfolio-row 1 --rank 0:3 --rank 4:2 --rank 1:1 --cut 7:1 --end 7:0:1:1 "
-      "--end 7:1:1:3 --orient 2",
+      "--end 7:1:1:3 --end 0:0:1:2 --orient 2",
       row,
       known));
   REQUIRE(row == 1);
@@ -857,7 +859,7 @@ TEST_CASE("gauntlet: a turn that pays once the root re-ranks around it is reache
   REQUIRE(want.t0_violations == 0);
 
   Laid searched;
-  lay("kicked.scav", p, searched);
+  lay("kicked.scav", p, searched, {}, &held);
   Cost const got{ cost_of(cost_columns(searched.c, searched.g, p), p) };
   CAPTURE(want.t2);
   CAPTURE(got.t2);
@@ -2228,8 +2230,8 @@ TEST_CASE(
 
 TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
   // `fanwide` under the CLI's real-text spaces. The orient kick's second move takes `S0`
-  // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot under `S0`.
-  // The culled search.
+  // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot seated across
+  // from `S0`, on its left. The culled search.
   scav_profile p{ readable() };
   REQUIRE(profile_search("culled", p));
   Chart const probe{ loaded("fanwide.scav") };
@@ -2272,8 +2274,8 @@ TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up 
   REQUIRE(dot != INVALID);
   scav_rect const at{ l.z.state[dot] };
   scav_rect const into{ l.z.state[s0] };
-  CHECK(at.y == (into.y + into.h + p.rank_sep));
-  CHECK((at.x + (at.w / 2)) == (into.x + (into.w / 2)));
+  CHECK((at.x + at.w + p.node_sep) == into.x);
+  CHECK((at.y + (at.h / 2)) == (into.y + (into.h / 2)));
 }
 
 namespace {
@@ -2399,9 +2401,9 @@ TEST_CASE("gauntlet: a chart with no state over its seats grows none") {
 }
 
 TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it takes") {
-  // `Closed` seeded six seats a side; every kick a row takes starts from the pin.
-  Chart c{ loaded("kicked.scav") };
-  REQUIRE(state_named(c, "Closed") == 0);
+  // `Left` seeded six seats a side; every kick a row takes starts from the pin.
+  Chart c{ loaded("mixed.scav") };
+  REQUIRE(state_named(c, "Left") == 0);
   SearchPins const seed{ .grows = { { .state = StateId{ 0 }, .w = 1, .h = 6 } } };
   std::vector<scav_placed> placed;
   std::vector<Diagnostic> diags;

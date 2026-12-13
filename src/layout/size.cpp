@@ -957,7 +957,15 @@ void Sizer::seat_pseudostates(ChunkView const &v,
     if ((kind == StateKind::Initial) && (near_rank == (r + 1))) {
       x = nx - p.rank_sep - along(nd.subject);
     }
-    Wide const y{ Wide{ shape.at[v.chunk_nodes[other]].y } + v.seat_at[i] };
+    Wide y{ Wide{ shape.at[v.chunk_nodes[other]].y } + v.seat_at[i] };
+    // An initial in its state's layer sits centred on it, `node_sep` before it across.
+    bool const across{ (kind == StateKind::Initial) && (near_rank == r) };
+    if (across) {
+      Wide const edge{ Wide{ shape.at[v.chunk_nodes[other]].y } -
+                       (v.cg.extent[other] / 2) };
+      x = nx + ((nw - along(nd.subject)) / 2);
+      y = edge - p.node_sep - (v.cg.extent[i] - (v.cg.extent[i] / 2));
+    }
     auto const clear = [&](Wide cx, Wide cy) {
       scav_rect const want{ box_of_node(i, cx, cy) };
       if ((want.x < 0) || (want.y < 0) || ((Wide{ want.x } + want.w) > chunk_w) ||
@@ -978,7 +986,8 @@ void Sizer::seat_pseudostates(ChunkView const &v,
       }
       return true;
     };
-    SeatAt const where{ (v.seat_at[i] != 0) ? SeatAt::Aside : SeatAt::Level };
+    SeatAt where{ (v.seat_at[i] != 0) ? SeatAt::Aside : SeatAt::Level };
+    if (across) { where = SeatAt::Across; }
     if (clear(x, y)) {
       shape.at[at] = { .x = static_cast<int32_t>(x), .y = static_cast<int32_t>(y) };
       shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Moved, .at = where });

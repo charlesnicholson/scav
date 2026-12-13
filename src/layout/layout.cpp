@@ -2303,7 +2303,9 @@ Improved run_search(Chart const &c,
     }
 
     // End moves, skipping pinned ends: a box end to each face, a face with no router
-    // effect counted unscored; a state-border port to each unlined side but its own.
+    // effect counted unscored; a state-border port to each unlined side but its own. A
+    // start arrow's arrival is also offered its frame's leading cross face, which seats
+    // the dot across.
     PodVector<uint8_t> const &faceable{ base.faceable };
     SubmachineOrders const &laid{ incumbent.laid };
     for (uint32_t seg = 0;
@@ -2323,15 +2325,18 @@ Improved run_search(Chart const &c,
                                         : g.segments[seg].dst_port };
         if (port == INVALID) {
           bool const straight{ (t.v >= party.size()) || (party[t.v] == 0) };
-          if (straight) { continue; }  // straight, unpriced
           size_t const at{ (size_t{ 2 } * seg) + end };
           uint32_t const effective{ (at < faceable.size()) ? uint32_t{ faceable[at] }
                                                            : 0xFU };
           for (uint32_t f = 0; (f < 4) && (face_scored < budget); ++f) {
+            EndPin const pin{ .trans = t, .leg = leg, .end = end, .face = f };
+            bool const seats{ seats_across(c, g, here.sub_down, pin) };
+            if (straight && !seats) { continue; }  // straight, unpriced
             ++face_scored;
-            if ((((effective >> f) & 1U) == 0) && skipping_noop_faces()) { continue; }
-            round.push_back({ .end_pin = { .trans = t, .leg = leg, .end = end, .face = f },
-                              .kind = MoveKind::Face });
+            if (!seats && (((effective >> f) & 1U) == 0) && skipping_noop_faces()) {
+              continue;
+            }
+            round.push_back({ .end_pin = pin, .kind = MoveKind::Face });
           }
           continue;
         }
@@ -2470,6 +2475,10 @@ Improved run_search(Chart const &c,
       case MoveKind::Reverse:
         return flagged(frame_changed, leg_frame(m.leg.trans, m.leg.leg));
       case MoveKind::Face:
+        if (seats_across(c, g, here.sub_down, m.end_pin)) {
+          return flagged(frame_changed, leg_frame(m.end_pin.trans, m.end_pin.leg));
+        }
+        return flagged(route_changed, m.end_pin.trans.v);
       case MoveKind::Side: return flagged(route_changed, m.end_pin.trans.v);
       case MoveKind::Fold: return flagged(frame_changed, m.fold.frame.v);
       case MoveKind::Loop:
@@ -2594,7 +2603,10 @@ Improved run_search(Chart const &c,
                         router,
                         with_here(held, round[i]),
                         &base,
-                        (round[i].kind == MoveKind::Face) ? &incumbent : nullptr,
+                        ((round[i].kind == MoveKind::Face) &&
+                         !seats_across(c, g, here.sub_down, round[i].end_pin))
+                            ? &incumbent
+                            : nullptr,
                         labels,
                         routed,
                         met,
