@@ -44,11 +44,11 @@
   <div data-fig="fast-reuse"></div>
   <ul>
     <li><b>The face shortcut.</b> Ordering, sizing and the facing pass never read an end pin at a box end. So a face candidate shares them with the incumbent and only routes and scores, and it keeps every label whose inputs did not change.</li>
-    <li><b>Bounds.</b> After sizing, a lower bound on Tier 2 counts what any routing must pay: area, whitespace and adjacency as sized, and per transition the L1 distance between its end boxes and the fewest turns from seat to seat. It holds because weights are non-negative, routing only grows the chart, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring term by term, once the count reaches the incumbent's.</li>
+    <li><b>Bounds.</b> After sizing, a lower bound on Tier 2 counts what any routing must pay: area, canvas, whitespace and adjacency as sized, and per transition the L1 distance between its end boxes and the fewest turns from seat to seat. It holds because weights are non-negative, routing only grows the drawn box, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring term by term, once the count reaches the incumbent's.</li>
   </ul>
   <p>A labelled round uses the same idea on labels, which are placed last and read only the routes:</p>
   <ol>
-    <li>Route every candidate without labels and score a lower bound: no label terms, and area measured on the unlabelled chart.</li>
+    <li>Route every candidate without labels and score a lower bound: no label terms, and area and canvas measured on the unlabelled drawing.</li>
     <li>Visit the candidates whose bound beats the incumbent, least bound first. Label and score each exactly while its bound can still beat the best so far, and stop at the first that cannot.</li>
   </ol>
   <p>The pick is exactly what scoring every candidate whole would give, and most candidates never place their labels. The 128 most promising keep their routes from the first pass, so their exact pass does not route again.</p>
@@ -240,14 +240,14 @@ window.SXfastBound = function (sec) {
   var f = SX.figure(sec.querySelector('[data-fig="fast-bound"]'), { caption: '<b>Step</b> through one labelled round: bounds first (bars), then exact scores in bound order until a bound cannot win. The brew rounds are real; the toy is made up.' });
   var src = 'r1', st = null;
   function rows(key) {
-    return Sx[key].candidates.map(function (c, k) { return { k: k, what: c.what.replace(/ \(0 left,1 right,2 top,3 bottom\)$/, ''), move: c.move, t0: c.t0, t2: c.t2, b0: c.bound[0], b2: c.bound[1], inside: c.inside }; });
+    return Sx[key].candidates.map(function (c, k) { return { k: k, what: c.what.replace(/ \(0 left,1 right,2 top,3 bottom\)$/, ''), move: c.move, t0: c.t0, t2: c.t2, b0: c.bound[0], b2: c.bound[1] }; });
   }
   var SETS = {
     r1: { name: 'brew round 1', inc: { t0: Sx.steps[0].cost.t0, t2: Sx.steps[0].cost.t2 }, c: rows('round_1_candidates') },
     r2: { name: 'brew round 2', inc: { t0: Sx.steps[1].cost.t0, t2: Sx.steps[1].cost.t2 }, c: rows('round_2_candidates') },
     toy: { name: 'toy round (synthetic)', inc: { t0: 0, t2: 130 }, c: [111, 103, 120, 100, 108, 103, 135, 102, 115, 110, 140, 105, 128, 150, 118, 125].map(function (b, k) {
       var lab = [3, 7, 4, 9, 1, 0, 5, 2, 6, 2, 8, 1, 4, 3, 2, 5][k];
-      return { k: k, what: 'toy candidate ' + k, move: 'toy', t0: 0, t2: b + lab, b0: 0, b2: b, inside: true };
+      return { k: k, what: 'toy candidate ' + k, move: 'toy', t0: 0, t2: b + lab, b0: 0, b2: b };
     }) }
   };
   f.ctrl.appendChild(SX.choice({ options: [{ value: 'r1', label: 'brew round 1' }, { value: 'r2', label: 'brew round 2' }, { value: 'toy', label: 'toy' }], value: src, onChange: function (v) { src = v; build(); } }).el);
@@ -293,8 +293,7 @@ window.SXfastBound = function (sec) {
       var hit = SX.svg('rect', { x: 0, y: m.t, width: bw, height: H - m.t - m.b, fill: 'transparent' });
       gq.appendChild(rb); gq.appendChild(re); gq.appendChild(hit);
       SX.tipOn(hit, function () {
-        return '<b>' + c.what + '</b><br>bound t0 ' + c.b0 + ' · t2 ' + SX.fmt(c.b2) + (c.labelled ? '<br>exact t0 ' + c.t0 + ' · t2 ' + SX.fmt(c.t2) + ' (labels +' + SX.fmt(c.t2 - c.b2) + ')' : '<br><span class="m">' + (c.out ? 'bound does not beat the incumbent: never labelled' : 'not labelled yet') + '</span>') +
-          (c.inside ? '' : '<br><span class="m">a label pokes out of the unlabelled drawing, so scav\'s bound is a little lower</span>');
+        return '<b>' + c.what + '</b><br>bound t0 ' + c.b0 + ' · t2 ' + SX.fmt(c.b2) + (c.labelled ? '<br>exact t0 ' + c.t0 + ' · t2 ' + SX.fmt(c.t2) + ' (labels +' + SX.fmt(c.t2 - c.b2) + ')' : '<br><span class="m">' + (c.out ? 'bound does not beat the incumbent: never labelled' : 'not labelled yet') + '</span>');
       });
       svg.appendChild(gq);
       return { g: gq, rb: rb, re: re, c: c };

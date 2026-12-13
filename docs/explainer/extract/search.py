@@ -27,23 +27,19 @@ def weighted(terms: dict, prof: dict) -> int:
 
 def with_bound(scav: X.Scav, name: str, row: list, base: list, m: dict) -> dict:
     """`m` laid out again on `base`, with the lower bound a labelled round scores it by
-    (layout.cpp scored_of unlabelled): no label terms, and aspect unpriced unless every label fits."""
+    (layout.cpp scored_of unlabelled): no label terms, and area and canvas over the unlabelled drawing."""
     g, doc = X.geometry(scav, name, row + base + pin_of(m), with_svg=False)
-    c, chart, prof = doc["geometry"]["cost"], doc["geometry"]["chart"], doc["geometry"]["profile"]
+    c, prof, geo = doc["geometry"]["cost"], doc["geometry"]["profile"], doc["geometry"]
     if weighted(c, prof) != c["t2"]:
         raise RuntimeError(f"{name} {pin_of(m)}: weights give {weighted(c, prof)}, scav {c['t2']}")
-    b = dict(c, tier2=dict(c["tier2"], label=0, label_near=0))
-    if not all(r[2] <= chart[2] and r[3] <= chart[3] for r in doc["geometry"]["placed"]):
-        b["tier2"]["aspect"] = 0
-    xs = [v for r in doc["geometry"]["state"] for v in (r[0], r[0] + r[2])]
-    xs += [q[0] for leg in doc["geometry"]["route"] for q in leg]
-    ys = [v for r in doc["geometry"]["state"] for v in (r[1], r[1] + r[3])]
-    ys += [q[1] for leg in doc["geometry"]["route"] for q in leg]
-    inside = all(r[0] >= min(xs) and r[1] >= min(ys) and r[0] + r[2] <= max(xs) and r[1] + r[3] <= max(ys)
-                 for r in doc["geometry"]["placed"])
+    live = [r for s, r in zip(doc["states"], geo["state"]) if s["live"]]
+    xs = [v for r in live for v in (r[0], r[0] + r[2])] + [q[0] for leg in geo["route"] for q in leg]
+    ys = [v for r in live for v in (r[1], r[1] + r[3])] + [q[1] for leg in geo["route"] for q in leg]
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    b = dict(c, tier2=dict(c["tier2"], label=0, label_near=0, area=w * h, canvas=max(w * h, w * w // 2, h * h)))
     return dict(m, bound=[c["t0_violations"] - c["tier0"]["label_over_box"] - c["tier0"]["label_over_route"],
                          weighted(b, prof)],
-                inside=inside, rederived=(g["cost"]["t0"], g["cost"]["t2"]) == (m["t0"], m["t2"]))
+                rederived=(g["cost"]["t0"], g["cost"]["t2"]) == (m["t0"], m["t2"]))
 
 
 def pin_of(m: dict) -> list | None:

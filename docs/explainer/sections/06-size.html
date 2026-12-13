@@ -52,7 +52,7 @@
   <p><code>face_length = (n − 1)·seat_pitch + 2·seat_inset</code></p>
   <p>A plain state with more route ends than its box seats takes <code>ceil(ends / 4)</code> seats per face, and grows to fit them, so a hub's neighbours can ring it. A <b>grow pin</b>, <code>--grow S:W:H</code>, sets the seat counts for the top and bottom faces (<code>W</code>) and the left and right (<code>H</code>) directly, and the <a href="#search">search</a> tries it as a kick. The trace records each growth as <code>state_grown</code>. On the gauntlet chart <code>hub</code>, a state with 17 route ends grows from 896 × 653 to 1,332 × 1,332 at 5 seats per face.</p>
   <div data-fig="size-bottomup"></div>
-  <p>After routing, the chart rectangle grows over every route point and label before scoring, so area and aspect price the canvas that ships.</p>
+  <p>After routing, the chart rectangle grows over every route point and label. <a href="#cost">Area and canvas</a> price the box the drawing occupies, not the chart rectangle, which also holds room reserved and never drawn.</p>
   <div class="callout why"><span class="t">Rejected</span>Top-down sizing (its size estimate is unsolved, and per-level scaling breaks port continuity); constraint-based adjustment (coordinates are generated, not adjusted); network-simplex placement (no fewer visible defects, and slower).</div>
 </section>
 <script>

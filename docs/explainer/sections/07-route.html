@@ -368,7 +368,7 @@
         SX.tipOn(ln, '<b>' + FN[k] + ' face</b><br>Tier 2 ' + SX.fmt(vs[k].cost.t2) + (vs[k].same_as_shipped ? ' (what ships)' : '') + '<br><span class="m">' + vs[k].pin + '</span>');
       });
       SX.barChart(bars, { bars: vs.map(function (x, k) { return { label: FN[k] + (x.same_as_shipped ? ' (ships)' : ''), value: x.cost.t2, color: k === face ? SX.css('--series-2') : SX.css('--series-1'), note: x.pin }; }) });
-      var ship = D.shipped.cost.terms, terms = v.cost.terms, keys = Object.keys(terms).filter(function (k) { return terms[k] !== ship[k] || (terms[k] && k !== 'area' && k !== 'aspect' && k !== 'length'); });
+      var ship = D.shipped.cost.terms, terms = v.cost.terms, keys = Object.keys(terms).filter(function (k) { return terms[k] !== ship[k] || (terms[k] && k !== 'area' && k !== 'canvas' && k !== 'length'); });
       tbl.innerHTML = '';
       var T = SX.el('table', { class: 'sx-table' });
       T.appendChild(SX.el('tr', null, SX.el('th', { text: FN[face] + ' face: term' }), SX.el('th', { class: 'num', text: 'pinned' }), SX.el('th', { class: 'num', text: 'shipped' })));
