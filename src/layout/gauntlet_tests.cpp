@@ -2984,6 +2984,63 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("gauntlet: two children held to one face are packed against it, a line apart") {
+  // `A` and `B` are each a component held to the face of `Box` their port is on. Each sits
+  // against that face, the two ports are a line apart, and no route shares a run.
+  for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("abreast.scav", p, l);
+    SubmachineOrders laid;
+    SizedLayout sized;
+    SearchPins turned;
+    TraceRecord t;
+    trace_sink_set(&t);
+    bool const ran{ layout_test_laid_ordering(l.c,
+                                              l.g,
+                                              {},
+                                              p,
+                                              search_row(p, l.tuple),
+                                              l.pins,
+                                              laid,
+                                              sized,
+                                              turned) };
+    trace_sink_set(nullptr);
+    REQUIRE(ran);
+    std::vector<scav_port_slot> slots;
+    for (char const *name : { "A", "B" }) {
+      CAPTURE(name);
+      uint32_t const st{ state_named(l.c, name) };
+      REQUIRE(st != INVALID);
+      TraceComponent last{ .state = INVALID };
+      for (TraceEvent const &e : t.events()) {
+        if ((e.kind == TraceKind::ComponentPacked) && (e.component.state == st)) {
+          last = e.component;
+        }
+      }
+      REQUIRE(last.state == st);
+      CHECK(last.side != INVALID);
+      CHECK(last.off == 0);
+      FaceGap g{};
+      REQUIRE(faced(l, st, g));
+      CHECK(g.gap <= p.node_sep);
+      uint32_t const into{ between(l.c, "Source", name) };
+      REQUIRE(into != INVALID);
+      REQUIRE(l.r.port[into].len == 1);
+      slots.push_back(l.r.slots[l.r.port[into].off]);
+    }
+    if (slots[0].side == slots[1].side) {
+      Wide const apart{ (slots[0].side < 2) ? (Wide{ slots[1].y } - slots[0].y)
+                                            : (Wide{ slots[1].x } - slots[0].x) };
+      CHECK(((apart < 0) ? -apart : apart) >= seat_pitch(p));
+    }
+    CostTerms const terms{ cost_terms(l.c, l.g, l.z, l.r, {}, p) };
+    CHECK(terms.shared_run == 0);
+    CHECK(terms.flush == 0);
+    CHECK(cost_of(terms, p).t0_violations == 0);
+  }
+}
+
 TEST_CASE("gauntlet: a label on the leg to the face puts rank_sep and its width between") {
   // `reset` labels the leg from `Box`'s leading face into `Reset`. The rank step there is
   // `rank_sep` plus the label's width, wider than `node_sep`.
