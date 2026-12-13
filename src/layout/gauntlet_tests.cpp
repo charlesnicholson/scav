@@ -2963,6 +2963,7 @@ TEST_CASE(
   using Named = std::pair<char const *, char const *>;
   for (auto const &[name, state] : { Named{ "history.scav", "Resume" },
                                      Named{ "concurrent.scav", "Last" },
+                                     Named{ "grown.scav", "Last" },
                                      Named{ "resumed.scav", "Resumed" },
                                      Named{ "labelled.scav", "Reset" } }) {
     for (scav_profile const &p :

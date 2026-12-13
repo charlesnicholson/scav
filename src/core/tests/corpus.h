@@ -22,20 +22,20 @@ namespace scav::test {
 
 // Every chart in test_data/charts/gauntlet, by file name; test_gauntlet.py checks it
 // against the directory.
-inline constexpr std::array<char const *, 62> GAUNTLET{
-  "above.scav",    "across.scav",     "between.scav",   "bypass.scav",    "carried.scav",
-  "chain.scav",    "concurrent.scav", "corner.scav",    "crossing.scav",  "crowd.scav",
-  "detour.scav",   "diagonal.scav",   "divider.scav",   "enclosing.scav", "entered.scav",
-  "fanin.scav",    "fanout.scav",     "fanwide.scav",   "flank.scav",     "folded.scav",
-  "fork.scav",     "headed.scav",     "header.scav",    "history.scav",   "hub.scav",
-  "inloop.scav",   "inside.scav",     "inward.scav",    "kicked.scav",    "labelled.scav",
-  "lane.scav",     "level.scav",      "long.scav",      "loop.scav",      "marks.scav",
-  "mixed.scav",    "mutual.scav",     "offset.scav",    "outside.scav",   "parted.scav",
-  "ported.scav",   "pulled.scav",     "rebound.scav",   "reentry.scav",   "regions.scav",
-  "resumed.scav",  "ring.scav",       "room.scav",      "rooms.scav",     "roundtrip.scav",
-  "sandwich.scav", "seated.scav",     "separator.scav", "side.scav",      "sliced.scav",
-  "stacked.scav",  "stretch.scav",    "through.scav",   "tight.scav",     "transit.scav",
-  "under.scav",    "unfolded.scav"
+inline constexpr std::array<char const *, 63> GAUNTLET{
+  "above.scav",     "across.scav",     "between.scav", "bypass.scav",    "carried.scav",
+  "chain.scav",     "concurrent.scav", "corner.scav",  "crossing.scav",  "crowd.scav",
+  "detour.scav",    "diagonal.scav",   "divider.scav", "enclosing.scav", "entered.scav",
+  "fanin.scav",     "fanout.scav",     "fanwide.scav", "flank.scav",     "folded.scav",
+  "fork.scav",      "grown.scav",      "headed.scav",  "header.scav",    "history.scav",
+  "hub.scav",       "inloop.scav",     "inside.scav",  "inward.scav",    "kicked.scav",
+  "labelled.scav",  "lane.scav",       "level.scav",   "long.scav",      "loop.scav",
+  "marks.scav",     "mixed.scav",      "mutual.scav",  "offset.scav",    "outside.scav",
+  "parted.scav",    "ported.scav",     "pulled.scav",  "rebound.scav",   "reentry.scav",
+  "regions.scav",   "resumed.scav",    "ring.scav",    "room.scav",      "rooms.scav",
+  "roundtrip.scav", "sandwich.scav",   "seated.scav",  "separator.scav", "side.scav",
+  "sliced.scav",    "stacked.scav",    "stretch.scav", "through.scav",   "tight.scav",
+  "transit.scav",   "under.scav",      "unfolded.scav"
 };
 
 // Whether the corpus is brew, dock, estop, kiln and led: the fast tier, not full or

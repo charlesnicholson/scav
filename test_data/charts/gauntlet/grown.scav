@@ -1,0 +1,16 @@
+// A history alone in the smaller of two regions, entered from outside: it sits against
+// the face of its region the route crosses after the region grows to its sibling's size.
+chart grown "a history in the smaller of two regions, entered from outside" {
+  state Box {
+    submachine left { state Last history },
+    submachine right {
+      state First,
+      state Second,
+      trans First -> Second,
+    },
+  },
+  state Outside,
+
+  trans Box -> Outside,
+  trans Outside -> Box:left/Last,
+}
