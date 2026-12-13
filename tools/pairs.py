@@ -28,6 +28,7 @@ import hashlib
 import re
 import shlex
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -96,8 +97,11 @@ def draw(scav: Path, chart: str, scale: str, flags: list[str]) -> tuple[tuple[in
     found = COST.search(annotate.scav_out(scav, "dump", "--layout", *args, str(path)))
     if not found:
         raise ValueError(f"no cost line for {chart}")
-    svg = annotate.scav_out(scav, "render", "-o", "/dev/stdout", *args, str(path))
-    return (int(found[1]), int(found[2])), hashlib.sha256(svg.encode()).hexdigest()
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "drawing.svg"
+        annotate.scav_out(scav, "render", "-o", str(out), *args, str(path))
+        digest = hashlib.sha256(out.read_bytes()).hexdigest()
+    return (int(found[1]), int(found[2])), digest
 
 
 def drawing(scav: Path, pair: Pair, name: str) -> Drawing:
