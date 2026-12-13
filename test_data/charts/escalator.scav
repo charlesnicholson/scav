@@ -1,0 +1,17 @@
+// An escalator controller: five flat states, each description carrying enter
+// and exit text, one default branch, and one sideways edge.
+chart escalator "escalator controller" {
+  state init "Enter: set up the drive, brake and step chain.",
+  state inspection "Enter: lock out the drive so a technician can inspect it.\nExit: clear the lockout and log the inspection.",
+  state self_audit "Enter: test each safety switch and sensor. Exit: log results.",
+  state brake_lifting "Enter: lift the brake. Exit: confirm it is free.",
+  state passengers "Enter: run the steps at rated speed for passengers. Exit: slow the steps and set the brake.",
+
+  trans * -> init,
+  trans init -> inspection,
+  trans init -> self_audit { @hsm:default },
+  trans inspection -> self_audit "COMMENCE_AUDIT",
+  trans inspection -> passengers "CARRY_PASSENGERS",
+  trans self_audit -> brake_lifting "AUDIT_SUCCEEDED",
+  trans brake_lifting -> passengers "BRAKE_LIFTING_DONE",
+}

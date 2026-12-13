@@ -1,0 +1,26 @@
+// A garden fountain: an off state and one composite with a trim loop inside,
+// left by one transition with two triggers on it.
+chart fountain "garden fountain" {
+  state Stagnant,
+  state Flowing {
+    @hsm:no_handler,
+    state Filling,
+    state Adjusting,
+    state Trimming,
+    state Enabled,
+    state Spraying,
+
+    trans * -> Filling,
+    trans Filling -> Adjusting "timer",
+    trans Adjusting -> Trimming { @hsm:name = "no_saved_heights" },
+    trans Adjusting -> Enabled { @hsm:name = "saved_heights" },
+    trans Trimming -> Enabled { @hsm:name = "trim_complete" },
+    trans Enabled -> Trimming "forced_trim",
+    trans Enabled -> Spraying "start_jet",
+    trans Spraying -> Enabled "stop_jet",
+  },
+
+  trans * -> Stagnant,
+  trans Stagnant -> Flowing "Jets_On",
+  trans Flowing -> Stagnant "Jets_Off, Error",
+}
