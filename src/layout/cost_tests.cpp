@@ -3263,12 +3263,13 @@ CostTerms terms(Chart const &c,
     t.area = w * h;
     // As if square when taller than wide, as if 2:1 when wider than that.
     t.canvas = (h > w) ? (h * h) : (w > (2 * h)) ? ((w * w) / 2) : (w * h);
-    // The chart's start dot from the box's top-left.
+    // The chart's first start dot from the box's top-left.
     for (uint32_t st = 0; st < c.states.size(); ++st) {
       State const &dot{ c.states[st] };
       if ((dot.live != 0) && (dot.kind == StateKind::Initial) &&
           (dot.parent.v == c.root_submachine.v)) {
         t.start_offset = (Wide{ z.state[st].x } - x0) + (Wide{ z.state[st].y } - y0);
+        break;
       }
     }
   }
