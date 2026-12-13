@@ -69,6 +69,11 @@ enum class GapCause : uint16_t { Label, Lanes, Held };
 // What seating an initial or final pseudostate did; `PseudostateSeated.pass`.
 enum class SeatHow : uint16_t { Moved, Levelled, Declined };
 
+// Where a pseudostate was asked to sit; `PseudostateSeated.seated.at`. `Level` is on its
+// state's centre line, `Aside` off it clear of the face's other ends, `Across` on its
+// state's leading cross face.
+enum class SeatAt : uint16_t { Level, Aside, Across };
+
 // Which seating pass moved a seat; `SeatMoved.pass`.
 enum class SeatPass : uint16_t {
   Attach,
@@ -105,6 +110,10 @@ enum class KickHow : uint16_t { Single, Together, Stacked, Settled };
 // Payloads are POD and name entities by id, never by frame node index.
 struct TraceRank {
   uint32_t state, rank;
+};
+// `at` is a `SeatAt`.
+struct TraceSeated {
+  uint32_t state, at;
 };
 struct TraceChain {
   uint32_t seg, rank, index, count;
@@ -244,6 +253,7 @@ struct TraceEvent {
   uint32_t frame{ INVALID };  // stamped by the sink unless the site sets one
   union {
     TraceRank rank;
+    TraceSeated seated;
     TraceChain chain;
     TraceSeg seg;
     TracePlace place;

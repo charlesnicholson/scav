@@ -27,6 +27,7 @@ compact straight tcp.scav 3 3 0 2 191 0 0 0 22128 13251840 0 28044 0 1377280
 compact straight toolchanger.scav 7 14 0 5 2745 0 0 0 48264 74120256 0 83918 0 30889536
 compact straight vac.scav 3 6 0 5 1213 0 0 0 7000 30796800 102 24762 1 8584320
 readable orthogonal gauntlet/above.scav 0 0 0 0 0 0 0 0 50944 9289728 0 5280 0 2609664
+readable orthogonal gauntlet/across.scav 0 2 0 0 81 0 0 0 1408 3713024 0 1536 0 0
 readable orthogonal gauntlet/between.scav 0 0 0 0 0 0 0 0 23616 9630720 0 2560 0 2136064
 readable orthogonal gauntlet/bypass.scav 0 7 0 0 5589 0 0 0 2496 6635776 0 8392 0 1948800
 readable orthogonal gauntlet/carried.scav 0 0 0 0 0 0 0 0 65664 11197440 0 7328 0 3425792
@@ -75,6 +76,7 @@ readable orthogonal gauntlet/ring.scav 0 12 0 0 3255 0 0 0 48584 12842112 21 159
 readable orthogonal gauntlet/room.scav 0 2 0 0 512 0 0 0 5488 1216032 0 1357 0 0
 readable orthogonal gauntlet/rooms.scav 0 6 0 0 1536 0 0 0 9264 2779744 0 2919 0 0
 readable orthogonal gauntlet/roundtrip.scav 0 0 0 0 0 0 0 0 8128 2659328 0 1152 0 0
+readable orthogonal gauntlet/sandwich.scav 0 0 0 0 0 0 0 0 8128 2659328 0 1152 0 0
 readable orthogonal gauntlet/seated.scav 0 6 0 0 479 0 0 0 4160 13708800 0 5464 0 1992704
 readable orthogonal gauntlet/separator.scav 0 0 0 0 0 0 0 0 6208 13826048 0 2432 0 6363136
 readable orthogonal gauntlet/side.scav 0 4 0 0 120 0 0 0 45760 7795200 0 6456 0 1209344
@@ -87,6 +89,7 @@ readable orthogonal gauntlet/transit.scav 0 26 0 1 7417 0 0 0 155970 102886630 0
 readable orthogonal gauntlet/under.scav 0 2 0 0 309 0 0 0 32480 6632640 0 5396 0 1793536
 readable orthogonal gauntlet/unfolded.scav 0 4 0 0 162 0 0 0 45248 24569856 0 5088 0 8185856
 readable straight gauntlet/above.scav 0 1 0 0 7 0 0 0 50944 9289728 0 9132 0 2609664
+readable straight gauntlet/across.scav 0 0 0 0 0 0 0 0 1408 3713024 0 3833 0 0
 readable straight gauntlet/between.scav 3 0 0 0 0 0 0 0 23616 9630720 0 6322 0 2136064
 readable straight gauntlet/bypass.scav 1 3 0 0 4429 0 0 0 2496 6635776 0 9684 0 1948800
 readable straight gauntlet/carried.scav 0 1 0 0 9 0 0 0 65664 11197440 0 12076 0 3425792
@@ -135,6 +138,7 @@ readable straight gauntlet/ring.scav 2 2 0 4 4350 0 0 0 48584 12842112 117 23548
 readable straight gauntlet/room.scav 0 2 0 0 512 0 0 0 5488 1216032 0 1917 0 0
 readable straight gauntlet/rooms.scav 0 6 0 0 1536 0 0 0 9264 2779744 0 3479 0 0
 readable straight gauntlet/roundtrip.scav 0 0 928 0 0 0 0 0 8128 2659328 0 2992 0 0
+readable straight gauntlet/sandwich.scav 0 0 928 0 0 0 0 0 8128 2659328 0 2992 0 0
 readable straight gauntlet/seated.scav 1 0 1136 0 0 0 0 0 4160 13708800 0 10512 0 1992704
 readable straight gauntlet/separator.scav 2 0 1424 0 0 0 0 0 6208 13826048 0 5776 0 6363136
 readable straight gauntlet/side.scav 0 3 0 0 60 0 0 0 45760 7795200 0 10602 0 1209344
@@ -147,6 +151,7 @@ readable straight gauntlet/transit.scav 6 8 0 6 1129 0 0 0 155970 102886630 0 83
 readable straight gauntlet/under.scav 2 2 0 0 104 0 0 0 32480 6632640 236 9395 0 1793536
 readable straight gauntlet/unfolded.scav 4 0 2944 0 0 0 0 0 45248 24569856 0 16962 0 8185856
 compact orthogonal gauntlet/above.scav 0 0 0 0 0 0 0 0 11208 3971904 0 3360 0 1090560
+compact orthogonal gauntlet/across.scav 0 2 0 0 19 0 0 0 336 1467648 0 724 0 0
 compact orthogonal gauntlet/between.scav 0 0 0 0 0 0 0 0 5920 3962368 0 1536 0 888320
 compact orthogonal gauntlet/bypass.scav 0 7 0 0 3220 0 0 0 928 2670592 0 5034 0 785664
 compact orthogonal gauntlet/carried.scav 0 0 0 0 0 0 0 0 14184 4787328 0 4704 0 1427456
@@ -195,6 +200,7 @@ compact orthogonal gauntlet/ring.scav 0 12 0 0 1970 0 0 0 11008 5570560 292 1044
 compact orthogonal gauntlet/room.scav 0 2 0 0 256 0 0 0 1808 516224 0 800 0 0
 compact orthogonal gauntlet/rooms.scav 0 6 0 0 768 0 0 0 656 1245568 70 1696 0 0
 compact orthogonal gauntlet/roundtrip.scav 0 0 0 0 0 0 0 0 480 1193472 0 704 0 0
+compact orthogonal gauntlet/sandwich.scav 0 0 0 0 0 0 0 0 480 1193472 0 704 0 0
 compact orthogonal gauntlet/seated.scav 0 4 0 0 331 0 0 0 2200 5874752 22 2514 0 225280
 compact orthogonal gauntlet/separator.scav 0 0 0 0 0 0 0 0 3408 5944320 0 1520 0 2757632
 compact orthogonal gauntlet/side.scav 0 4 0 0 63 0 0 0 10112 3203072 0 4063 0 498688
@@ -207,6 +213,7 @@ compact orthogonal gauntlet/transit.scav 0 26 0 1 4525 0 0 0 35120 43002112 20 4
 compact orthogonal gauntlet/under.scav 0 2 0 0 203 0 0 0 7420 2957352 0 3501 0 753664
 compact orthogonal gauntlet/unfolded.scav 0 4 0 0 38 0 0 0 10704 10146816 0 2856 0 3208192
 compact straight gauntlet/above.scav 0 1 0 0 4 0 0 0 11208 3971904 0 6138 0 1090560
+compact straight gauntlet/across.scav 0 0 0 0 0 0 0 0 336 1467648 0 2387 0 0
 compact straight gauntlet/between.scav 3 0 0 0 0 0 0 0 5920 3962368 0 4144 0 888320
 compact straight gauntlet/bypass.scav 0 3 0 0 2858 0 0 0 928 2670592 0 6305 0 785664
 compact straight gauntlet/carried.scav 0 1 0 0 5 0 0 0 14184 4787328 0 8122 0 1427456
@@ -255,6 +262,7 @@ compact straight gauntlet/ring.scav 2 2 0 4 2772 0 0 0 11008 5570560 156 15897 0
 compact straight gauntlet/room.scav 0 2 0 0 256 0 0 0 1808 516224 0 1216 0 0
 compact straight gauntlet/rooms.scav 0 6 0 0 768 0 0 0 656 1245568 70 2112 0 0
 compact straight gauntlet/roundtrip.scav 0 0 592 0 0 0 0 0 480 1193472 0 1952 0 0
+compact straight gauntlet/sandwich.scav 0 0 592 0 0 0 0 0 480 1193472 0 1952 0 0
 compact straight gauntlet/seated.scav 2 0 768 0 0 0 0 0 2200 5874752 0 5397 0 225280
 compact straight gauntlet/separator.scav 2 0 968 0 0 0 0 0 3408 5944320 0 3896 0 2757632
 compact straight gauntlet/side.scav 0 3 0 0 35 0 0 0 10112 3203072 0 7047 0 498688

@@ -4142,3 +4142,197 @@ TEST_CASE("gauntlet: a round trip to a state offset on both axes does not cross 
   CHECK(face_of(l.r.points[b.off + b.len - 1], wide) == 3);
   CHECK(crossings_between(l, there, back) == 0);
 }
+
+namespace {
+
+// The start arrow into `state`: the transition out of an initial that ends on it.
+uint32_t start_into(Chart const &c, std::string_view state) {
+  uint32_t const st{ state_named(c, state) };
+  for (uint32_t t = 0; t < c.transitions.size(); ++t) {
+    Transition const &tr{ c.transitions[t] };
+    if ((tr.dst.v == st) && (c.states[tr.src.v].kind == StateKind::Initial)) { return t; }
+  }
+  return INVALID;
+}
+
+// Whether start arrow `t` ends strictly between two other route ends on the same face of
+// its target's box.
+bool sandwiched(Laid const &l, uint32_t t) {
+  Transition const &tr{ l.c.transitions[t] };
+  scav_rect const box{ l.z.state[tr.dst.v] };
+  scav_span const route{ l.r.route[t] };
+  if (route.len < 2) { return false; }
+  scav_point const end{ l.r.points[route.off + route.len - 1] };
+  uint32_t const face{ face_of(end, box) };
+  if (face == INVALID) { return false; }
+  auto const along = [&](scav_point at) { return (face >= 2) ? at.x : at.y; };
+  bool before{ false };
+  bool after{ false };
+  for (uint32_t u = 0; u < l.c.transitions.size(); ++u) {
+    scav_span const other{ l.r.route[u] };
+    if ((u == t) || (other.len < 2)) { continue; }
+    Transition const &o{ l.c.transitions[u] };
+    for (uint32_t const k : { 0U, other.len - 1 }) {
+      if (((k == 0) ? o.src.v : o.dst.v) != tr.dst.v) { continue; }
+      scav_point const at{ l.r.points[other.off + k] };
+      if (face_of(at, box) != face) { continue; }
+      before = before || (along(at) < along(end));
+      after = after || (along(at) > along(end));
+    }
+  }
+  return before && after;
+}
+
+// Every event `name`'s layout at `p` from `seed` emits, on one thread.
+std::vector<TraceEvent> traced(char const *name,
+                               scav_profile const &p,
+                               SearchPins const &seed,
+                               Chart &c) {
+  c = loaded(name);
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  TraceRecord t{ c };
+  trace_sink_set(&t);
+  bool const ran{ layout_run(c,
+                             {},
+                             { .profile = p, .router = 0, .threads = 1 },
+                             placed,
+                             diags,
+                             nullptr,
+                             nullptr,
+                             INVALID,
+                             nullptr,
+                             nullptr,
+                             &seed) };
+  trace_sink_set(nullptr);
+  REQUIRE(ran);
+  return t.events();
+}
+
+// Where the trace says the start dot into `state` was seated, or INVALID.
+uint32_t seated_at(std::vector<TraceEvent> const &events, Chart const &c, uint32_t t) {
+  uint32_t at{ INVALID };
+  for (TraceEvent const &e : events) {
+    if ((e.kind == TraceKind::PseudostateSeated) &&
+        (e.seated.state == c.transitions[t].src.v)) {
+      at = e.seated.at;
+    }
+  }
+  return at;
+}
+
+// `sandwich` with `Main -> Side` reversed and ranks running down: `Side`'s round trip and
+// the start dot all arrive at `Main`'s top face.
+SearchPins sandwich_seed() {
+  Chart const probe{ loaded("sandwich.scav") };
+  uint32_t const go{ between(probe, "Main", "Side") };
+  REQUIRE(go != INVALID);
+  return { .reverses = { { .trans = TransId{ go }, .leg = 0 } },
+           .orients = { { .frame = SubmachineId{ 0 } } } };
+}
+
+// `across` with `* -> One` pinned to `One`'s leading cross face, ranks running down where
+// `down` is set.
+SearchPins across_seed(bool down) {
+  Chart const probe{ loaded("across.scav") };
+  uint32_t const start{ start_into(probe, "One") };
+  REQUIRE(start != INVALID);
+  SearchPins seed;
+  seed.ends.push_back(
+      { .trans = TransId{ start }, .leg = 0, .end = 1, .face = down ? 0U : 2U });
+  if (down) { seed.orients.push_back({ .frame = SubmachineId{ 0 } }); }
+  return seed;
+}
+
+}  // namespace
+
+TEST_CASE("gauntlet: a start arrow beside a round trip lands outside it") {
+  // `Side`'s round trip and the start arrow share `Main`'s top face; the start arrow's end
+  // is not between the round trip's.
+  SearchPins const seed{ sandwich_seed() };
+  for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("sandwich.scav", p, l, {}, &seed);
+    uint32_t const start{ start_into(l.c, "Main") };
+    REQUIRE(start != INVALID);
+    REQUIRE(l.o.sub_down[0] != 0);
+    scav_span const route{ l.r.route[start] };
+    REQUIRE(route.len >= 2);
+    CHECK(face_of(l.r.points[route.off + route.len - 1],
+                  l.z.state[state_named(l.c, "Main")]) == 2);
+    CHECK_FALSE(sandwiched(l, start));
+    Chart c;
+    CHECK(seated_at(traced("sandwich.scav", p, seed, c), c, start) ==
+          static_cast<uint32_t>(SeatAt::Aside));
+  }
+}
+
+TEST_CASE("gauntlet: no start arrow lands between two other route ends on its target" *
+          doctest::test_suite("full")) {
+  for (char const *name : GAUNTLET) {
+    for (scav_profile const &p :
+         { readable(), compact(), one_row(readable()), one_row(compact()) }) {
+      std::string const chart{ name };
+      CAPTURE(chart);
+      CAPTURE(p.profile_id);
+      CAPTURE(p.portfolio_m);
+      Laid l;
+      lay(name, p, l);
+      for (uint32_t t = 0; t < l.c.transitions.size(); ++t) {
+        if (l.c.states[l.c.transitions[t].src.v].kind != StateKind::Initial) { continue; }
+        CAPTURE(t);
+        CHECK_FALSE(sandwiched(l, t));
+      }
+    }
+  }
+}
+
+TEST_CASE("gauntlet: a start arrow pinned to its state's leading cross face sits across") {
+  // The dot sits centred on `One` along the ranks, `node_sep` before it across them, and
+  // enters that face by one straight leg.
+  for (bool const down : { false, true }) {
+    SearchPins const seed{ across_seed(down) };
+    for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {
+      CAPTURE(down);
+      CAPTURE(p.profile_id);
+      Laid l;
+      lay("across.scav", p, l, {}, &seed);
+      REQUIRE((l.o.sub_down[0] != 0) == down);
+      uint32_t const start{ start_into(l.c, "One") };
+      REQUIRE(start != INVALID);
+      scav_rect const one{ l.z.state[state_named(l.c, "One")] };
+      scav_rect const dot{ l.z.state[l.c.transitions[start].src.v] };
+      if (down) {
+        CHECK((dot.y + (dot.h / 2)) == (one.y + (one.h / 2)));
+        CHECK((dot.x + dot.w + p.node_sep) == one.x);
+      } else {
+        CHECK((dot.x + (dot.w / 2)) == (one.x + (one.w / 2)));
+        CHECK((dot.y + dot.h + p.node_sep) == one.y);
+      }
+      scav_span const route{ l.r.route[start] };
+      REQUIRE(route.len == 2);
+      CHECK(face_of(l.r.points[route.off + 1], one) == (down ? 0U : 2U));
+      Chart c;
+      CHECK(seated_at(traced("across.scav", p, seed, c), c, start) ==
+            static_cast<uint32_t>(SeatAt::Across));
+    }
+  }
+}
+
+TEST_CASE("gauntlet: a start dot whose own rank lengthens its frame sits across") {
+  // Before `One` in a rank of its own, the dot would make a fourth rank; the search seats
+  // it across, so the start arrow runs across the ranks.
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("across.scav", p, l);
+    uint32_t const start{ start_into(l.c, "One") };
+    REQUIRE(start != INVALID);
+    scav_span const route{ l.r.route[start] };
+    REQUIRE(route.len == 2);
+    scav_point const from{ l.r.points[route.off] };
+    scav_point const to{ l.r.points[route.off + 1] };
+    CHECK((from.x == to.x) == (l.o.sub_down[0] == 0));
+  }
+}

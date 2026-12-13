@@ -152,7 +152,9 @@ constexpr uint8_t MIXED{ 5 };   // an edge with no boundary end, or two faces
 struct Seated {
   uint32_t state;
   SeatHow how;
+  SeatAt at;
 };
+static_assert(sizeof(Seated) == 8);
 
 // One component laid out at one wrap width, packed or stacked.
 struct Shape {
@@ -968,14 +970,17 @@ void Sizer::seat_pseudostates(ChunkView const &v,
       }
       return true;
     };
+    SeatAt const where{ (v.seat_at[i] != 0) ? SeatAt::Aside : SeatAt::Level };
     if (clear(x, y)) {
       shape.at[at] = { .x = static_cast<int32_t>(x), .y = static_cast<int32_t>(y) };
-      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Moved });
+      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Moved, .at = where });
     } else if (clear(shape.at[at].x, y)) {
       shape.at[at].y = static_cast<int32_t>(y);
-      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Levelled });
+      shape.seated.push_back(
+          { .state = nd.subject, .how = SeatHow::Levelled, .at = where });
     } else {
-      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Declined });
+      shape.seated.push_back(
+          { .state = nd.subject, .how = SeatHow::Declined, .at = where });
     }
   }
 }
@@ -1949,10 +1954,11 @@ void Sizer::lay_out_sub(uint32_t m) {
       trace_emit({ .kind = TraceKind::ColumnCentred, .frame = m, .shift = shift });
     }
     for (Seated const &seat : best.seated) {
-      trace_emit({ .kind = TraceKind::PseudostateSeated,
-                   .pass = static_cast<uint16_t>(seat.how),
-                   .frame = m,
-                   .rank = { .state = seat.state, .rank = 0 } });
+      trace_emit(
+          { .kind = TraceKind::PseudostateSeated,
+            .pass = static_cast<uint16_t>(seat.how),
+            .frame = m,
+            .seated = { .state = seat.state, .at = static_cast<uint32_t>(seat.at) } });
     }
     for (TraceGap const &gap : best.lanes) {
       trace_emit({ .kind = TraceKind::GapCharged,

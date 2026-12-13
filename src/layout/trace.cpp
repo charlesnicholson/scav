@@ -353,8 +353,10 @@ void trace_event_json(TraceEvent const &e,
       break;
     case TraceKind::PseudostateSeated: {
       static constexpr std::array<char const *, 3> HOW{ "moved", "levelled", "declined" };
-      j.kstate(states, e.rank.state);
+      static constexpr std::array<char const *, 3> AT{ "level", "aside", "across" };
+      j.kstate(states, e.seated.state);
       j.ks("how", (e.pass < HOW.size()) ? HOW[e.pass] : "?");
+      j.ks("at", (e.seated.at < AT.size()) ? AT[e.seated.at] : "?");
       break;
     }
     case TraceKind::LoopFaced:

@@ -34,9 +34,12 @@ void each_field(Event &e, F &&f) {
     case TraceKind::None: break;
     case TraceKind::RankAssigned:
     case TraceKind::RankPinned:
-    case TraceKind::PseudostateSeated:
       f("state", e.rank.state);
       f("rank", e.rank.rank);
+      break;
+    case TraceKind::PseudostateSeated:
+      f("state", e.seated.state);
+      f("at", e.seated.at);
       break;
     case TraceKind::EdgeReversed:
     case TraceKind::RouteDegraded:
