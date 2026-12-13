@@ -3130,9 +3130,10 @@ TEST_CASE("gauntlet: a state held to a face sits level with the state its route 
     char const *chart, *held, *far;
     bool seeded;
   };
-  for (Held const &h : { Held{ "slid.scav", "Resume", "Outside", true },
-                         Held{ "slid.scav", "Resume", "Outside", false },
-                         Held{ "restored.scav", "Resume", "Away", false } }) {
+  for (Held const &h :
+       { Held{ .chart = "slid.scav", .held = "Resume", .far = "Outside", .seeded = true },
+         Held{ .chart = "slid.scav", .held = "Resume", .far = "Outside", .seeded = false },
+         Held{ .chart = "restored.scav", .held = "Resume", .far = "Away", .seeded = false } }) {
     for (scav_profile const &p :
          h.seeded ? std::vector{ one_row(readable()), one_row(compact()) }
                   : std::vector{ readable(), compact() }) {
