@@ -3047,6 +3047,7 @@ TEST_CASE("gauntlet: the trace names a component's face, and the packing that mo
     REQUIRE(last.state == reset);
     CHECK(last.side == g.face);
     CHECK(last.moved == 1);
+    CHECK(last.off == 0);
     scav_rect const &f{ sized.sub[m] };
     std::array<bool, 4> const touches{ last.x == 0,
                                        (last.x + last.w) == f.w,

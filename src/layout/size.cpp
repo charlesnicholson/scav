@@ -2210,11 +2210,14 @@ void Sizer::place_sub(uint32_t m,
     }
     scav_point const at{ origin[id] };
     scav_rect const &box{ boxes[id] };
+    bool const off{ (held[id] < UNHELD) &&
+                    !reaches(packed, packed.at[slot[id]], held[id]) };
     trace_emit({ .kind = TraceKind::ComponentPacked,
                  .frame = m,
                  .component = { .state = state,
                                 .side = (held[id] < UNHELD) ? held[id] : INVALID,
                                 .moved = moved[id],
+                                .off = off ? 1U : 0U,
                                 .x = down ? at.y : at.x,
                                 .y = down ? at.x : at.y,
                                 .w = down ? box.h : box.w,

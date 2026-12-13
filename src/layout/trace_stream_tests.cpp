@@ -222,6 +222,7 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.component.state);
       f(e.component.side);
       f(e.component.moved);
+      f(e.component.off);
       f(e.component.x);
       f(e.component.y);
       f(e.component.w);

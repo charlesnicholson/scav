@@ -151,6 +151,7 @@ void each_field(Event &e, F &&f) {
       f("state", e.component.state);
       f("side", e.component.side);
       f("moved", e.component.moved);
+      f("off", e.component.off);
       f("x", e.component.x);
       f("y", e.component.y);
       f("w", e.component.w);

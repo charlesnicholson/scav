@@ -143,10 +143,10 @@ struct TracePiece {
   int32_t x, y, w, h, carried;
 };
 // One component of a frame: its first state, the frame-local rect its nodes fill, `side`,
-// the face its ports hold it against as `TracePort::side`, else INVALID, and `moved`, 1
-// when the frame packed again to put it on that face.
+// the face its ports hold it against as `TracePort::side`, else INVALID, `moved`, 1
+// when the frame packed again to put it on that face, and `off`, 1 when it is not on it.
 struct TraceComponent {
-  uint32_t state, side, moved;
+  uint32_t state, side, moved, off;
   int32_t x, y, w, h;
 };
 // A held component's port along its face, root-absolute: `at` before the slide and `to`

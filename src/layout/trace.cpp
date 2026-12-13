@@ -392,6 +392,7 @@ void trace_event_json(TraceEvent const &e,
       j.kstate(states, e.component.state);
       if (e.component.side != INVALID) { j.kv("side", e.component.side); }
       if (e.component.moved != 0) { j.kv("moved", e.component.moved); }
+      if (e.component.off != 0) { j.kv("off", e.component.off); }
       j.kxy("at", e.component.x, e.component.y);
       j.kxy("size", e.component.w, e.component.h);
       break;
