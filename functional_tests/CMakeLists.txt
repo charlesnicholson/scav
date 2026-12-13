@@ -37,20 +37,35 @@ endfunction()
 
 # Every corpus chart.
 set(scav_corpus_charts
+  "${PROJECT_SOURCE_DIR}/test_data/charts/autoclave.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/axis.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/bakery.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/bottler.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/brew.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/conveyor.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/crane.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/dairy.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/dock.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/elevator.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/escalator.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/estop.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/ferry.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/foundry.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/fountain.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/kiln.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/led.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/loom.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/mill.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/ota.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/press.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/printer.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/sawmill.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/shunter.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/tcp.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/tollgate.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/toolchanger.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/vac.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/weighbridge.scav"
 )
 
 # install_consumer depends on every library and test executable.

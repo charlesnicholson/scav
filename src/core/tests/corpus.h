@@ -21,10 +21,13 @@ namespace scav { void layout_test_no_search(bool on); }  // namespace scav
 namespace scav::test {
 
 // Every chart in test_data/charts, by file name, in the order the corpus goldens list it.
-inline constexpr std::array<char const *, 14> CORPUS{
-  "axis.scav",    "bottler.scav", "brew.scav",        "dock.scav", "elevator.scav",
-  "estop.scav",   "kiln.scav",    "led.scav",         "mill.scav", "ota.scav",
-  "printer.scav", "tcp.scav",     "toolchanger.scav", "vac.scav"
+inline constexpr std::array<char const *, 29> CORPUS{
+  "autoclave.scav", "axis.scav",        "bakery.scav",  "bottler.scav",    "brew.scav",
+  "conveyor.scav",  "crane.scav",       "dairy.scav",   "dock.scav",       "elevator.scav",
+  "escalator.scav", "estop.scav",       "ferry.scav",   "foundry.scav",    "fountain.scav",
+  "kiln.scav",      "led.scav",         "loom.scav",    "mill.scav",       "ota.scav",
+  "press.scav",     "printer.scav",     "sawmill.scav", "shunter.scav",    "tcp.scav",
+  "tollgate.scav",  "toolchanger.scav", "vac.scav",     "weighbridge.scav"
 };
 
 // Every chart in test_data/charts/gauntlet, by file name; test_gauntlet.py checks it
@@ -133,11 +136,14 @@ inline bool corpus_exhaustive() {
   return (tier != nullptr) && (std::string_view{ tier } == "exhaustive");
 }
 
-// Whether a search-reaches-pins case searches `chart`: never mill, bottler only in the
-// exhaustive tier.
+// Whether a search-reaches-pins case searches `chart`: never mill; bakery, bottler, dairy,
+// ferry and foundry only in the exhaustive tier.
 inline bool corpus_searched(std::string_view chart) {
+  bool const heavy{ (chart == "bakery.scav") || (chart == "bottler.scav") ||
+                    (chart == "dairy.scav") || (chart == "ferry.scav") ||
+                    (chart == "foundry.scav") };
   return !corpus_skipped(chart) && (chart != "mill.scav") &&
-         (corpus_exhaustive() || (chart != "bottler.scav"));
+         (corpus_exhaustive() || !heavy);
 }
 
 // `chart`'s line as `scav dump --layout` would print what a run took.

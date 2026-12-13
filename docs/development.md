@@ -187,9 +187,9 @@ variable of the same name, and a test binary run by hand is fast unless it is se
   proofs that lay out every culled, pruned, stopped or memo-answered move whole and
   compare. They take minutes of CPU and run by hand after a change to the search.
 
-The functional tests' traced-dump and render loops leave out `bottler`, `mill`, `tcp`
-and `toolchanger` in every tier, and the full-corpus `scav selftest` run is opt-in
-with `SCAV_TEST_SELFTEST=1`.
+The functional tests' traced-dump and render loops leave out `bakery`, `bottler`,
+`dairy`, `ferry`, `foundry`, `mill`, `tcp` and `toolchanger` in every tier, and the
+full-corpus `scav selftest` run is opt-in with `SCAV_TEST_SELFTEST=1`.
 
 **Corpus tests lay out from committed pins.** For each corpus chart and scale,
 `test_data/golden/layout/corpus_pins.txt` holds the flags `scav dump --layout`
@@ -197,8 +197,9 @@ prints after `rests on`: the portfolio row and every pin the search took, with
 `--no-text` on the no-text lines. Two cases search, one per scale: `layout: the
 search reaches the committed pins on every searched corpus chart` and `drawlist
 corpus: under real text the search reaches the committed pins`. They search every
-chart but `mill`, whose search alone would fill a CI row's five minutes; `scav
-selftest`, run with `SCAV_TEST_SELFTEST=1`, searches it. Every other corpus test
+chart but `mill`, and `bakery`, `bottler`, `dairy`, `ferry` and `foundry` only in the
+exhaustive tier, so a CI row stays under five minutes; `scav selftest`, run with
+`SCAV_TEST_SELFTEST=1`, searches them all. Every other corpus test
 passes the pins back with the search off, which draws the same bytes. When a
 search change moves them, regenerate the file before the other corpus goldens:
 
