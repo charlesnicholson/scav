@@ -10,7 +10,7 @@ review1 brew 1 text pending bends 'SelfCheck -> Standby "ok"' <= 0
 # elevator 1: Resume sits against the face of Service that "mains back" enters (the left),
 # so "mains back" is short and does not cross "door fault".
 review1 elevator 1 text holds gap Service/Resume left <= 0
-review1 elevator 1 text holds length 'PowerLoss -> Service/Resume "mains back"' <= 4541
+review1 elevator 1 text holds length 'PowerLoss -> Service/Resume "mains back"' <= 2215
 review1 elevator 1 text holds crossings 'PowerLoss -> Service/Resume "mains back"' 'Service/Doors -> Service "door fault"' <= 0
 
 # elevator 2: PowerLoss sits on Service's left, the side Inspection and the start dot are on.
@@ -23,7 +23,7 @@ review1 elevator 3 text holds no_sandwich $initial
 # "sensor lost" is short.
 review1 kiln 1 text holds left_of Firing:watch/$initial Firing:watch/Reading Firing:watch/Suspect
 review1 kiln 1 text holds y_overlap Firing:watch/$initial Firing:watch/Reading Firing:watch/Suspect
-review1 kiln 1 text holds length 'Firing:watch/Suspect -> Fault/Sensor "sensor lost"' <= 9645
+review1 kiln 1 text holds length 'Firing:watch/Suspect -> Fault/Sensor "sensor lost"' <= 8670
 
 # mill 1: few crossings among the seven marked routes into tool, and in the whole chart.
 review1 mill 1 text holds crossings 'Cutting -> tool/arm/Ready "tool change"' 'Cutting -> tool/Rotating "select tool"' 'tool/Releasing -> tool/Parked "clear"' 'tool/Rotating -> tool/Gripping "pocket aligned"' 'tool/Gripping -> tool/arm/Moving:travel/Cruising "extend"' 'tool/Rotating -> tool/arm/Homing "rehome the arm"' 'tool/Parked -> tool/Rotating "select pocket"' <= 1
@@ -96,12 +96,12 @@ review2 dock 1 text pending left_of lamp/Solid lamp/Off
 
 # elevator 1: "mains back" runs straight from PowerLoss's right face into Service, with Resume
 # level with PowerLoss.
-review2 elevator 1 text pending bends 'PowerLoss -> Service/Resume "mains back"' <= 0
-review2 elevator 1 text pending y_overlap PowerLoss Service/Resume
+review2 elevator 1 text holds bends 'PowerLoss -> Service/Resume "mains back"' <= 0
+review2 elevator 1 text holds y_overlap PowerLoss Service/Resume
 
 # elevator 2: "call" runs to the right of "call here" and crosses nothing. The label moves that
 # make room for it are not checked; no kind states a label's side.
-review2 elevator 2 text pending crossings 'Service/Parked -> Service/Travel "call"' 'Service/Arrive -> Service/Doors' <= 0
+review2 elevator 2 text holds crossings 'Service/Parked -> Service/Travel "call"' 'Service/Arrive -> Service/Doors' <= 0
 
 # mill 1: "pocket aligned" goes straight up from Rotating's top into Gripping's bottom.
 review2 mill 1 text pending bends 'tool/Rotating -> tool/Gripping "pocket aligned"' <= 0
