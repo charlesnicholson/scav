@@ -289,7 +289,7 @@ uint32_t layout_inputs_digest(Chart const &c);
 
 // Cost ======================================================================
 
-inline constexpr uint32_t TIER2_TERMS{ 16 };
+inline constexpr uint32_t TIER2_TERMS{ 17 };
 
 // The Tier-2 quantities before weighting, and the Tier-0 counts.
 struct CostTerms {
@@ -330,6 +330,8 @@ struct CostTerms {
   // Per route end, in each region from that end up to the outermost state not enclosing
   // the other end, the route's length outside the state on that chain it reaches next.
   int64_t inside_len{ 0 };
+  // Steps shorter than an em between two bends whose legs run the same way.
+  int64_t jogs{ 0 };
 
   // Tier 0 counts, summed into `Cost::t0_violations`.
   int32_t through_box{ 0 };

@@ -1541,6 +1541,8 @@ CostTerms cost_terms(CostContext const &ctx,
       t.backward_starts += quarters;
       if (quarters > 0) { blame(by(p.w_backward_starts * quarters), tr, INVALID, em); }
     }
+    uint32_t bent{ INVALID };  // the last bend's vertex
+    uint32_t bent_in{ 0 };     // the direction into it
     for (uint32_t k = 0; (k + 1) < route.len; ++k) {
       pieces.push_back({ .a = r.points[route.off + k],
                          .b = r.points[route.off + k + 1],
@@ -1559,6 +1561,17 @@ CostTerms cost_terms(CostContext const &ctx,
             ++t.transit_bends;
             blame(by(p.w_transit_bends), tr, INVALID, em);
           }
+          // A jog: this bend leaves the way the last one was entered, under an em on.
+          if ((bent != INVALID) && (out == bent_in)) {
+            Wide const step{ length_of(r.points[route.off + bent],
+                                       r.points[route.off + k + 1]) };
+            if ((step > 0) && (step < em)) {
+              ++t.jogs;
+              blame(by(p.w_jog), tr, INVALID, em);
+            }
+          }
+          bent = k + 1;
+          bent_in = in;
         }
         // The reverse of `in` is `8 - in`; odd codes are axis-aligned.
         if (((in % 2) == 1) && (out == (8 - in))) { ++t.retrace; }
@@ -2016,7 +2029,8 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_whitespace } * ceil_div(t.whitespace, em2),
            Wide{ p.w_backward_starts } * t.backward_starts,
            Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em),
-           Wide{ p.w_inside_len } * ceil_div(t.inside_len, em) };
+           Wide{ p.w_inside_len } * ceil_div(t.inside_len, em),
+           Wide{ p.w_jog } * t.jogs };
 }
 
 }  // namespace
@@ -2038,8 +2052,8 @@ std::array<int32_t, TIER0_TERMS> tier0_terms(CostTerms const &t) {
 Cost cost_of(CostTerms const &t, scav_profile const &p) {
   Cost out;
   out.t0_violations = tier0_of(t);
-  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; sixteen terms under
-  // weights capped at 2^10 sum below 2^54.
+  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; seventeen terms under
+  // weights capped at 2^10 sum below 2^55.
   for (Wide const term : weighted_terms(t, p)) { out.t2 += term; }
   return out;
 }

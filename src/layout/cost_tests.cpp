@@ -219,6 +219,81 @@ TEST_CASE("cost: a corner in a polyline is one bend") {
   CHECK(cost_terms(c, decompose(c), z, straight, {}, profile()).bends == 0);
 }
 
+TEST_CASE("cost: a step under an em between two legs running one way is a jog") {
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
+  build_trans(c, a, b, TransKind::Default, {});
+  SplitGraph const g{ decompose(c) };
+  SizedLayout const z{ blank(c) };
+  scav_profile const p{ profile() };
+  int32_t const em{ p.font_size_grid };
+  auto const jogs = [&](PodVector<scav_point> const &line) {
+    return cost_terms(c, g, z, routes_of(c, { line }), {}, p).jogs;
+  };
+  // Right, a step of `dy`, right again.
+  auto const step = [](int32_t dy) {
+    return PodVector<scav_point>{ { .x = 0, .y = 0 },
+                                  { .x = 500, .y = 0 },
+                                  { .x = 500, .y = dy },
+                                  { .x = 1000, .y = dy } };
+  };
+  CHECK(jogs(step(64)) == 1);
+  CHECK(jogs(step(em - 1)) == 1);
+  CHECK(jogs(step(-64)) == 1);
+  CHECK(jogs(step(em)) == 0);
+  CHECK(jogs(step(-em)) == 0);
+
+  // A turn back, a corner, a straight line and a repeated point are not jogs.
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 64 },
+               { .x = 0, .y = 64 } }) == 0);
+  CHECK(jogs({ { .x = 0, .y = 0 }, { .x = 500, .y = 0 }, { .x = 500, .y = 500 } }) == 0);
+  CHECK(jogs({ { .x = 0, .y = 0 }, { .x = 500, .y = 0 }, { .x = 1000, .y = 0 } }) == 0);
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 1000, .y = 0 } }) == 0);
+
+  // A step split by a point on it is one jog; a staircase of two short steps is two.
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 30 },
+               { .x = 500, .y = 64 },
+               { .x = 1000, .y = 64 } }) == 1);
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 64 },
+               { .x = 800, .y = 64 },
+               { .x = 800, .y = 128 },
+               { .x = 1000, .y = 128 } }) == 2);
+
+  // Each jog costs `w_jog` and charges its route `w_jog` per em, beside its two bends.
+  CostTerms t;
+  t.jogs = 1;
+  CHECK(cost_of(t, p).t2 == int64_t{ p.w_jog });
+  scav_profile unpriced{ p };
+  unpriced.w_jog = 0;
+  auto const charged = [&](scav_profile const &q) {
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    (void)cost_terms(cost_context(c, g),
+                     c,
+                     g,
+                     z,
+                     routes_of(c, { step(64) }),
+                     {},
+                     q,
+                     &party,
+                     &charge);
+    REQUIRE(charge.size() == 1);
+    return charge[0];
+  };
+  CHECK((charged(p) - charged(unpriced)) == (Wide{ p.w_jog } * em));
+}
+
 namespace {
 
 // Src in the root, Dst inside Moving inside Arm: Src -> Dst passes through Arm only.
@@ -1670,6 +1745,7 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::transit_bends, 1) == int64_t{ p.w_transit_bends });
   CHECK(only(&CostTerms::whitespace, 1) == int64_t{ p.w_whitespace });
   CHECK(only(&CostTerms::inside_len, 1) == int64_t{ p.w_inside_len });
+  CHECK(only(&CostTerms::jogs, 1) == int64_t{ p.w_jog });
 
   // One em, or one em squared, costs one unit; one grid unit more costs two.
   CHECK(only(&CostTerms::corridor, em) == int64_t{ p.w_corridor });
@@ -3148,6 +3224,22 @@ CostTerms terms(Chart const &c,
         if (((in % 2) == 1) && (out == (8 - in))) { ++t.retrace; }
       }
     }
+    // Each bend's vertex, entry and exit; neighbours under an em apart that leave as
+    // entered.
+    std::vector<std::array<uint32_t, 3>> turns;
+    for (uint32_t k = 1; (k + 1) < route.len; ++k) {
+      uint32_t const in{ direction(r.points[route.off + k - 1], r.points[route.off + k]) };
+      uint32_t const out{ direction(r.points[route.off + k],
+                                    r.points[route.off + k + 1]) };
+      if (in != out) { turns.push_back({ k, in, out }); }
+    }
+    for (size_t i = 1; i < turns.size(); ++i) {
+      Wide const step{ length_of(r.points[route.off + turns[i - 1][0]],
+                                 r.points[route.off + turns[i][0]]) };
+      if ((turns[i][2] == turns[i - 1][1]) && (step > 0) && (step < p.font_size_grid)) {
+        ++t.jogs;
+      }
+    }
     for (uint32_t i = 0; (i + 1) < route.len; ++i) {
       for (uint32_t j = i + 2; (j + 1) < route.len; ++j) {
         if (crosses(r.points[route.off + i],
@@ -3371,20 +3463,20 @@ CostTerms terms(Chart const &c,
 
 }  // namespace reference
 
-constexpr uint32_t TERMS{ 19 };
+constexpr uint32_t TERMS{ 20 };
 
 std::array<int64_t, TERMS> terms_of(CostTerms const &t) {
   return { t.bends,    t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
            t.label,    t.label_near,    t.area,           t.canvas,      t.crowding,
            t.length,   t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
-           t.vanished, t.flush,         t.through_region, t.label_far };
+           t.vanished, t.flush,         t.through_region, t.label_far,   t.jogs };
 }
 
 constexpr std::array<char const *, TERMS> TERM_NAMES{
   "bends",    "corridor",      "crossings",      "excess_len",  "adjacency",
   "label",    "label_near",    "area",           "canvas",      "crowding",
   "length",   "transit_bends", "whitespace",     "through_box", "box_overlap",
-  "vanished", "flush",         "through_region", "label_far"
+  "vanished", "flush",         "through_region", "label_far",   "jogs"
 };
 
 // The first term the two disagree on, or empty.
