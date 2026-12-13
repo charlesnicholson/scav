@@ -32,8 +32,8 @@ blind4 vac text holds blind4/vac.frames beats blind4/vac.culled
 
 # blind5: 2026-12-13, PR #41's head (today) against the fast and culled searches under
 # price-gaps' pricing (gaps, gapsculled), real text. Pairs that repeat an earlier round's
-# drawings are left out. The reader marked bottler and kiln's top two a near tie, and ranked
-# mill by how alike its three shared submachines look.
+# drawings are left out. The reader marked bottler and kiln's top two a near tie. mill is left
+# out: the reader ranked it by how alike its three instances of one submachine look.
 blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.gaps
 blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.today
 blind5 axis text pending blind5/axis.gaps beats blind5/axis.today
@@ -48,9 +48,6 @@ blind5 kiln text close blind5/kiln.gapsculled beats blind5/kiln.gaps
 blind5 kiln text holds blind5/kiln.gapsculled beats blind5/kiln.today
 blind5 kiln text holds blind5/kiln.gaps beats blind5/kiln.today
 blind5 led text holds blind5/led.today beats blind5/led.gaps
-blind5 mill text pending blind5/mill.gaps beats blind5/mill.gapsculled
-blind5 mill text holds blind5/mill.gaps beats blind5/mill.today
-blind5 mill text holds blind5/mill.gapsculled beats blind5/mill.today
 blind5 ota text holds blind5/ota.today beats blind5/ota.gaps
 blind5 ota text holds blind5/ota.today beats blind5/ota.gapsculled
 blind5 printer text holds blind5/printer.gapsculled beats blind5/printer.today
