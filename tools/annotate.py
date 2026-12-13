@@ -496,7 +496,8 @@ def chart_data(scav: Path, chart: Path, flags: list[str]) -> dict:
         return {"file": file, "line": line}
 
     states = [None if not s["live"] else
-              {"name": path_of[i], "kind": s["kind"], **where("state", i), "box": geom["state"][i]}
+              {"name": path_of[i], "kind": s["kind"], **where("state", i), "box": geom["state"][i],
+               "parent": s["parent"]}
               for i, s in enumerate(doc["states"])]
     trans = []
     for i, t in enumerate(doc["transitions"]):

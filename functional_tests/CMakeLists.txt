@@ -205,6 +205,15 @@ scav_add_functional_test(annotate
           "$<TARGET_FILE:scav>"
   TARGETS scav
 )
+# tools/ratchet.py's review checks on the corpus, and the tool on tiny inputs.
+scav_add_functional_test(ratchet
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/ratchet.py"
+          "${PROJECT_SOURCE_DIR}/tools/annotate.py"
+          "${PROJECT_SOURCE_DIR}/test_data/review/checks.txt"
+          ${scav_corpus_charts}
+          "$<TARGET_FILE:scav>"
+  TARGETS scav
+)
 scav_add_functional_test(ci_anchor
   DEPENDS "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml"
 )

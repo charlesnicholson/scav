@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Holds corpus drawings to the properties reader reviews asked for, and tightens the bounds.
+
+  tools/ratchet.py check [--checks FILE] [--scav BIN]
+  tools/ratchet.py tighten [--checks FILE] [--scav BIN]
+
+Each line of the checks file, test_data/review/checks.txt by default, is one property of
+one chart's drawing under the default schedule:
+
+  REVIEW CHART MARK SCALE STATE KIND ELEMENT... [<= BOUND]
+
+REVIEW and MARK name the mark the check came from, as in `review1 brew 1`. CHART is a chart
+under test_data/charts, without `.scav`. SCALE is `text`, real text, or `none`, `--no-text`.
+STATE is `holds`, which must hold, or `pending`, wanted but not yet met. Elements are the
+qualified names `scav dump --layout` gives, shell-quoted where they hold spaces; a
+transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The kinds:
+
+  bends T <= N           transition T's route turns at most N times
+  length T <= L          T's route is at most L long
+  gap S FACE <= G        state S sits at most G from FACE (left, right, top or bottom) of
+                         the region it is in
+  crossings [T...] <= N  at most N crossings among the routes of the transitions named, or
+                         of every transition when none is named
+  distance A B <= D      the boxes of states A and B are at most D apart
+  left_of A B...         each state's box lies wholly left of the next one's
+  above A B...           each state's box lies wholly above the next one's
+  x_overlap A B...       the states' boxes share some x
+  y_overlap A B...       the states' boxes share some y
+  no_sandwich DOT        start dot DOT's arrow does not end between two other route ends on
+                         the same face of its target
+
+`check` lays each chart out once at its scale and prints one line per check: `holds`;
+`WORSE`, a holds check past its bound; `better`, a holds check whose bound could be lower;
+`pending`; or `NOW HOLDS`, a pending check that is now met. It exits 1 on any WORSE.
+`tighten` rewrites the file: a bound that improved drops to its current value, and a
+pending check now met becomes a holds check at its current value. It never raises a
+bound. Lines starting with # are comments.
+"""
+
+import argparse
+import itertools
+import math
+import re
+import shlex
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import annotate
+
+CHECKS = annotate.REPO_ROOT / "test_data/review/checks.txt"
+SCALES = {"text": [], "none": ["--no-text"]}
+STATES = ("holds", "pending")
+FACES = ("left", "right", "top", "bottom")
+BOUNDED = ("bends", "length", "gap", "crossings", "distance")
+ORDERED = ("left_of", "above", "x_overlap", "y_overlap")
+KINDS = (*BOUNDED, *ORDERED, "no_sandwich")
+PENDING = re.compile(r"^(\s*(?:\S+\s+){4})pending\b")
+BOUND = re.compile(r"(<=\s*)\d+(\s*)$")
+
+type Value = int | bool
+
+
+@dataclass
+class Check:
+    at: int  # line index in the file
+    text: str
+    review: str
+    chart: str
+    mark: str
+    scale: str
+    state: str
+    kind: str
+    names: list[str]
+    bound: int | None  # None for a kind that is met or not
+
+
+def parse_line(at: int, line: str) -> Check:
+    words = shlex.split(line)
+    if len(words) < 7:
+        raise ValueError("too few fields")
+    if line.split()[:6] != words[:6]:
+        raise ValueError("the first six fields are plain words")
+    review, chart, mark, scale, state, kind, *names = words
+    if scale not in SCALES:
+        raise ValueError(f"scale {scale!r} is not one of {', '.join(SCALES)}")
+    if state not in STATES:
+        raise ValueError(f"state {state!r} is not one of {', '.join(STATES)}")
+    if kind not in KINDS:
+        raise ValueError(f"kind {kind!r} is not one of {', '.join(KINDS)}")
+    bound = None
+    if kind in BOUNDED:
+        if len(names) < 2 or names[-2] != "<=" or not names[-1].isdigit():
+            raise ValueError(f"{kind} ends in <= BOUND")
+        names, bound = names[:-2], int(names[-1])
+    elif "<=" in names:
+        raise ValueError(f"{kind} takes no bound")
+    arity = {"bends": len(names) == 1, "length": len(names) == 1,
+             "gap": len(names) == 2 and names[-1] in FACES, "crossings": len(names) != 1,
+             "distance": len(names) == 2, "no_sandwich": len(names) == 1}
+    if not arity.get(kind, len(names) >= 2):
+        raise ValueError(f"wrong elements for {kind}")
+    return Check(at, line, review, chart, mark, scale, state, kind, names, bound)
+
+
+def parse(text: str) -> list[Check]:
+    """Every check in a checks file's text; comments and blank lines are skipped."""
+    checks = []
+    for at, line in enumerate(text.splitlines()):
+        if line.strip() and not line.lstrip().startswith("#"):
+            try:
+                checks.append(parse_line(at, line))
+            except ValueError as e:
+                raise ValueError(f"line {at + 1}: {e}: {line}") from None
+    return checks
+
+
+def index(items: list[dict | None], name: str) -> int:
+    found = [i for i, item in enumerate(items) if item and item["name"] == name]
+    if len(found) != 1:
+        raise ValueError(f"{len(found)} elements are named {name!r}")
+    return found[0]
+
+
+def crossings(a: list[list[int]], b: list[list[int]]) -> int:
+    """Points where a leg of one route crosses a leg of the other, both strictly inside."""
+    def side(p: list[int], q: list[int], r: list[int]) -> int:
+        return ((q[0] - p[0]) * (r[1] - p[1])) - ((q[1] - p[1]) * (r[0] - p[0]))
+
+    return sum(side(r, s, p) * side(r, s, q) < 0 and side(p, q, r) * side(p, q, s) < 0
+               for p, q in zip(a, a[1:]) for r, s in zip(b, b[1:]))
+
+
+def gap(box: list[int], frame: list[int], face: str) -> int:
+    """How far a box sits from one face of a frame that holds it."""
+    x, y, w, h = box
+    fx, fy, fw, fh = frame
+    return {"left": x - fx, "right": fx + fw - x - w, "top": y - fy,
+            "bottom": fy + fh - y - h}[face]
+
+
+def distance(a: list[int], b: list[int]) -> int:
+    """The shortest distance between two boxes; 0 when they touch or overlap."""
+    dx = max(0, b[0] - a[0] - a[2], a[0] - b[0] - b[2])
+    dy = max(0, b[1] - a[1] - a[3], a[1] - b[1] - b[3])
+    return round(math.hypot(dx, dy))
+
+
+def on_face(box: list[int], face: str, p: list[int]) -> bool:
+    x, y, w, h = box
+    if face in ("left", "right"):
+        return p[0] == (x if face == "left" else x + w) and y <= p[1] <= y + h
+    return p[1] == (y if face == "top" else y + h) and x <= p[0] <= x + w
+
+
+def sandwiched(data: dict, name: str) -> bool:
+    """Whether a start dot's arrow ends between two other route ends on its target's face."""
+    states, trans = data["states"], data["trans"]
+    dot = index(states, name)
+    arrows = [t for t in trans if t and t["src"] == dot]
+    if states[dot]["kind"] != "initial" or len(arrows) != 1 or not arrows[0]["route"]:
+        raise ValueError(f"{name} is not a start dot with one drawn arrow")
+    box, seat = states[arrows[0]["dst"]]["box"], arrows[0]["route"][-1]
+    face = annotate.face(box, seat)
+    axis = 1 if face in ("left", "right") else 0
+    ends = [p for t in trans if t and t is not arrows[0] and t["route"]
+            for p in (t["route"][0], t["route"][-1]) if on_face(box, face, p)]
+    return (any(p[axis] < seat[axis] for p in ends) and
+            any(p[axis] > seat[axis] for p in ends))
+
+
+def measure(check: Check, data: dict) -> Value:
+    """A check's quantity in one drawing: a number for bounded kinds, else whether it is met."""
+    states, trans = data["states"], data["trans"]
+    names = check.names
+
+    def box(name: str) -> list[int]:
+        return states[index(states, name)]["box"]
+
+    def route(name: str) -> list[list[int]]:
+        return trans[index(trans, name)]["route"]
+
+    match check.kind:
+        case "bends":
+            return annotate.bends(route(names[0]))
+        case "length":
+            return annotate.length(route(names[0]))
+        case "gap":
+            state = states[index(states, names[0])]
+            return gap(state["box"], data["subs"][state["parent"]]["box"], names[1])
+        case "crossings":
+            routes = [route(n) for n in names] if names else [t["route"] for t in trans if t]
+            return sum(crossings(a, b) for a, b in itertools.combinations(routes, 2))
+        case "distance":
+            return distance(box(names[0]), box(names[1]))
+        case "no_sandwich":
+            return not sandwiched(data, names[0])
+    boxes = [box(n) for n in names]
+    pairs = list(zip(boxes, boxes[1:]))
+    match check.kind:
+        case "left_of":
+            return all(a[0] + a[2] <= b[0] for a, b in pairs)
+        case "above":
+            return all(a[1] + a[3] <= b[1] for a, b in pairs)
+        case "x_overlap":
+            return max(b[0] for b in boxes) < min(b[0] + b[2] for b in boxes)
+    return max(b[1] for b in boxes) < min(b[1] + b[3] for b in boxes)
+
+
+def status(check: Check, value: Value) -> str:
+    met = value if check.bound is None else value <= check.bound
+    if check.state == "pending":
+        return "NOW HOLDS" if met else "pending"
+    if not met:
+        return "WORSE"
+    return "better" if check.bound is not None and value < check.bound else "holds"
+
+
+def tightened(check: Check, value: Value) -> str:
+    """A check's line with its bound lowered to `value` and a met pending check promoted."""
+    line, got = check.text, status(check, value)
+    if got == "NOW HOLDS":
+        line = PENDING.sub(r"\1holds", line, count=1)
+    if got in ("better", "NOW HOLDS") and check.bound is not None:
+        line = BOUND.sub(lambda m: f"{m[1]}{value}{m[2]}", line)
+    return line
+
+
+def evaluate(checks: list[Check], scav: Path) -> list[Value]:
+    """Each check's value; each chart is laid out once per scale."""
+    drawings: dict[tuple[str, str], dict] = {}
+    values = []
+    for c in checks:
+        if (c.chart, c.scale) not in drawings:
+            chart = annotate.CORPUS / f"{c.chart}.scav"
+            if not chart.is_file():
+                raise ValueError(f"line {c.at + 1}: no chart {annotate.shown(chart)}")
+            drawings[c.chart, c.scale] = annotate.chart_data(scav, chart, SCALES[c.scale])
+        try:
+            values.append(measure(c, drawings[c.chart, c.scale]))
+        except ValueError as e:
+            raise ValueError(f"line {c.at + 1}: {e}: {c.text}") from None
+    return values
+
+
+def shown(value: Value) -> str:
+    return ("yes" if value else "no") if isinstance(value, bool) else str(value)
+
+
+def report(checks: list[Check], values: list[Value]) -> int:
+    """Prints each check's status and a count of each; returns the number WORSE."""
+    got = [status(c, v) for c, v in zip(checks, values)]
+    for c, v, s in zip(checks, values, got):
+        print(f"{s:<9}  {c.text.strip()}  (now {shown(v)})")
+    counts = ", ".join(f"{got.count(s)} {s}" for s in
+                       ("holds", "better", "pending", "NOW HOLDS", "WORSE") if s in got)
+    print(f"{len(checks)} checks: {counts}")
+    return got.count("WORSE")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("verb", choices=("check", "tighten"))
+    ap.add_argument("--checks", type=Path, default=CHECKS)
+    ap.add_argument("--scav", type=Path, help="defaults to the newest under out/")
+    args = ap.parse_args()
+    scav = (args.scav or annotate.find_scav()).resolve()
+    text = args.checks.read_text(encoding="utf-8")
+    try:
+        checks = parse(text)
+        values = evaluate(checks, scav)
+    except (ValueError, RuntimeError) as e:
+        print(f"{annotate.shown(args.checks)}: {e}", file=sys.stderr)
+        return 1
+    worse = report(checks, values)
+    if args.verb == "tighten":
+        lines = text.splitlines(keepends=True)
+        for c, v in zip(checks, values):
+            if (line := tightened(c, v)) != c.text:
+                print(f"tightened: {line}")
+                lines[c.at] = line + lines[c.at][len(c.text):]
+        if (new := "".join(lines)) != text:
+            args.checks.write_text(new, encoding="utf-8", newline="")
+    return 1 if worse else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
