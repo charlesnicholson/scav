@@ -2896,6 +2896,89 @@ TEST_CASE("gauntlet: a cycle member entered through a port sits on the port's si
   }
 }
 
+namespace {
+
+// A state's gap to the face of its frame its routes leave through, 0..3 as `face_of`, and
+// that face's spacing: `rank_sep` on a rank border, `node_sep` on a cross border.
+struct FaceGap {
+  uint32_t face;
+  int32_t gap, sep;
+};
+
+// Whether every transition of `st` joins it to a state outside its frame and all leave
+// through one face of the frame; sets `out` where so.
+bool faced(Laid const &l, scav_profile const &p, uint32_t st, FaceGap &out) {
+  uint32_t const m{ l.c.states[st].parent.v };
+  scav_rect const f{ l.z.sub[m] };
+  scav_rect const box{ l.z.state[st] };
+  auto const outside = [&](scav_point at) {
+    return (at.x < f.x) || (at.x > (f.x + f.w)) || (at.y < f.y) || (at.y > (f.y + f.h));
+  };
+  uint32_t face{ 4 };
+  for (uint32_t t = 0; t < l.c.transitions.size(); ++t) {
+    Transition const &tr{ l.c.transitions[t] };
+    if ((tr.src.v != st) && (tr.dst.v != st)) { continue; }
+    if (tr.src.v == tr.dst.v) { return false; }
+    StateId const other{ (tr.src.v == st) ? tr.dst : tr.src };
+    for (StateId at{ other }; at.v != INVALID;
+         at = l.c.submachines[l.c.states[at.v].parent.v].owner) {
+      if (l.c.states[at.v].parent.v == m) { return false; }
+    }
+    scav_span const route{ l.r.route[t] };
+    if (route.len < 2) { return false; }
+    // The first point outside the frame, walking from the end at `st`.
+    uint32_t left_by{ 4 };
+    for (uint32_t k = 0; (k < route.len) && (left_by == 4); ++k) {
+      scav_point const at{
+        l.r.points[route.off + ((tr.src.v == st) ? k : (route.len - 1 - k))]
+      };
+      if (!outside(at)) { continue; }
+      if (at.x < f.x) { left_by = 0; }
+      if (at.x > (f.x + f.w)) { left_by = 1; }
+      if (at.y < f.y) { left_by = 2; }
+      if (at.y > (f.y + f.h)) { left_by = 3; }
+    }
+    if ((left_by == 4) || ((face != 4) && (face != left_by))) { return false; }
+    face = left_by;
+  }
+  if (face == 4) { return false; }
+  std::array<int32_t, 4> const gaps{ box.x - f.x,
+                                     (f.x + f.w) - (box.x + box.w),
+                                     box.y - f.y,
+                                     (f.y + f.h) - (box.y + box.h) };
+  bool const down{ l.o.sub_down[m] != 0 };
+  bool const rank{ down == (face >= 2) };
+  out = { .face = face, .gap = gaps[face], .sep = rank ? p.rank_sep : p.node_sep };
+  return true;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "gauntlet: a state entered only across its frame's border sits against that face") {
+  // `Resume`, `Last` and `Resumed` join only states outside their frames. Each sits within
+  // `node_sep` of the frame face its route crosses, or `rank_sep` on a rank border.
+  using Named = std::pair<char const *, char const *>;
+  for (auto const &[name, state] : { Named{ "history.scav", "Resume" },
+                                     Named{ "concurrent.scav", "Last" },
+                                     Named{ "resumed.scav", "Resumed" } }) {
+    for (scav_profile const &p : { readable(), compact() }) {
+      CAPTURE(name);
+      CAPTURE(p.profile_id);
+      Laid l;
+      lay(name, p, l);
+      uint32_t const st{ state_named(l.c, state) };
+      REQUIRE(st != INVALID);
+      FaceGap g{};
+      REQUIRE(faced(l, p, st, g));
+      CAPTURE(g.face);
+      CAPTURE(g.gap);
+      CAPTURE(g.sep);
+      CHECK(g.gap <= g.sep);
+    }
+  }
+}
+
 TEST_CASE("gauntlet: two arrivals along one side of a composite never share a run") {
   // `Right -> Box/Upper` and `Left -> Box/Lower`, both ports pinned to `Box`'s right face.
   for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {

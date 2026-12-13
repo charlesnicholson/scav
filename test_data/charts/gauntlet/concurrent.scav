@@ -1,0 +1,17 @@
+// A history state in one region of a concurrent state, whose only transition enters
+// from outside: it sits against the face of its region the route crosses.
+chart concurrent "a history in one region entered from outside" {
+  state Box {
+    submachine left {
+      state Last history,
+      state First,
+      state Second,
+      trans First -> Second,
+    },
+    submachine right { state Other },
+  },
+  state Outside,
+
+  trans Box -> Outside,
+  trans Outside -> Box:left/Last,
+}
