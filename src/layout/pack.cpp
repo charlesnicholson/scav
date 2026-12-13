@@ -133,14 +133,35 @@ Extent lay(PodVector<scav_rect> const &rects,
   return e;
 }
 
+// `chosen` for a rect against `want` after one against `before`: once a Bottom is placed
+// it stays in its subrow, after a Right it opens a row, a Left starts a subrow of the
+// row's first block, and a Top in the first row stays on its top level.
+Spot faced_spot(Spot chosen,
+                PackFace want,
+                PackFace before,
+                bool bottomed,
+                Cursor const &at) {
+  if (bottomed) {
+    return ((chosen == Spot::Subrow) || (chosen == Spot::Row)) ? Spot::Right : chosen;
+  }
+  if (before == PackFace::Right) { return Spot::Row; }
+  if (want == PackFace::Left) { return (at.block_x == 0) ? Spot::Subrow : Spot::Row; }
+  if ((want == PackFace::Top) && (at.row_y == 0)) {
+    return (at.sub_y == 0) ? Spot::Right : Spot::Level;
+  }
+  return chosen;
+}
+
 // Each rect takes the first spot that fits within `target`: Level (only from a lower
-// subrow), Right, Subrow, else Row.
+// subrow), Right, Subrow, else Row; with `faces`, as `faced_spot` turns it.
 void place(PodVector<scav_rect> const &rects,
+           PodVector<PackFace> const *faces,
            int32_t sep,
            Wide target,
            PodVector<Spot> &spot) {
   spot.assign(rects.size(), Spot::Row);
   Cursor at{ seeded(rects[0], sep) };
+  bool bottomed{ (faces != nullptr) && ((*faces)[0] == PackFace::Bottom) };
   for (uint32_t i = 1; i < rects.size(); ++i) {
     Wide const w{ rects[i].w };
     bool const lower{ at.sub_y > at.row_y };
@@ -152,6 +173,10 @@ void place(PodVector<scav_rect> const &rects,
       spot[i] = Spot::Subrow;
     } else {
       spot[i] = Spot::Row;
+    }
+    if (faces != nullptr) {
+      spot[i] = faced_spot(spot[i], (*faces)[i], (*faces)[i - 1], bottomed, at);
+      bottomed = bottomed || ((*faces)[i] == PackFace::Bottom);
     }
     (void)seat(at, spot[i], w, rects[i].h, sep);
   }
@@ -286,9 +311,10 @@ void expand(PodVector<Spot> const &spot, Extent const &whole, PodVector<scav_rec
   }
 }
 
-// `pack_rows`, written into `out` in place.
+// `pack_rows`, written into `out` in place; with `faces`, placed as `faced_spot` turns it.
 void fill_rows(Packing &out,
                PodVector<scav_rect> const &rects,
+               PodVector<PackFace> const *faces,
                int32_t sep,
                int32_t dar_num,
                int32_t dar_den,
@@ -299,7 +325,7 @@ void fill_rows(Packing &out,
   out.h = 0;
   if (rects.empty()) { return; }
   PodVector<Spot> &spot{ spot_scratch() };
-  place(rects, sep, target_width(rects, sep, dar_num, dar_den), spot);
+  place(rects, faces, sep, target_width(rects, sep, dar_num, dar_den), spot);
   if (compaction == Compaction::On) { compact(rects, sep, spot, out.at); }
   Extent const e{ lay(rects, spot, sep, out.at) };
   out.w = narrow(e.w);
@@ -318,7 +344,7 @@ SCAV_INTERNAL_BEGIN
                                    Compaction compaction,
                                    bool expanded) {
   Packing out;
-  fill_rows(out, rects, sep, dar_num, dar_den, compaction, expanded);
+  fill_rows(out, rects, nullptr, sep, dar_num, dar_den, compaction, expanded);
   return out;
 }
 SCAV_INTERNAL_END
@@ -329,7 +355,16 @@ void pack_lr(Packing &out,
              int32_t dar_num,
              int32_t dar_den,
              Compaction compaction) {
-  fill_rows(out, rects, sep, dar_num, dar_den, compaction, true);
+  fill_rows(out, rects, nullptr, sep, dar_num, dar_den, compaction, true);
+}
+
+void pack_faced(Packing &out,
+                PodVector<scav_rect> const &rects,
+                PodVector<PackFace> const &faces,
+                int32_t sep,
+                int32_t dar_num,
+                int32_t dar_den) {
+  fill_rows(out, rects, &faces, sep, dar_num, dar_den, Compaction::Off, true);
 }
 
 void pack_box(Packing &out, PodVector<scav_rect> const &rects, int32_t sep) {

@@ -269,6 +269,7 @@ struct SizeScratch {
   PodVector<uint8_t> held, moved;
   PodVector<uint32_t> slot;
   PodVector<scav_rect> ordered;
+  PodVector<PackFace> faces;  // parallel to `ordered`
   PodVector<scav_point> origin;
   Shape best, folded, stacked;
   // One chunk.
@@ -2133,6 +2134,37 @@ void Sizer::place_sub(uint32_t m,
       }
     }
     pack_best(packed, sc.row, ordered, p.node_sep, p, dar, compaction);
+  }
+  bool astray{ false };
+  for (uint32_t id = 0; id < n; ++id) {
+    astray =
+        astray || ((held[id] < UNHELD) && !reaches(packed, packed.at[slot[id]], held[id]));
+  }
+  if (astray) {
+    // Packs again with every held component against its face, in `pack_faced`'s order.
+    auto const face_of = [&](uint32_t id) {
+      if (held[id] >= UNHELD) { return PackFace::None; }
+      bool const trailing{ (held[id] & 1U) != 0 };
+      if (rank_face(held[id])) { return trailing ? PackFace::Right : PackFace::Left; }
+      return trailing ? PackFace::Bottom : PackFace::Top;
+    };
+    PodVector<scav_rect> &ordered{ sc.ordered };
+    PodVector<PackFace> &faces{ sc.faces };
+    ordered.clear();
+    faces.clear();
+    for (PackFace const pass : { PackFace::Top,
+                                 PackFace::Left,
+                                 PackFace::None,
+                                 PackFace::Right,
+                                 PackFace::Bottom }) {
+      for (uint32_t id = 0; id < n; ++id) {
+        if (face_of(id) != pass) { continue; }
+        slot[id] = static_cast<uint32_t>(ordered.size());
+        ordered.push_back(boxes[id]);
+        faces.push_back(pass);
+      }
+    }
+    pack_faced(packed, ordered, faces, p.node_sep, dar.num, dar.den);
   }
   if (!fits(packed)) {
     overflow(diags, ElemKind::Submachine, m);

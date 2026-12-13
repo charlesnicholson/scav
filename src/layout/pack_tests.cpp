@@ -10,6 +10,7 @@
 #include "doctest.h"
 #include "scav_pod_vector.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -45,6 +46,28 @@ Packing pack_box(PodVector<scav_rect> const &rects, int32_t sep) {
   Packing out;
   scav::pack_box(out, rects, sep);
   return out;
+}
+
+Packing pack_faced(PodVector<scav_rect> const &rects,
+                   PodVector<PackFace> const &faces,
+                   int32_t sep,
+                   int32_t dar_num,
+                   int32_t dar_den) {
+  Packing out;
+  scav::pack_faced(out, rects, faces, sep, dar_num, dar_den);
+  return out;
+}
+
+// Whether `r` lies against face `f` of `p`; true for no face.
+bool against(Packing const &p, scav_rect const &r, PackFace f) {
+  switch (f) {
+    case PackFace::Left: return r.x == 0;
+    case PackFace::Right: return (r.x + r.w) == p.w;
+    case PackFace::Top: return r.y == 0;
+    case PackFace::Bottom: return (r.y + r.h) == p.h;
+    case PackFace::None: break;
+  }
+  return true;
 }
 
 PodVector<scav_rect> boxes(std::vector<std::pair<int32_t, int32_t>> const &wh) {
@@ -273,6 +296,69 @@ TEST_CASE("pack: the box packer is one row whatever the extents") {
   CHECK(p.w == 959);
   CHECK(p.h == 300);
   check_sane(p, 7);
+}
+
+TEST_CASE("pack: four squares held to one face each lie against it") {
+  // Unfaced, the target of 220 packs the four 2 by 2.
+  PodVector<scav_rect> const squares{ boxes(
+      { { 100, 100 }, { 100, 100 }, { 100, 100 }, { 100, 100 } }) };
+  Packing const free{ pack_lr(squares, 10, 1, 1, Compaction::Off) };
+  CHECK(free.at[1].x == 110);
+  for (PackFace const f :
+       { PackFace::Left, PackFace::Right, PackFace::Top, PackFace::Bottom }) {
+    CAPTURE(static_cast<uint32_t>(f));
+    Packing const p{ pack_faced(squares, PodVector<PackFace>(4, f), 10, 1, 1) };
+    REQUIRE(p.at.size() == 4);
+    check_sane(p, 10);
+    for (scav_rect const &r : p.at) { CHECK(against(p, r, f)); }
+  }
+}
+
+TEST_CASE("pack: with no face held, the faced packer is the row packer uncompacted") {
+  PodVector<scav_rect> const rects{ boxes(
+      { { 40, 50 }, { 110, 50 }, { 30, 50 }, { 40, 50 }, { 200, 20 } }) };
+  Packing const p{ pack_faced(rects, PodVector<PackFace>(5, PackFace::None), 10, 16, 10) };
+  Packing const q{ pack_lr(rects, 10, 16, 10, Compaction::Off) };
+  CHECK(same(p.at, q.at));
+  CHECK(p.w == q.w);
+  CHECK(p.h == q.h);
+}
+
+TEST_CASE("pack: faces in top, left, none, right, bottom order are all held") {
+  for (uint32_t item = 0; item < 400; ++item) {
+    CAPTURE(item);
+    uint32_t const n{ 1 + static_cast<uint32_t>(rnd(9092, 0, item, 0) % 12) };
+    int32_t const sep{ static_cast<int32_t>(rnd(9092, 1, item, 0) % 200) };
+    PodVector<scav_rect> in;
+    PodVector<PackFace> faces;
+    for (uint32_t k = 0; k < n; ++k) {
+      in.push_back({ .x = 0,
+                     .y = 0,
+                     .w = 1 + static_cast<int32_t>(rnd(9092, 2, item, k) % 4000),
+                     .h = 1 + static_cast<int32_t>(rnd(9092, 3, item, k) % 4000) });
+      faces.push_back(static_cast<PackFace>(rnd(9092, 4, item, k) % 5));
+    }
+    // Top, Left, None, Right, Bottom.
+    auto const rank = [](PackFace f) {
+      switch (f) {
+        case PackFace::Top: return 0;
+        case PackFace::Left: return 1;
+        case PackFace::None: return 2;
+        case PackFace::Right: return 3;
+        case PackFace::Bottom: return 4;
+      }
+      return 2;
+    };
+    std::ranges::stable_sort(faces, {}, rank);
+    Packing const p{ pack_faced(in, faces, sep, 16, 10) };
+    REQUIRE(p.at.size() == n);
+    check_sane(p, sep);
+    for (uint32_t k = 0; k < n; ++k) {
+      CAPTURE(k);
+      CAPTURE(static_cast<uint32_t>(faces[k]));
+      CHECK(against(p, p.at[k], faces[k]));
+    }
+  }
 }
 
 TEST_CASE("pack: the scale measure prefers the packing that scales larger") {
