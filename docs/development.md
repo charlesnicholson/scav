@@ -373,6 +373,15 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   marked drawing from its pins with `--no-search`, says whether its coordinate hash still
   matches, describes each marked element's source line and geometry, and writes a draft
   gauntlet chart per mark to `.context/annotate/drafts`.
+- `tools/ratchet.py check` holds the corpus to what those reviews asked for. Each mark
+  becomes one or more lines of `test_data/review/checks.txt`, a property of one chart's
+  drawing under the default schedule: a route's bends or length, a state's gap to a face of
+  its region, crossings, the distance between two boxes, relative position, or a start arrow
+  not sandwiched; `tools/ratchet.py --help` gives the line format. A met property is
+  `holds` at its current value; an unmet one is `pending` at the value wanted. `check` prints each line's status and fails on `WORSE`; it runs as
+  `func.ratchet`. When a change improves a drawing, `tools/ratchet.py tighten` lowers the
+  bounds to the new values and promotes pending checks that now hold; it never raises a
+  bound.
 
 ## Tracing a layout
 
