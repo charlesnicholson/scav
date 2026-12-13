@@ -643,7 +643,7 @@ Tier 2 is the sum of each term times its weight. Weights are integers in `[0, 10
 
 Every term is scored in ems: counts stay counts, lengths are divided by the em and areas by its square, rounding up so a nonzero term stays nonzero. Counts, lengths and areas have degree 0, 1 and 2 in the coordinates. Scored in grid units, area was about 99% of the sum, and no weight inside the cap could bridge quantities seven orders of magnitude apart. In ems a weight reads as an exchange rate: `w_crowding` equal to `w_bends` means an em of lane at zero separation costs one bend. Normalising by `rank_sep × node_sep` was rejected because it ties the objective to spacing knobs.
 
-Area is under 2^40 before division, so eighteen terms at weights up to 2^10 stay below 2^55, inside `int64`; the weight cap exists to keep that true. The em is at least 1, so no valid profile divides by zero.
+Area is under 2^40 before division, so nineteen terms at weights up to 2^10 stay below 2^55, inside `int64`; the weight cap exists to keep that true. The em is at least 1, so no valid profile divides by zero.
 
 | Term | Measures | Unit |
 |---|---|---|
@@ -665,6 +665,7 @@ Area is under 2^40 before division, so eighteen terms at weights up to 2^10 stay
 | `inside_len` | per route end inside a state the other end is not in, the route's length in each region on the way, outside the state it reaches next | em |
 | `jogs` | steps under an em between two bends whose outer legs run the same way | count |
 | `start_offset` | the chart's start dot, across plus down from the drawn box's top-left corner | em |
+| `bar_caps` | route ends on a fork or join bar's short face | count |
 
 Reasons behind the less obvious terms:
 
@@ -675,6 +676,7 @@ Reasons behind the less obvious terms:
 - `inside_len`: a route leaving its machine should leave it soon, so an end entered across a border sits near the face the route crosses. It is zero when each end on the way sits against that face.
 - `jogs`: a step shorter than an em reads as a kink in a line that could run straight.
 - `start_offset`: reading starts at the top-left, so the chart's start dot belongs there.
+- `bar_caps`: a bar is entered and left through its long faces; an end on its short face reads as a corner.
 - `leaf_aspect` prices only the growth seats add (§8.6). `whitespace` has weight 0: no weight tightened a composite without trading terms a reader sees.
 - `area` has the smallest weight, because minimising it directly gives crammed drawings with snaking edges.
 - `canvas` is the box a reader views the drawing in. A drawing taller than wide, or wider than 2:1, leaves the rest of a screen empty, so that space is priced as area too. Within that range it equals `area`, so both weigh space a reader sees.

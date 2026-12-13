@@ -28,7 +28,7 @@
   <h3>Tier 1: hints</h3>
   <p><code>t1</code> is reserved for author's layout hints, which are not built; it is always 0.</p>
 
-  <h3>Tier 2: eighteen weighted terms</h3>
+  <h3>Tier 2: nineteen weighted terms</h3>
   <p><code>t2</code> is an integer sum. Each term is converted to a unit first: counts stay counts, lengths are divided by the <b>em</b> (the font size, <span data-p="em"></span> units on <code>readable</code>) and areas by em², rounding up. Then it is multiplied by its weight.</p>
   <table class="sx-table" id="cost-terms-table">
     <tr><th>term</th><th>charges</th><th>unit</th><th class="num">weight</th></tr>
@@ -50,6 +50,7 @@
     <tr><td><code>inside_len</code></td><td>per route end inside a state the other end is not in, the route's length in each region on the way, outside the state it reaches next</td><td>em</td><td class="num" data-p="w_inside_len"></td></tr>
     <tr><td><code>jogs</code></td><td>a step under an em between two bends whose outer legs run the same way</td><td>count</td><td class="num" data-p="w_jogs"></td></tr>
     <tr><td><code>start_offset</code></td><td>the chart's start dot, across plus down from the top-left of the drawn box</td><td>em</td><td class="num" data-p="w_start_offset"></td></tr>
+    <tr><td><code>bar_caps</code></td><td>a route end on a fork or join bar's short face</td><td>count</td><td class="num" data-p="w_bar_caps"></td></tr>
   </table>
   <p>A start dot below its state reads as the start of the flow beneath it, and one to its right turns the row to read right to left, so the second costs four times as much. <code>leaf_aspect</code> prices only the growth seats add. <code>canvas</code> equals <code>area</code> from square to 2:1; outside that range it also prices the empty screen around the drawing. Weights are capped at 1,024, which keeps the sum inside 64 bits.</p>
   <div data-fig="cost-overlay"></div>

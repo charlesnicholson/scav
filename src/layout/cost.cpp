@@ -1596,6 +1596,20 @@ CostTerms cost_terms(CostContext const &ctx,
         if (((in % 2) == 1) && (out == (8 - in))) { ++t.retrace; }
       }
     }
+    // An end on a fork or join bar's short face.
+    std::array<StateId, 2> const ends{ c.transitions[tr].src, c.transitions[tr].dst };
+    for (uint32_t in = 0; (route.len >= 2) && (in < 2); ++in) {
+      StateKind const kind{ c.states[ends[in].v].kind };
+      if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+      uint32_t const at{ (in == 0) ? route.off : (route.off + route.len - 1) };
+      uint32_t const next{ (in == 0) ? (at + 1) : (at - 1) };
+      scav_rect const &box{ z.state[ends[in].v] };
+      uint32_t const face{ end_face(r.points[at], r.points[next], box) };
+      if ((face < 4) && ((face < 2) == (box.w >= box.h))) {
+        ++t.bar_caps;
+        blame(by(p.w_bar_caps), tr, INVALID, em);
+      }
+    }
     for (uint32_t i = first[tr]; i < pieces.size(); ++i) {
       for (uint32_t j = i + 2; j < pieces.size(); ++j) {
         if (crosses(pieces[i].a, pieces[i].b, pieces[j].a, pieces[j].b)) {
@@ -2051,7 +2065,8 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em),
            Wide{ p.w_inside_len } * ceil_div(t.inside_len, em),
            Wide{ p.w_jogs } * t.jogs,
-           Wide{ p.w_start_offset } * ceil_div(t.start_offset, em) };
+           Wide{ p.w_start_offset } * ceil_div(t.start_offset, em),
+           Wide{ p.w_bar_caps } * t.bar_caps };
 }
 
 }  // namespace
@@ -2073,7 +2088,7 @@ std::array<int32_t, TIER0_TERMS> tier0_terms(CostTerms const &t) {
 Cost cost_of(CostTerms const &t, scav_profile const &p) {
   Cost out;
   out.t0_violations = tier0_of(t);
-  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; eighteen terms under
+  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; nineteen terms under
   // weights capped at 2^10 sum below 2^55.
   for (Wide const term : weighted_terms(t, p)) { out.t2 += term; }
   return out;

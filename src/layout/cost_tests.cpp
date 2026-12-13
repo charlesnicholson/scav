@@ -734,6 +734,66 @@ TEST_CASE("cost: bar_side is the fewest ends to move onto a bar's in and out sid
   CHECK(count(right_down, a_top, b_corner, exit_end) == 0);
 }
 
+TEST_CASE("cost: bar_caps counts each route end on a fork or join bar's short face") {
+  // A fork on top and a join below, each 960 wide: their short faces are left and right.
+  scav_rect const fork{ .x = 0, .y = 0, .w = 960, .h = 64 };
+  scav_rect const join{ .x = 0, .y = 2000, .w = 960, .h = 64 };
+  PodVector<scav_point> const in{ { .x = 480, .y = -500 }, { .x = 480, .y = 0 } };
+  PodVector<scav_point> const left{ { .x = 200, .y = 64 }, { .x = 200, .y = 1000 } };
+  PodVector<scav_point> const right{ { .x = 700, .y = 64 }, { .x = 700, .y = 1000 } };
+  PodVector<scav_point> const a{ { .x = 200, .y = 1500 }, { .x = 200, .y = 2000 } };
+  PodVector<scav_point> const b{ { .x = 700, .y = 1500 }, { .x = 700, .y = 2000 } };
+  PodVector<scav_point> const exit{ { .x = 480, .y = 2064 }, { .x = 480, .y = 2500 } };
+  CHECK(bar_terms(fork, join, { in, left, right, a, b, exit }).bar_caps == 0);
+  // The right branch leaves the fork's right end and `b` enters the join's.
+  PodVector<scav_point> const right_end{ { .x = 960, .y = 32 },
+                                         { .x = 1500, .y = 32 },
+                                         { .x = 1500, .y = 1000 } };
+  PodVector<scav_point> const b_end{ { .x = 1500, .y = 2032 }, { .x = 960, .y = 2032 } };
+  CostTerms const two{ bar_terms(fork, join, { in, left, right_end, a, b_end, exit }) };
+  CHECK(two.bar_caps == 2);
+  CHECK(two.bends == 1);
+  // A corner end takes the face its leg crosses.
+  PodVector<scav_point> const corner_across{ { .x = 960, .y = 0 }, { .x = 1500, .y = 0 } };
+  PodVector<scav_point> const corner_up{ { .x = 960, .y = 0 }, { .x = 960, .y = -500 } };
+  CHECK(bar_terms(fork, join, { in, left, corner_across, a, b, exit }).bar_caps == 1);
+  CHECK(bar_terms(fork, join, { in, left, corner_up, a, b, exit }).bar_caps == 0);
+  // An upright bar's short faces are its top and bottom.
+  scav_rect const upright{ .x = 0, .y = 0, .w = 64, .h = 960 };
+  PodVector<scav_point> const in_top{ { .x = 32, .y = -500 }, { .x = 32, .y = 0 } };
+  PodVector<scav_point> const in_side{ { .x = -500, .y = 480 }, { .x = 0, .y = 480 } };
+  PodVector<scav_point> const left_side{ { .x = 64, .y = 200 }, { .x = 1000, .y = 200 } };
+  PodVector<scav_point> const right_side{ { .x = 64, .y = 700 }, { .x = 1000, .y = 700 } };
+  CHECK(bar_terms(upright, join, { in_top, left_side, right_side, a, b, exit }).bar_caps ==
+        1);
+  CHECK(
+      bar_terms(upright, join, { in_side, left_side, right_side, a, b, exit }).bar_caps ==
+      0);
+
+  // Each costs `w_bar_caps` and charges its route `w_bar_caps` per em.
+  scav_profile const p{ profile() };
+  Wide const em{ p.font_size_grid };
+  Bars const k{ bars_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  SizedLayout z{ blank(k.c) };
+  z.state[k.fork.v] = fork;
+  z.state[k.join.v] = join;
+  Routes const routes{ routes_of(k.c, { in, left, right_end, a, b, exit }) };
+  scav_profile unpriced{ p };
+  unpriced.w_bar_caps = 0;
+  auto const charged = [&](scav_profile const &q) {
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    (void)cost_terms(cost_context(k.c, g), k.c, g, z, routes, {}, q, &party, &charge);
+    REQUIRE(charge.size() == 6);
+    return charge;
+  };
+  PodVector<Wide> const priced{ charged(p) };
+  PodVector<Wide> const unpriced_charge{ charged(unpriced) };
+  CHECK((priced[2] - unpriced_charge[2]) == (Wide{ p.w_bar_caps } * em));
+  CHECK(priced[3] == unpriced_charge[3]);
+}
+
 TEST_CASE("cost: two routes that properly cross count once") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
@@ -1834,6 +1894,7 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::inside_len, 1) == int64_t{ p.w_inside_len });
   CHECK(only(&CostTerms::jogs, 1) == int64_t{ p.w_jogs });
   CHECK(only(&CostTerms::start_offset, 1) == int64_t{ p.w_start_offset });
+  CHECK(only(&CostTerms::bar_caps, 1) == int64_t{ p.w_bar_caps });
 
   // One em, or one em squared, costs one unit; one grid unit more costs two.
   CHECK(only(&CostTerms::corridor, em) == int64_t{ p.w_corridor });
@@ -3540,6 +3601,9 @@ CostTerms terms(Chart const &c,
       }
     }
     uint32_t const lead{ (box.w < box.h) ? 0U : 2U };  // the first long face
+    for (std::array<uint32_t, 2> const &e : ends) {
+      t.bar_caps += ((e[0] != lead) && (e[0] != (lead + 1))) ? 1 : 0;
+    }
     int32_t best{ -1 };
     for (uint32_t way = 0; way < 8; ++way) {
       std::array<uint32_t, 4> owner{};  // the direction each face takes
@@ -3560,21 +3624,21 @@ CostTerms terms(Chart const &c,
 
 }  // namespace reference
 
-constexpr uint32_t TERMS{ 21 };
+constexpr uint32_t TERMS{ 22 };
 
 std::array<int64_t, TERMS> terms_of(CostTerms const &t) {
-  return { t.bends,       t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
-           t.label,       t.label_near,    t.area,           t.canvas,      t.crowding,
-           t.length,      t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
-           t.vanished,    t.flush,         t.through_region, t.label_far,   t.jogs,
-           t.start_offset };
+  return { t.bends,        t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
+           t.label,        t.label_near,    t.area,           t.canvas,      t.crowding,
+           t.length,       t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
+           t.vanished,     t.flush,         t.through_region, t.label_far,   t.jogs,
+           t.start_offset, t.bar_caps };
 }
 
 constexpr std::array<char const *, TERMS> TERM_NAMES{
-  "bends",      "corridor",    "crossings",   "excess_len", "adjacency", "label",
-  "label_near", "area",        "canvas",      "crowding",   "length",    "transit_bends",
-  "whitespace", "through_box", "box_overlap", "vanished",   "flush",     "through_region",
-  "label_far",  "jogs",        "start_offset"
+  "bends",      "corridor",    "crossings",    "excess_len", "adjacency", "label",
+  "label_near", "area",        "canvas",       "crowding",   "length",    "transit_bends",
+  "whitespace", "through_box", "box_overlap",  "vanished",   "flush",     "through_region",
+  "label_far",  "jogs",        "start_offset", "bar_caps"
 };
 
 // The first term the two disagree on, or empty.

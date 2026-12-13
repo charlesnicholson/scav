@@ -109,6 +109,7 @@ typedef struct {
   int32_t w_inside_len;
   int32_t w_jogs;
   int32_t w_start_offset;
+  int32_t w_bar_caps;
 
   int32_t portfolio_k;                 /* bounded moves scored; [0, 2^20] */
   int32_t portfolio_m;                 /* chart-global phase-2 tuples; [1, 16] */

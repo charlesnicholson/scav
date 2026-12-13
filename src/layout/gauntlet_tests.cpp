@@ -3306,6 +3306,39 @@ bool level_with(Laid const &l, uint32_t st, uint32_t far) {
 
 }  // namespace
 
+TEST_CASE("gauntlet: a route end on a bar's short face is priced") {
+  // `fork` with `Right` entering the join through its cap, against a drawing with every
+  // bar end on a long face.
+  SearchPins const capped_pins{
+    .reverses = { { .trans = TransId{ 0 }, .leg = 0 } },
+    .ends = { { .trans = TransId{ 7 }, .leg = 0, .end = 0, .face = 3 } },
+    .orients = { { .frame = SubmachineId{ 0 } } },
+  };
+  SearchPins const open_pins{
+    .ranks = { { .state = StateId{ 2 }, .rank = 2 } },
+    .ends = { { .trans = TransId{ 2 }, .leg = 0, .end = 0, .face = 3 },
+              { .trans = TransId{ 0 }, .leg = 0, .end = 1, .face = 0 } },
+    .orients = { { .frame = SubmachineId{ 0 } } },
+  };
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Laid capped;
+    lay("fork.scav", one_row(p), capped, {}, &capped_pins);
+    Laid open;
+    lay("fork.scav", one_row(p), open, {}, &open_pins);
+    REQUIRE(capped_branches(capped) == 1);
+    REQUIRE(capped_branches(open) == 0);
+    uint32_t turns{ 0 };
+    for (uint32_t t = 0; t < capped.c.transitions.size(); ++t) {
+      turns += turns_of(capped, t);
+    }
+    CostTerms const terms{ cost_columns(capped.c, capped.g, p) };
+    CHECK(terms.bends == turns);
+    CHECK(terms.bar_caps == 1);
+    CHECK(cost_less(cost_of(cost_columns(open.c, open.g, p), p), cost_of(terms, p)));
+  }
+}
+
 TEST_CASE("gauntlet: a state held to a face sits level with the state its route leaves") {
   // `Resume` slides along the face its route enters until it is level with the state the
   // route comes from, and the route runs straight.
