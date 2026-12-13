@@ -60,7 +60,7 @@ SCRIPT = """
 const PAGE = document.body.dataset.page, KEY = 'scav-blind-' + PAGE;
 let state = JSON.parse(localStorage.getItem(KEY) || '{}');
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); paint(); }
-function entry(c) { return state[c] ||= { rank: {}, bad: [], note: '' }; }
+function entry(c) { return state[c] ||= { rank: {}, bad: [], close: false, note: '' }; }
 function paint() {
   let done = 0, total = 0;
   for (const s of document.querySelectorAll('section[data-chart]')) {
@@ -75,6 +75,7 @@ function paint() {
         b.classList.toggle('on', Number(b.dataset.rank) === r);
       p.querySelector('button.badbtn').classList.toggle('badon', e.bad.includes(l));
     }
+    s.querySelector('button.closebtn').classList.toggle('on', !!e.close);
     s.querySelector('textarea').value = e.note;
   }
   document.getElementById('count').textContent = done + ' of ' + total + ' charts ranked';
@@ -90,8 +91,9 @@ document.addEventListener('click', ev => {
     return;
   }
   if (b.id === 'clear') { if (confirm('Clear every ranking on this page?')) { state = {}; save(); } return; }
-  const s = b.closest('section'), p = b.closest('.panel'), e = entry(s.dataset.chart);
-  const l = p.dataset.label;
+  const s = b.closest('section'), e = entry(s.dataset.chart);
+  if (b.classList.contains('closebtn')) { e.close = !e.close; save(); return; }
+  const l = b.closest('.panel').dataset.label;
   if (b.dataset.rank) {
     const r = Number(b.dataset.rank);
     if (e.rank[l] === r) delete e.rank[l]; else e.rank[l] = r;
@@ -151,11 +153,12 @@ def build(runs: Path, configs: list[str], out: Path) -> None:
                           f'<img src="{uri}" alt="drawing {lab}"></div>')
         sections.append(f'<section data-chart="{html.escape(chart)}">'
                         f'<h2>{html.escape(chart)}</h2><div class="grid">{"".join(panels)}</div>'
+                        f'<div class="ctl"><button class="closebtn">close call</button></div>'
                         f'<textarea placeholder="notes on this chart"></textarea></section>')
     intro = ("Rank each chart's drawings, 1 best; ties are allowed. Mark a drawing "
-             "unacceptable if you would not ship it. Click a drawing to widen it. Labels are "
-             "shuffled per chart. Rankings stay in this browser; Copy results puts them on "
-             "the clipboard as JSON.")
+             "unacceptable if you would not ship it, and a chart a close call when its ranks "
+             "are a near tie. Click a drawing to widen it. Labels are shuffled per chart. "
+             "Rankings stay in this browser; Copy results puts them on the clipboard as JSON.")
     if same:
         intro += " Drawn identically by every configuration, so not shown: " + ", ".join(same) + "."
     body = (f'<body data-page="{page_id}"><h1>Which drawing is better?</h1>'
@@ -193,8 +196,9 @@ def score(results: Path, key_path: Path) -> None:
                     ranks[c].append(r)
                     firsts[c] += r == 1
                 bad[c] += lab in e["bad"]
+        close = "(close) " if e.get("close") else ""
         print(f"{chart:<22}" + "".join(f"{row[c]:>10}" for c in configs) +
-              f"  {e.get('note', '')}")
+              f"  {close}{e.get('note', '')}")
     print()
     for c in configs:
         mean = sum(ranks[c]) / len(ranks[c]) if ranks[c] else float("nan")

@@ -11,12 +11,12 @@ Each line of the pairs file, test_data/review/pairs.txt by default, is one verdi
   REVIEW CHART SCALE STATE A beats B
 
 REVIEW names the review, CHART a chart under test_data/charts without `.scav`, and SCALE is
-`text` or `none`. STATE is `holds`, which must stay ordered, or `pending`, a verdict Tier 2
-does not yet agree with. A and B name pins files under test_data/review/pairs/: the first line
+`text` or `none`. STATE is `holds`, which must stay ordered; `pending`, a verdict Tier 2
+does not yet agree with; or `close`, a near tie that is reported and never enforced. A and B name pins files under test_data/review/pairs/: the first line
 is the drawing's `rests on` flags, the second the SHA-256 of its SVG as the reader saw it.
 
 `check` lays each drawing out and prints one line per verdict: `holds`; `WORSE`, a holds
-verdict A no longer costs less than; `pending`; or `NOW HOLDS`. Costs compare Tier 0, then
+verdict A no longer costs less than; `pending`; `NOW HOLDS`; `close` or `close miss`. Costs compare Tier 0, then
 Tier 2. A drawing whose pins no longer draw what the reader saw is `redrawn`: the verdict is
 not about it, so it is reported and not enforced. It exits 1 on any WORSE. `tighten` makes
 each pending verdict that now holds a holds verdict. `record` writes a pins file from the
@@ -38,7 +38,7 @@ PAIRS = annotate.REPO_ROOT / "test_data/review/pairs.txt"
 PINS = annotate.REPO_ROOT / "test_data/review/pairs"
 CHARTS = annotate.REPO_ROOT / "test_data/charts"
 SCALES = {"text": [], "none": ["--no-text"]}
-STATES = ("holds", "pending")
+STATES = ("holds", "pending", "close")
 COST = re.compile(r"^\s*cost t0 (\d+) t2 (\d+)$", re.M)
 PENDING = re.compile(r"^(\s*(?:\S+\s+){3})pending\b")
 
@@ -114,6 +114,8 @@ def status(pair: Pair, better: Drawing, worse: Drawing) -> str:
     if better.redrawn or worse.redrawn:
         return "redrawn"
     met = better.cost < worse.cost
+    if pair.state == "close":
+        return "close" if met else "close miss"
     if pair.state == "pending":
         return "NOW HOLDS" if met else "pending"
     return "holds" if met else "WORSE"

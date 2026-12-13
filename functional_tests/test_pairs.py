@@ -51,6 +51,13 @@ class TestStatus(unittest.TestCase):
         self.assertEqual("pending", pairs.status(pending, pairs.Drawing((0, 2), False),
                                                  pairs.Drawing((0, 1), False)))
 
+    def test_a_close_verdict_is_reported_and_not_enforced(self) -> None:
+        close = pair("r c text close A beats B")
+        self.assertEqual("close", pairs.status(close, pairs.Drawing((0, 1), False),
+                                               pairs.Drawing((0, 2), False)))
+        self.assertEqual("close miss", pairs.status(close, pairs.Drawing((0, 2), False),
+                                                    pairs.Drawing((0, 1), False)))
+
     def test_a_redrawn_drawing_is_not_enforced(self) -> None:
         holds = pair("r c text holds A beats B")
         self.assertEqual("redrawn", pairs.status(holds, pairs.Drawing((0, 9), True),

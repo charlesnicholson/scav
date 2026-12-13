@@ -29,3 +29,33 @@ blind4 toolchanger text holds blind4/toolchanger.frames beats blind4/toolchanger
 blind4 toolchanger text pending blind4/toolchanger.fast beats blind4/toolchanger.culled
 blind4 vac text holds blind4/vac.frames beats blind4/vac.fast
 blind4 vac text holds blind4/vac.frames beats blind4/vac.culled
+
+# blind5: 2026-12-13, PR #41's head (today) against the fast and culled searches under
+# price-gaps' pricing (gaps, gapsculled), real text. Pairs that repeat an earlier round's
+# drawings are left out. The reader marked bottler and kiln's top two a near tie, and ranked
+# mill by how alike its three shared submachines look.
+blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.gaps
+blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.today
+blind5 axis text pending blind5/axis.gaps beats blind5/axis.today
+blind5 bottler text close blind5/bottler.today beats blind5/bottler.gaps
+blind5 bottler text holds blind5/bottler.today beats blind5/bottler.gapsculled
+blind5 bottler text holds blind5/bottler.gaps beats blind5/bottler.gapsculled
+blind5 brew text pending blind5/brew.today beats blind5/brew.gaps
+blind5 brew text pending blind5/brew.today beats blind5/brew.gapsculled
+blind5 elevator text pending blind5/elevator.gaps beats blind5/elevator.today
+blind5 elevator text pending blind5/elevator.gapsculled beats blind5/elevator.today
+blind5 kiln text close blind5/kiln.gapsculled beats blind5/kiln.gaps
+blind5 kiln text holds blind5/kiln.gapsculled beats blind5/kiln.today
+blind5 kiln text holds blind5/kiln.gaps beats blind5/kiln.today
+blind5 led text holds blind5/led.today beats blind5/led.gaps
+blind5 mill text pending blind5/mill.gaps beats blind5/mill.gapsculled
+blind5 mill text holds blind5/mill.gaps beats blind5/mill.today
+blind5 mill text holds blind5/mill.gapsculled beats blind5/mill.today
+blind5 ota text holds blind5/ota.today beats blind5/ota.gaps
+blind5 ota text holds blind5/ota.today beats blind5/ota.gapsculled
+blind5 printer text holds blind5/printer.gapsculled beats blind5/printer.today
+blind5 tcp text holds blind5/tcp.today beats blind5/tcp.gaps
+blind5 tcp text pending blind5/tcp.today beats blind5/tcp.gapsculled
+blind5 toolchanger text pending blind5/toolchanger.gaps beats blind5/toolchanger.today
+blind5 toolchanger text pending blind5/toolchanger.gaps beats blind5/toolchanger.gapsculled
+blind5 vac text holds blind5/vac.gapsculled beats blind5/vac.gaps
