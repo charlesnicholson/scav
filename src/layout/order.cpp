@@ -661,6 +661,66 @@ void seat_initials(Chart const &c, Frame &f) {
   }
 }
 
+// Moves each initial in the rank before its target from between the target's other
+// neighbours in that rank to past the nearer outermost one, the first on a tie, where no
+// node it passes has an edge into the target's rank that ends elsewhere.
+void initials_outside(Chart const &c, Frame &f) {
+  for (OrderEdge const &e : f.edges) {
+    OrderNode const dot{ f.nodes[e.src] };
+    uint32_t const target{ e.dst };
+    uint32_t const next{ dot.rank + 1 };
+    if ((dot.kind != OrderKind::State) ||
+        (c.states[dot.subject].kind != StateKind::Initial) ||
+        (f.nodes[target].rank != next)) {
+      continue;
+    }
+    // 1 where `v` joins the target, 0 where it has no edge into the target's rank, else 2.
+    auto const reach = [&](uint32_t v) {
+      uint32_t out{ 0 };
+      for (OrderEdge const &o : f.edges) {
+        uint32_t far{ INVALID };
+        if (o.src == v) {
+          far = o.dst;
+        } else if (o.dst == v) {
+          far = o.src;
+        }
+        if ((far == INVALID) || (f.nodes[far].rank != next)) { continue; }
+        if (far != target) { return 2U; }
+        out = 1;
+      }
+      return out;
+    };
+    PodVector<uint32_t> &bucket{ f.ranks[dot.rank] };
+    uint32_t const at{ dot.pos };
+    uint32_t lo{ at };
+    bool lo_clear{ true };
+    for (uint32_t i = 0; i < at; ++i) {
+      uint32_t const r{ reach(bucket[i]) };
+      if ((r == 1) && (lo == at)) { lo = i; }
+      lo_clear = lo_clear && ((lo == at) || (r != 2));
+    }
+    uint32_t hi{ at };
+    bool hi_clear{ true };
+    for (auto i = static_cast<uint32_t>(bucket.size()); i-- > (at + 1);) {
+      uint32_t const r{ reach(bucket[i]) };
+      if ((r == 1) && (hi == at)) { hi = i; }
+      hi_clear = hi_clear && ((hi == at) || (r != 2));
+    }
+    if ((lo == at) || (hi == at)) { continue; }
+    bool const before{ lo_clear && (!hi_clear || ((at - lo) <= (hi - at))) };
+    if (!before && !hi_clear) { continue; }
+    uint32_t const to{ before ? lo : hi };
+    uint32_t const v{ bucket[at] };
+    if (to < at) {
+      for (uint32_t i = at; i > to; --i) { bucket[i] = bucket[i - 1]; }
+    } else {
+      for (uint32_t i = at; i < to; ++i) { bucket[i] = bucket[i + 1]; }
+    }
+    bucket[to] = v;
+    for (uint32_t i = imin(at, to); i <= imax(at, to); ++i) { f.nodes[bucket[i]].pos = i; }
+  }
+}
+
 // Renumbers ranks onto those that still hold a node, keeping their order.
 void squeeze_ranks(Frame &f, FrameScratch &sc) {
   uint32_t top{ 0 };
@@ -1201,6 +1261,7 @@ void order_submachines(SubmachineOrders &o,
                    flat,
                    p,
                    sc);
+      initials_outside(c, f);
       f.edges.insert(f.edges.end(), flat.begin(), flat.end());
       if (!tracing) {
         value.clear();

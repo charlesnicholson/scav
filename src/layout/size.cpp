@@ -271,7 +271,7 @@ struct SizeScratch {
   // One chunk.
   CoordGraph cg;
   std::vector<PodVector<uint32_t>> spare_layers;  // the layers a smaller chunk dropped
-  PodVector<uint32_t> chunk_index, chunk_nodes, arrivals, nearest;
+  PodVector<uint32_t> chunk_index, chunk_nodes, arrivals, nearest, farthest;
   PodVector<int32_t> seat_at, enter_at, centre;
   PodVector<uint8_t> apart, open, left;
   PodVector<uint32_t> mate, turning, turned_by, seat_to, fan;
@@ -457,6 +457,14 @@ struct Sizer {
                                        Shape &shape,
                                        uint32_t chunk,
                                        Wide chunk_w) const;
+  // Sets the chunk's `seat_at`, `enter_at` and `apart`: an initial before all or after
+  // all of its target's other box arrivals sits beside them, the edges `half` off centre.
+  void seat_aside(Span span,
+                  Span espan,
+                  PodVector<uint32_t> const &nodes,
+                  PodVector<uint32_t> const &index,
+                  PodVector<uint32_t> const &local_rank,
+                  bool down);
   void lay_out_sub(uint32_t m);
   void place_sub(uint32_t m,
                  bool down,
@@ -1200,6 +1208,84 @@ void Sizer::seat_riders(ChunkView const &v, Shape &shape, uint32_t chunk, Wide c
 }
 
 // Lays out each connected component of frame `m` separately, then packs them.
+void Sizer::seat_aside(Span span,
+                       Span espan,
+                       PodVector<uint32_t> const &nodes,
+                       PodVector<uint32_t> const &index,
+                       PodVector<uint32_t> const &local_rank,
+                       bool down) {
+  PodVector<uint32_t> const &chunk_nodes{ sc.chunk_nodes };
+  PodVector<uint32_t> const &chunk_index{ sc.chunk_index };
+  auto const across = [&](uint32_t st) {
+    return down ? out.state[st].w : out.state[st].h;
+  };
+  PodVector<int32_t> &seat_at{ sc.seat_at };
+  seat_at.assign(chunk_nodes.size(), 0);
+  PodVector<int32_t> &enter_at{ sc.enter_at };
+  enter_at.assign(chunk_nodes.size(), 0);
+  PodVector<uint8_t> &apart{ sc.apart };
+  apart.assign(espan.len, 0);
+  auto const in_chunk = [&](uint32_t node) {
+    uint32_t const i{ index[node - span.off] };
+    return ((i != INVALID) && (chunk_index[i] != INVALID)) ? i : INVALID;
+  };
+  auto const initial = [&](uint32_t node) {
+    OrderNode const &nd{ o.nodes[node] };
+    return (nd.kind == OrderKind::State) &&
+           (c.states[nd.subject].kind == StateKind::Initial);
+  };
+  // Per node, how many edges meet its box on its leading face from a non-initial, and
+  // the least and greatest positions among their earlier ends.
+  PodVector<uint32_t> &arrivals{ sc.arrivals };
+  arrivals.assign(chunk_nodes.size(), 0);
+  PodVector<uint32_t> &nearest{ sc.nearest };
+  nearest.assign(chunk_nodes.size(), INVALID);
+  PodVector<uint32_t> &farthest{ sc.farthest };
+  farthest.assign(chunk_nodes.size(), 0);
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    OrderEdge const &e{ o.edges[espan.off + k] };
+    uint32_t const a{ in_chunk(e.src) };
+    uint32_t const b{ in_chunk(e.dst) };
+    if ((a == INVALID) || (b == INVALID)) { continue; }
+    bool const forward{ local_rank[nodes[b]] == (local_rank[nodes[a]] + 1) };
+    bool const back{ local_rank[nodes[a]] == (local_rank[nodes[b]] + 1) };
+    if (!forward && !back) { continue; }
+    uint32_t const later{ forward ? b : a };
+    uint32_t const earlier{ forward ? a : b };
+    OrderNode const &nl{ o.nodes[span.off + nodes[later]] };
+    if (initial(span.off + nodes[earlier]) || (nl.kind != OrderKind::State) ||
+        ported(e.segment, nl.subject)) {
+      continue;
+    }
+    ++arrivals[chunk_index[later]];
+    uint32_t const pos{ o.nodes[span.off + nodes[earlier]].pos };
+    nearest[chunk_index[later]] = imin(nearest[chunk_index[later]], pos);
+    farthest[chunk_index[later]] = imax(farthest[chunk_index[later]], pos);
+  }
+  // An initial before all or after all of its target's other arrivals sits `half` off
+  // the target's centre on its side, and their box ends `half` off on the other.
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    OrderEdge const &e{ o.edges[espan.off + k] };
+    uint32_t const dot{ in_chunk(e.src) };
+    uint32_t const target{ in_chunk(e.dst) };
+    if ((dot == INVALID) || (target == INVALID) || !initial(e.src)) { continue; }
+    OrderNode const &nd{ o.nodes[e.src] };
+    OrderNode const &nt{ o.nodes[e.dst] };
+    if ((nt.kind != OrderKind::State) ||
+        (local_rank[nodes[target]] != (local_rank[nodes[dot]] + 1))) {
+      continue;
+    }
+    uint32_t const others{ arrivals[chunk_index[target]] };
+    int32_t const half{ ceil_div((across(nd.subject) / 2) + box_clearance(p), 2) };
+    if ((others == 0) || ((4 * half) > across(nt.subject))) { continue; }
+    bool const above{ nd.pos < nearest[chunk_index[target]] };
+    if (!above && (nd.pos < farthest[chunk_index[target]])) { continue; }
+    seat_at[chunk_index[dot]] = above ? -half : half;
+    enter_at[chunk_index[target]] = above ? half : -half;
+    apart[k] = 1;
+  }
+}
+
 void Sizer::lay_out_sub(uint32_t m) {
   Span const span{ o.sub_nodes[m] };
   uint32_t const ranks{ o.sub_ranks[m] };
@@ -1490,64 +1576,10 @@ void Sizer::lay_out_sub(uint32_t m) {
           cg.extent.push_back(extent[i]);
           cg.layers[r - first].push_back(chunk_index[i]);
         }
-        // An initial and one other edge into the same face each meet it `half` off centre;
-        // the initial's edge is weak.
-        PodVector<int32_t> &seat_at{ sc.seat_at };
-        seat_at.assign(chunk_nodes.size(), 0);
-        PodVector<int32_t> &enter_at{ sc.enter_at };
-        enter_at.assign(chunk_nodes.size(), 0);
-        PodVector<uint8_t> &apart{ sc.apart };
-        apart.assign(espan.len, 0);
-        auto const in_chunk = [&](uint32_t node) {
-          uint32_t const i{ index[node - span.off] };
-          return ((i != INVALID) && (chunk_index[i] != INVALID)) ? i : INVALID;
-        };
-        auto const initial = [&](uint32_t node) {
-          OrderNode const &nd{ o.nodes[node] };
-          return (nd.kind == OrderKind::State) &&
-                 (c.states[nd.subject].kind == StateKind::Initial);
-        };
-        // Per node, how many edges enter its leading face from a non-initial, and the
-        // least position among their earlier ends.
-        PodVector<uint32_t> &arrivals{ sc.arrivals };
-        arrivals.assign(chunk_nodes.size(), 0);
-        PodVector<uint32_t> &nearest{ sc.nearest };
-        nearest.assign(chunk_nodes.size(), INVALID);
-        for (uint32_t k = 0; k < espan.len; ++k) {
-          OrderEdge const &e{ o.edges[espan.off + k] };
-          uint32_t const a{ in_chunk(e.src) };
-          uint32_t const b{ in_chunk(e.dst) };
-          if ((a == INVALID) || (b == INVALID)) { continue; }
-          bool const forward{ local_rank[nodes[b]] == (local_rank[nodes[a]] + 1) };
-          bool const back{ local_rank[nodes[a]] == (local_rank[nodes[b]] + 1) };
-          if (!forward && !back) { continue; }
-          uint32_t const later{ forward ? b : a };
-          uint32_t const earlier{ forward ? a : b };
-          if (initial(span.off + nodes[earlier])) { continue; }
-          ++arrivals[chunk_index[later]];
-          uint32_t &near{ nearest[chunk_index[later]] };
-          near = imin(near, o.nodes[span.off + nodes[earlier]].pos);
-        }
-        for (uint32_t k = 0; k < espan.len; ++k) {
-          OrderEdge const &e{ o.edges[espan.off + k] };
-          uint32_t const dot{ in_chunk(e.src) };
-          uint32_t const target{ in_chunk(e.dst) };
-          if ((dot == INVALID) || (target == INVALID) || !initial(e.src)) { continue; }
-          OrderNode const &nd{ o.nodes[e.src] };
-          OrderNode const &nt{ o.nodes[e.dst] };
-          if ((nt.kind != OrderKind::State) ||
-              (c.states[nt.subject].submachines.len != 0) ||
-              (local_rank[nodes[target]] != (local_rank[nodes[dot]] + 1))) {
-            continue;
-          }
-          uint32_t const others{ arrivals[chunk_index[target]] };
-          int32_t const half{ ceil_div((across(nd.subject) / 2) + box_clearance(p), 2) };
-          if ((others != 1) || ((4 * half) > across(nt.subject))) { continue; }
-          bool const above{ nd.pos < nearest[chunk_index[target]] };
-          seat_at[chunk_index[dot]] = above ? -half : half;
-          enter_at[chunk_index[target]] = above ? half : -half;
-          apart[k] = 1;
-        }
+        seat_aside(span, espan, nodes, index, local_rank, down);
+        PodVector<int32_t> const &seat_at{ sc.seat_at };
+        PodVector<int32_t> const &enter_at{ sc.enter_at };
+        PodVector<uint8_t> const &apart{ sc.apart };
         for (uint32_t k = 0; k < espan.len; ++k) {
           OrderEdge const &e{ o.edges[espan.off + k] };
           uint32_t from{ index[e.src - span.off] };
@@ -1563,8 +1595,14 @@ void Sizer::lay_out_sub(uint32_t m) {
             return (nd.kind == OrderKind::State) ? attach_at(e.segment, nd.subject, down)
                                                  : 0;
           };
+          // Whether the edge meets `node` at its box rather than a port.
+          auto const boxed = [&](uint32_t node) {
+            OrderNode const &nd{ o.nodes[node] };
+            return (nd.kind == OrderKind::State) && !ported(e.segment, nd.subject);
+          };
           int32_t from_at{ at_end(e.src) };
           int32_t to_at{ at_end(e.dst) };
+          bool to_boxed{ boxed(e.dst) };
           if ((rf + 1) != rt) {
             if ((rt + 1) != rf) { continue; }
             uint32_t const swap{ from };
@@ -1573,10 +1611,15 @@ void Sizer::lay_out_sub(uint32_t m) {
             int32_t const swap_at{ from_at };
             from_at = to_at;
             to_at = swap_at;
+            to_boxed = boxed(e.src);
           }
-          // The initial's own edge meets the target at the initial's height.
-          to_at +=
-              (apart[k] != 0) ? seat_at[chunk_index[from]] : enter_at[chunk_index[to]];
+          // The initial's own edge meets the target at the initial's height, and a box end
+          // beside it at the target's `enter_at`.
+          if (apart[k] != 0) {
+            to_at += seat_at[chunk_index[from]];
+          } else if (to_boxed) {
+            to_at += enter_at[chunk_index[to]];
+          }
           cg.edges.push_back({ .from = chunk_index[from],
                                .to = chunk_index[to],
                                .inner = ((o.nodes[e.src].kind == OrderKind::Bend) &&
