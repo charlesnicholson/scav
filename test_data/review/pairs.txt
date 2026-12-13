@@ -8,3 +8,24 @@ blind3 dock text holds blind3/dock.term beats blind3/dock.today
 blind3 kiln text pending blind3/kiln.term beats blind3/kiln.today
 blind3 toolchanger text holds blind3/toolchanger.term beats blind3/toolchanger.today
 blind3 vac text pending blind3/vac.term beats blind3/vac.today
+
+# blind4: 2026-12-13, PR #41's head under the fast and culled searches, and the culled search
+# with routes priced per frame they run through, real text. tcp tied and mill was not ranked.
+blind4 axis text holds blind4/axis.culled beats blind4/axis.fast
+blind4 bottler text pending blind4/bottler.culled beats blind4/bottler.fast
+blind4 bottler text holds blind4/bottler.culled beats blind4/bottler.frames
+blind4 brew text pending blind4/brew.fast beats blind4/brew.culled
+blind4 dock text holds blind4/dock.culled beats blind4/dock.fast
+blind4 elevator text pending blind4/elevator.culled beats blind4/elevator.fast
+blind4 elevator text pending blind4/elevator.frames beats blind4/elevator.fast
+blind4 kiln text holds blind4/kiln.frames beats blind4/kiln.culled
+blind4 kiln text holds blind4/kiln.frames beats blind4/kiln.fast
+blind4 kiln text holds blind4/kiln.culled beats blind4/kiln.fast
+blind4 ota text pending blind4/ota.fast beats blind4/ota.culled
+blind4 printer text holds blind4/printer.culled beats blind4/printer.fast
+blind4 printer text holds blind4/printer.culled beats blind4/printer.frames
+blind4 toolchanger text holds blind4/toolchanger.frames beats blind4/toolchanger.fast
+blind4 toolchanger text holds blind4/toolchanger.frames beats blind4/toolchanger.culled
+blind4 toolchanger text pending blind4/toolchanger.fast beats blind4/toolchanger.culled
+blind4 vac text holds blind4/vac.frames beats blind4/vac.fast
+blind4 vac text holds blind4/vac.frames beats blind4/vac.culled
