@@ -43,12 +43,7 @@ namespace {
 
 using namespace scav;
 
-// The corpus, in the order the layout golden lists it.
-constexpr std::array<char const *, 14> CORPUS{
-  "axis.scav",    "bottler.scav", "brew.scav",        "dock.scav", "elevator.scav",
-  "estop.scav",   "kiln.scav",    "led.scav",         "mill.scav", "ota.scav",
-  "printer.scav", "tcp.scav",     "toolchanger.scav", "vac.scav"
-};
+using scav::test::CORPUS;
 
 Metrics bundled() {
   Metrics m;

@@ -20,6 +20,13 @@ namespace scav { void layout_test_no_search(bool on); }  // namespace scav
 
 namespace scav::test {
 
+// Every chart in test_data/charts, by file name, in the order the corpus goldens list it.
+inline constexpr std::array<char const *, 14> CORPUS{
+  "axis.scav",    "bottler.scav", "brew.scav",        "dock.scav", "elevator.scav",
+  "estop.scav",   "kiln.scav",    "led.scav",         "mill.scav", "ota.scav",
+  "printer.scav", "tcp.scav",     "toolchanger.scav", "vac.scav"
+};
+
 // Every chart in test_data/charts/gauntlet, by file name; test_gauntlet.py checks it
 // against the directory.
 inline constexpr std::array<char const *, 66> GAUNTLET{

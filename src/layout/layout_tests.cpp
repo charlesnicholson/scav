@@ -1215,20 +1215,7 @@ TEST_CASE("layout: no corpus chart runs a route flush along a box" *
   scav_profile const p{ readable() };
   std::string report;
   uint32_t reseated{ 0 };
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
@@ -2593,20 +2580,7 @@ TEST_CASE("layout: inflating the profile leaves the inputs digest alone" *
 
 TEST_CASE("layout: nothing in the corpus or at the scale target inflates") {
   scav_profile const p{ readable() };
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     CorpusRun const &r{ laid_corpus(name) };
@@ -2711,20 +2685,7 @@ TEST_CASE("layout: the coordinate extent estimate holds under fat text" *
 TEST_CASE("layout: the search reaches the committed pins on every searched corpus chart") {
   // Every other corpus case lays out from these pins with the search off.
   std::string actual;
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (!scav::test::corpus_searched(name)) {
       actual += scav::test::corpus_pins_of(name, false);  // taken as committed
       continue;
@@ -2762,20 +2723,7 @@ TEST_CASE("layout: corpus charts hash to the committed golden") {
   // Three columns per chart: the inputs digest naming the measurement policy,
   // then the structural and coordinate hashes it produced.
   std::string actual;
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
@@ -2809,20 +2757,7 @@ TEST_CASE("layout: the corpus cost vector is committed, term by term and by shar
   scav_profile const p{ readable() };
   std::string actual;
   std::string shares;
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
@@ -2928,20 +2863,7 @@ bool gate_ancestor(Chart const &c, StateId maybe, StateId of) {
 
 TEST_CASE("layout: no corpus chart bends the arrow out of an initial pseudostate") {
   // Each initial's arrow is one segment: the start state is level with its target.
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     std::string const chart{ name };
     CAPTURE(chart);
@@ -2964,20 +2886,7 @@ TEST_CASE("layout: no corpus chart routes an edge through a box") {
   std::string report;
   uint32_t uturns{ 0 };
   uint32_t collapsed{ 0 };
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
