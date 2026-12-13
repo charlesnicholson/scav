@@ -225,6 +225,7 @@ static_assert(sizeof(PortOffset) == 8);
 struct SizeScratch {
   // The pass, and the states it sizes.
   PodVector<scav_point> sub_local;
+  PodVector<uint8_t> node_held;  // per order node, its component's face in `place_sub`
   PodVector<int32_t> seg_label_h, seg_label_w;
   PodVector<uint32_t> port_seg;
   PodVector<PortOffset> port_offsets;  // per port, `Sizer::offset_of`
@@ -2154,6 +2155,11 @@ void Sizer::place_sub(uint32_t m,
   for (uint32_t k = 0; k < span.len; ++k) {
     scav_point const &at{ origin[component[k]] };
     OrderNode const &nd{ o.nodes[span.off + k] };
+    // A node of a component held to a face it reaches keeps that face.
+    uint8_t const face{ held[component[k]] };
+    bool const kept{ (nd.kind != OrderKind::Boundary) && (face < UNHELD) &&
+                     reaches(packed, packed.at[slot[component[k]]], face) };
+    sc.node_held[span.off + k] = kept ? face : UNHELD;
     int32_t lead{ local[k].x + at.x };  // along the ranks
     if (nd.kind == OrderKind::Boundary) {
       // A source sits on the frame's leading edge, a sink on its trailing edge.
@@ -2393,6 +2399,10 @@ void Sizer::size_sub(uint32_t m) {
     for (uint32_t k = 0; k < espan.len; ++k) {
       if ((hit[at + k] != 0) && (seg_of(k) < out.lean.size())) { out.lean[seg_of(k)] = 1; }
     }
+    at += espan.len;
+    for (uint32_t k = 0; k < span.len; ++k) {
+      sc.node_held[span.off + k] = static_cast<uint8_t>(hit[at + k]);
+    }
     return;
   }
   bool const was{ ok };
@@ -2413,6 +2423,7 @@ void Sizer::size_sub(uint32_t m) {
   for (uint32_t k = 0; k < espan.len; ++k) {
     value.push_back((seg_of(k) < out.lean.size()) ? out.lean[seg_of(k)] : 0);
   }
+  for (uint32_t k = 0; k < span.len; ++k) { value.push_back(sc.node_held[span.off + k]); }
   memo.insert(key, value);
 }
 
@@ -2438,10 +2449,22 @@ void Sizer::size_state(uint32_t i) {
       uint32_t const m{ ids[k] };
       sub_local[m] = { .x = packed.at[k].x, .y = packed.at[k].y };
       // Whitespace elimination may grow the frame; boundary nodes on its trailing rank or
-      // cross border move to the grown edge.
+      // cross border, and components held to a trailing face, move to the grown edge.
       Span const span{ o.sub_nodes[m] };
+      int32_t const grow_w{ packed.at[k].w - out.sub[m].w };
+      int32_t const grow_h{ packed.at[k].h - out.sub[m].h };
       for (uint32_t u = 0; u < span.len; ++u) {
-        if (o.nodes[span.off + u].kind != OrderKind::Boundary) { continue; }
+        OrderNode const &nd{ o.nodes[span.off + u] };
+        uint8_t const face{ sc.node_held[span.off + u] };
+        int32_t const dx{ (face == 1) ? grow_w : 0 };
+        int32_t const dy{ (face == 3) ? grow_h : 0 };
+        out.node[span.off + u].x += dx;
+        out.node[span.off + u].y += dy;
+        if (nd.kind == OrderKind::State) {
+          out.state[nd.subject].x += dx;
+          out.state[nd.subject].y += dy;
+        }
+        if (nd.kind != OrderKind::Boundary) { continue; }
         scav_point &at{ out.node[span.off + u] };
         uint8_t const cross{ cross_of(o.nodes[span.off + u].subject) };
         bool const by_y{ runs_down(m) != (cross != 0) };
@@ -2555,6 +2578,7 @@ bool size_pass(Chart const &c,
   }
   out.sub.assign(c.submachines.size(), {});
   out.node.assign(o.nodes.size(), {});
+  x.sc.node_held.assign(o.nodes.size(), UNHELD);
   out.lean.assign(g.segments.size(), 0);
   out.folded.assign(c.submachines.size(), 0);
   out.chart = {};

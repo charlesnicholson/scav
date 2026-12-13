@@ -3077,7 +3077,7 @@ TEST_CASE(
         ++open;
       }
     }
-    CHECK(open == ((p.profile_id == readable().profile_id) ? 2U : 1U));
+    CHECK(open == 2U);
   }
 }
 
