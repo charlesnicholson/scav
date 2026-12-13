@@ -332,6 +332,30 @@ TEST_CASE("cost: a crossing counts once more per border each of its routes cross
   CHECK(transit_terms(k, { jog_at(150), {}, above }).crossings == 0);
 }
 
+TEST_CASE("cost: a route's length counts once more per border it crosses") {
+  // Src -> Dst crosses Arm's and Moving's borders; Src -> Arm crosses none.
+  Transit const k{ transit_chart() };
+  PodVector<scav_point> const into_arm{ { .x = 100, .y = 110 }, { .x = 200, .y = 110 } };
+  CHECK(transit_terms(k, { jog_at(150), {}, into_arm }).length == (400 * (1 + 2)) + 100);
+
+  // The same 100 of detour costs more on the route that leaves its machine.
+  PodVector<scav_point> const crossing_detour{
+    { .x = 100, .y = 130 }, { .x = 150, .y = 130 }, { .x = 150, .y = 230 },
+    { .x = 160, .y = 230 }, { .x = 160, .y = 280 }, { .x = 190, .y = 280 },
+    { .x = 190, .y = 230 }, { .x = 400, .y = 230 }
+  };
+  PodVector<scav_point> const local_detour{
+    { .x = 100, .y = 110 }, { .x = 120, .y = 110 }, { .x = 120, .y = 60 },
+    { .x = 150, .y = 60 },  { .x = 150, .y = 110 }, { .x = 200, .y = 110 }
+  };
+  CostTerms const far{ transit_terms(k, { crossing_detour, {}, into_arm }) };
+  CostTerms const near{ transit_terms(k, { jog_at(150), {}, local_detour }) };
+  REQUIRE(far.bends == near.bends);
+  REQUIRE(far.excess_len == near.excess_len);
+  CHECK(far.length == (500 * (1 + 2)) + 100);
+  CHECK(near.length == (400 * (1 + 2)) + 200);
+}
+
 TEST_CASE(
     "cost: inside_len is how far a nested end sits from the border its route crosses") {
   // `Out` beside `Box`; a route into `Box/Mid/Target` and one out of `Box/Mid`.
@@ -3155,8 +3179,9 @@ CostTerms terms(Chart const &c,
     }
     t.length += actual;
     if (tr < g.trans_segments.size()) {
-      t.crossings +=
-          crossings_of[tr] * imax(Wide{ g.trans_segments[tr].len } - 1, Wide{ 0 });
+      Wide const borders{ imax(Wide{ g.trans_segments[tr].len } - 1, Wide{ 0 }) };
+      t.length += actual * borders;
+      t.crossings += crossings_of[tr] * borders;
     }
     Wide boxes{ 0 };
     for (uint32_t i = 0; i < s.n_path_box; ++i) {
@@ -3991,6 +4016,17 @@ TEST_CASE("cost bound: area, length and bends of two boxes, and a named face") {
 
   // Leaving A by its left face, away from B, turns twice.
   CHECK(two.turns(ANY_FACE, { face_word(0, 0, 0) }) == 2);
+}
+
+TEST_CASE("cost bound: a route's gap counts once more per border it crosses") {
+  // Src -> Dst and Dst -> Src cross two borders over a 300 by 40 gap; Src -> Arm none
+  // over 100.
+  Transit const k{ transit_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  std::vector<PodVector<uint32_t>> const bends(g.segments.size());
+  scav_profile const p{ profile() };
+  CostTerms const t{ cost_bound(k.c, g, bends, k.z, {}, p, route_clearance(p), ANY_FACE) };
+  CHECK(t.length == (2 * (340 * (1 + 2))) + 100);
 }
 
 TEST_CASE("cost bound: an unnamed end is seated on the face its aim escapes by") {

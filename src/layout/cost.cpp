@@ -1586,7 +1586,8 @@ CostTerms cost_terms(CostContext const &ctx,
   t.crowding = crowding_over(pieces, lanes, p.font_size_grid, by(p.w_crowding));
 
   // `excess_len` is what a route runs past the larger of its direct distance and its
-  // carried boxes, times one plus its crossings; `length` sums every route.
+  // carried boxes, times one plus its crossings; `length` sums every route, each once
+  // more per border it crosses.
   PodVector<Wide> &carried{ sc.carried };
   carried.assign(c.transitions.size(), 0);
   if (s.path_box != nullptr) {
@@ -1603,8 +1604,8 @@ CostTerms cost_terms(CostContext const &ctx,
     for (uint32_t k = 0; (k + 1) < route.len; ++k) {
       actual += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
     }
-    t.length += actual;
     Wide const borders{ borders_of(g, tr) };
+    t.length += actual * (1 + borders);
     t.crossings += crossings_of[tr] * borders;  // each crossing once more per border
     Wide const direct{ length_of(r.points[route.off],
                                  r.points[route.off + route.len - 1]) };
@@ -1888,7 +1889,8 @@ CostTerms cost_bound(Chart const &c,
                              imax(box[1].x0 - box[0].x1, box[0].x0 - box[1].x1)) };
       Wide const gap_y{ imax(Wide{ 0 },
                              imax(box[1].y0 - box[0].y1, box[0].y0 - box[1].y1)) };
-      t.length += rectilinear ? (gap_x + gap_y) : imax(gap_x, gap_y);
+      t.length +=
+          (rectilinear ? (gap_x + gap_y) : imax(gap_x, gap_y)) * (1 + borders_of(g, tr));
       Span const segs{ g.trans_segments[tr] };
       SplitSegment const &seg{ g.segments[segs.off] };
       bool const direct{ (segs.len == 1) && (trans.kind != TransKind::External) &&

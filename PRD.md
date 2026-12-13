@@ -652,7 +652,7 @@ Area is under 2^40 before division, so sixteen terms at weights up to 2^10 stay 
 | `corridor` | length two transitions run collinear, per pair, except the last leg two routes share into a common destination | em |
 | `crowding` | per pair of parallel overlapping legs closer than an em but not collinear, `along × (em − apart) / em` | em |
 | `excess_len` | per route, length past `max(end-to-end distance, its labels' summed width)`, times one plus its crossings | em |
-| `length` | every route end to end | em |
+| `length` | every route end to end, once more per border it crosses | em |
 | `adjacency` | legs joining concurrent submachines that are not adjacent, fork and join excluded (§8.8) | count |
 | `label` | overlapping label pairs, and labels over a band or divider of a state enclosing both ends | count |
 | `label_near` | per label, `max(0, own gap + box height − nearest foreign gap)` | em |

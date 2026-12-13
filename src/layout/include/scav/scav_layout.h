@@ -314,7 +314,8 @@ struct CostTerms {
   // Per pair of different transitions' parallel segments that overlap along their axis
   // and lie closer than an em but not collinear: `along * (em - apart) / em`.
   int64_t crowding{ 0 };
-  int64_t length{ 0 };  // every route's polyline, end to end, summed
+  // Every route's polyline, end to end, once more per border it crosses, summed.
+  int64_t length{ 0 };
   // Bends in a state the route only passes through: below the lowest common ancestor
   // on one end's chain, and inside neither that end nor its enclosing state.
   int64_t transit_bends{ 0 };
