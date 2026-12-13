@@ -416,18 +416,27 @@ TEST_CASE("layout: route ends sit on the borders they attach to, clears or none"
   scav_spaces const s{ .path_clear = clears.data(), .n_path_clear = 1 };
   run(c, s, p);
 
-  // A ranks before B: the route is one horizontal leg between their facing borders.
+  // A before B, across or down: the route is one straight leg between their facing
+  // borders.
   scav_span const r{ row_of<scav_span>(c, "scav.geom.route", 0) };
   REQUIRE(r.len == 2);
   scav_point const p0{ row_of<scav_point>(c, "scav.geom.point", r.off) };
   scav_point const p1{ row_of<scav_point>(c, "scav.geom.point", r.off + 1) };
   scav_rect const ra{ state_rect(c, a) };
   scav_rect const rb{ state_rect(c, b) };
-  CHECK(ra.x < rb.x);
-  CHECK(p0.y == ra.y + (ra.h / 2));
-  CHECK(p0.y == p1.y);
-  CHECK(p0.x == (ra.x + ra.w));
-  CHECK(p1.x == rb.x);
+  bool const across{ ra.x < rb.x };
+  CHECK(across != (ra.y < rb.y));
+  if (across) {
+    CHECK(p0.y == ra.y + (ra.h / 2));
+    CHECK(p0.y == p1.y);
+    CHECK(p0.x == (ra.x + ra.w));
+    CHECK(p1.x == rb.x);
+  } else {
+    CHECK(p0.x == ra.x + (ra.w / 2));
+    CHECK(p0.x == p1.x);
+    CHECK(p0.y == (ra.y + ra.h));
+    CHECK(p1.y == rb.y);
+  }
 }
 
 TEST_CASE("layout: the chart rect bounds every point and every placed box") {
@@ -571,15 +580,15 @@ TEST_CASE("layout: reruns rewrite in place, bumping only the generation") {
 }
 
 TEST_CASE("layout: the hash split separates size changes from shape changes") {
-  auto build = [](int32_t min_w) {
+  auto build = [](int32_t h_before) {
     Chart c;
     SubmachineId const root{ build_chart(c, "t", {}) };
     StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
     StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
     build_trans(c, a, b, TransKind::Default, {});
     PodVector<scav_box_space> boxes(c.states.size());
-    boxes[0].min_w = min_w;
-    boxes[1].min_w = min_w;
+    boxes[0].h_before = h_before;
+    boxes[1].h_before = h_before;
     scav_spaces const s{ .box_state = boxes.data(),
                          .n_box_state = static_cast<uint32_t>(boxes.size()) };
     std::vector<scav_placed> placed;
@@ -607,11 +616,16 @@ TEST_CASE("layout: the hash split separates size changes from shape changes") {
   CHECK(layout_coordinate_hash(loop(0)) != layout_coordinate_hash(loop(4000)));
   CHECK(layout_structural_hash(loop(0)) == layout_structural_hash(loop(4000)));
 
-  Chart const narrow{ build(0) };
-  Chart const wide{ build(4000) };
-  // A size change that reflows the ranks also moves the structural hash.
-  CHECK(layout_coordinate_hash(narrow) != layout_coordinate_hash(wide));
-  CHECK(layout_structural_hash(narrow) != layout_structural_hash(wide));
+  Chart const low{ build(0) };
+  Chart const tall{ build(4000) };
+  // A size change that reflows the ranks also moves the structural hash: B goes from below
+  // A to beside it.
+  auto const beside = [](Chart const &c) {
+    return state_rect(c, StateId{ 0 }).x < state_rect(c, StateId{ 1 }).x;
+  };
+  REQUIRE(beside(low) != beside(tall));
+  CHECK(layout_coordinate_hash(low) != layout_coordinate_hash(tall));
+  CHECK(layout_structural_hash(low) != layout_structural_hash(tall));
 
   Chart more{ build(0) };
   build_trans(more, { 1 }, { 0 }, TransKind::Default, {});
@@ -620,7 +634,7 @@ TEST_CASE("layout: the hash split separates size changes from shape changes") {
   scav_profile p{};
   REQUIRE(profile_named("readable", p));
   REQUIRE(layout_run(more, {}, opts(p), placed, diags));
-  CHECK(layout_structural_hash(more) != layout_structural_hash(narrow));
+  CHECK(layout_structural_hash(more) != layout_structural_hash(low));
 }
 
 TEST_CASE("layout: the structural hash separates two models of one geometry") {

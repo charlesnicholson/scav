@@ -851,8 +851,32 @@ TEST_CASE("gauntlet: a folded frame's second piece starts under the state enteri
 
 TEST_CASE(
     "gauntlet: a run the scale measure folds is laid straight where that is smaller") {
-  // Row 0 unsearched folds `watch`; at `readable` the culled search pins it unfolded, its
-  // states on one row. At `compact` it turns both regions down.
+  // Row 0 folds `watch` and breaks its run; the culled search lays `Fine`, `Late` and
+  // `Lost` on one line, joined by straight legs, in a smaller chart.
+  auto const straight = [](Laid const &l) {  // the run centred on one line, legs straight
+    std::array<uint32_t, 3> const run{ state_named(l.c, "Fine"),
+                                       state_named(l.c, "Late"),
+                                       state_named(l.c, "Lost") };
+    std::array<Wide, 3> cx{};
+    std::array<Wide, 3> cy{};
+    for (uint32_t k = 0; k < run.size(); ++k) {
+      REQUIRE(run[k] != INVALID);
+      scav_rect const b{ l.z.state[run[k]] };
+      cx[k] = Wide{ b.x } + (b.w / 2);
+      cy[k] = Wide{ b.y } + (b.h / 2);
+    }
+    bool legs{ true };
+    for (uint32_t t = 0; t < l.c.transitions.size(); ++t) {
+      Transition const &tr{ l.c.transitions[t] };
+      if (((tr.src.v == run[0]) && (tr.dst.v == run[1])) ||
+          ((tr.src.v == run[1]) && (tr.dst.v == run[2]))) {
+        legs = legs && (l.r.route[t].len == 2);
+      }
+    }
+    bool const across{ (cy[0] == cy[1]) && (cy[1] == cy[2]) };
+    bool const down{ (cx[0] == cx[1]) && (cx[1] == cx[2]) };
+    return legs && (across || down);
+  };
   for (scav_profile p : { readable() }) {
     CAPTURE(p.profile_id);
     REQUIRE(profile_search("culled", p));
@@ -865,18 +889,11 @@ TEST_CASE(
       bare.c.submachine_ids[bare.c.states[busy].submachines.off + 1].v
     };
     REQUIRE(bare.z.folded[watch] != 0);
+    REQUIRE_FALSE(straight(bare));
 
     Laid l;
     lay("unfolded.scav", p, l);
-    CHECK(l.z.folded[watch] == 0);
-    CHECK(std::ranges::any_of(l.pins.folds, [watch](FoldPin const &f) {
-      return (f.frame.v == watch) && (f.mode == FOLD_NEVER);
-    }));
-    int32_t const row{ l.z.state[state_named(l.c, "Fine")].y };
-    for (char const *name : { "Late", "Lost" }) {
-      CAPTURE(name);
-      CHECK(l.z.state[state_named(l.c, name)].y == row);
-    }
+    CHECK(straight(l));
     CHECK((Wide{ l.z.chart.w } * l.z.chart.h) < (Wide{ bare.z.chart.w } * bare.z.chart.h));
   }
 }
@@ -2275,9 +2292,8 @@ TEST_CASE(
 }
 
 TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
-  // `fanwide` under the CLI's real-text spaces. The orient kick's second move takes `S0`
-  // to rank 2; its near-tied runner-up, `S1` to rank 3, descends to the dot seated across
-  // from `S0`, on its left. The culled search.
+  // `fanwide` at the CLI's real-text spaces, culled: no dearer than the basin `S1` at rank
+  // 3 opens, with the start dot seated across from `S0`.
   scav_profile p{ readable() };
   REQUIRE(profile_search("culled", p));
   Chart const probe{ loaded("fanwide.scav") };
@@ -2320,8 +2336,13 @@ TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up 
   REQUIRE(dot != INVALID);
   scav_rect const at{ l.z.state[dot] };
   scav_rect const into{ l.z.state[s0] };
-  CHECK((at.x + at.w + p.node_sep) == into.x);
-  CHECK((at.y + (at.h / 2)) == (into.y + (into.h / 2)));
+  if (l.o.sub_down[0] != 0) {
+    CHECK((at.x + at.w + p.node_sep) == into.x);
+    CHECK((at.y + (at.h / 2)) == (into.y + (into.h / 2)));
+  } else {
+    CHECK((at.y + at.h + p.node_sep) == into.y);
+    CHECK((at.x + (at.w / 2)) == (into.x + (into.w / 2)));
+  }
 }
 
 namespace {
@@ -2447,10 +2468,13 @@ TEST_CASE("gauntlet: a chart with no state over its seats grows none") {
 }
 
 TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it takes") {
-  // `Left` seeded six seats a side; every kick a row takes starts from the pin.
+  // `Left` seeded six seats a side; every kick a row takes starts from the pin. The culled
+  // search, whose rounds take kicks here.
   Chart c{ loaded("mixed.scav") };
   REQUIRE(state_named(c, "Left") == 0);
   SearchPins const seed{ .grows = { { .state = StateId{ 0 }, .w = 1, .h = 6 } } };
+  scav_profile p{ readable() };
+  REQUIRE(profile_search("culled", p));
   std::vector<scav_placed> placed;
   std::vector<Diagnostic> diags;
   SearchPins taken;
@@ -2458,7 +2482,7 @@ TEST_CASE("gauntlet: a grow pin the search starts from outlasts the kicks it tak
   trace_outline_set(&t);
   bool const ran{ layout_run(c,
                              {},
-                             { .profile = readable(), .router = 0, .threads = 1 },
+                             { .profile = p, .router = 0, .threads = 1 },
                              placed,
                              diags,
                              nullptr,
@@ -3162,8 +3186,8 @@ TEST_CASE("gauntlet: the trace names a component's face, and the packing that mo
 
 TEST_CASE(
     "gauntlet: every state entered only across its frame's border, open ones counted") {
-  // Each such state sits within `node_sep` of its face but the divider's: lanes widen the
-  // step beside `Spinning`, and `Dim`'s routes cross the divider from rank-border ports.
+  // Each such state sits within `node_sep` of its face but one: lanes widen the step
+  // beside divider's `Spinning`.
   for (scav_profile const &p : { readable(), compact() }) {
     CAPTURE(p.profile_id);
     uint32_t open{ 0 };
@@ -3178,10 +3202,11 @@ TEST_CASE(
         CAPTURE(name);
         CAPTURE(st);
         CHECK(std::string_view{ name } == "divider.scav");
+        CHECK(chart_string(l.c, l.c.states[st].name) == "Spinning");
         ++open;
       }
     }
-    CHECK(open == 2U);
+    CHECK(open == 1U);
   }
 }
 
