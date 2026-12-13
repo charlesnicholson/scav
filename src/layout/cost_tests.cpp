@@ -317,6 +317,21 @@ TEST_CASE("cost: a crossing route's bend in an end's own machine costs nothing e
             .transit_bends == 0);
 }
 
+TEST_CASE("cost: a crossing counts once more per border each of its routes crosses") {
+  // Src -> Dst crosses Arm's and Moving's borders; Src -> Arm crosses none.
+  Transit const k{ transit_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  REQUIRE(g.trans_segments[0].len == 3);
+  REQUIRE(g.trans_segments[2].len == 1);
+  PodVector<scav_point> const into_arm{ { .x = 100, .y = 150 }, { .x = 200, .y = 150 } };
+  CostTerms const t{ transit_terms(k, { jog_at(150), {}, into_arm }) };
+  CHECK(t.crossings == 1 + 2);
+
+  // Clear of each other, the borders add nothing.
+  PodVector<scav_point> const above{ { .x = 100, .y = 110 }, { .x = 200, .y = 110 } };
+  CHECK(transit_terms(k, { jog_at(150), {}, above }).crossings == 0);
+}
+
 TEST_CASE("cost: two routes that properly cross count once") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
@@ -2922,6 +2937,10 @@ CostTerms terms(Chart const &c,
       actual += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
     }
     t.length += actual;
+    if (tr < g.trans_segments.size()) {
+      t.crossings +=
+          crossings_of[tr] * imax(Wide{ g.trans_segments[tr].len } - 1, Wide{ 0 });
+    }
     Wide boxes{ 0 };
     for (uint32_t i = 0; i < s.n_path_box; ++i) {
       if (s.path_box[i].subject == tr) { boxes += s.path_box[i].w; }

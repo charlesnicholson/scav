@@ -107,6 +107,13 @@ Wide length_of(scav_point a, scav_point b) {
   return static_cast<Wide>(isqrt(static_cast<uint64_t>((dx * dx) + (dy * dy))));
 }
 
+// The borders transition `tr`'s route crosses: one fewer than its segments.
+Wide borders_of(SplitGraph const &g, uint32_t tr) {
+  return (tr < g.trans_segments.size())
+             ? imax(Wide{ g.trans_segments[tr].len } - 1, Wide{ 0 })
+             : Wide{ 0 };
+}
+
 // Which line a piece can share a run along: 0 the horizontal at `at`, 1 the vertical at
 // it, 2 for a degenerate or diagonal piece.
 uint32_t piece_axis(Piece const &p, int32_t &at) {
@@ -1504,6 +1511,8 @@ CostTerms cost_terms(CostContext const &ctx,
       actual += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
     }
     t.length += actual;
+    Wide const borders{ borders_of(g, tr) };
+    t.crossings += crossings_of[tr] * borders;  // each crossing once more per border
     Wide const direct{ length_of(r.points[route.off],
                                  r.points[route.off + route.len - 1]) };
     Wide const excess{ actual - imax(direct, carried[tr]) };
@@ -1512,7 +1521,7 @@ CostTerms cost_terms(CostContext const &ctx,
       blame(by(p.w_excess_len), tr, INVALID, excess * (1 + crossings_of[tr]));
     }
     if (crossings_of[tr] != 0) {
-      blame(by(p.w_crossings), tr, INVALID, em * crossings_of[tr]);
+      blame(by(p.w_crossings), tr, INVALID, em * crossings_of[tr] * (1 + borders));
     }
   }
   t.adjacency = adjacency_of(c, g, z, p);
