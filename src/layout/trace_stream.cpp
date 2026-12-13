@@ -156,6 +156,16 @@ void each_field(Event &e, F &&f) {
       f("w", e.component.w);
       f("h", e.component.h);
       break;
+    case TraceKind::ComponentSlid:
+      f("state", e.slide.state);
+      f("side", e.slide.side);
+      f("at", e.slide.at);
+      f("to", e.slide.to);
+      f("lo", e.slide.lo);
+      f("hi", e.slide.hi);
+      f("far_lo", e.slide.far_lo);
+      f("far_hi", e.slide.far_hi);
+      break;
     case TraceKind::GapCharged:
       f("boundary", e.gap.boundary);
       f("seg", e.gap.seg);

@@ -227,6 +227,16 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.component.w);
       f(e.component.h);
       break;
+    case TraceKind::ComponentSlid:
+      f(e.slide.state);
+      f(e.slide.side);
+      f(e.slide.at);
+      f(e.slide.to);
+      f(e.slide.lo);
+      f(e.slide.hi);
+      f(e.slide.far_lo);
+      f(e.slide.far_hi);
+      break;
   }
 }
 

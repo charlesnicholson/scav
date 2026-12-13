@@ -3081,6 +3081,128 @@ TEST_CASE(
   }
 }
 
+namespace {
+
+// The turns in transition `t`'s route, past points where it runs straight on.
+uint32_t turns_of(Laid const &l, uint32_t t) {
+  scav_span const route{ l.r.route[t] };
+  uint32_t turns{ 0 };
+  for (uint32_t k = 1; (k + 1) < route.len; ++k) {
+    scav_point const a{ l.r.points[route.off + k - 1] };
+    scav_point const b{ l.r.points[route.off + k] };
+    scav_point const c{ l.r.points[route.off + k + 1] };
+    turns += (orient(a, b, c) != 0) ? 1U : 0U;
+  }
+  return turns;
+}
+
+// `slid` with `Box`'s frame running down: `First` over `Second`, `Resume` on the face
+// toward `Outside`.
+SearchPins slid_seed() {
+  Chart const probe{ loaded("slid.scav") };
+  uint32_t const box{ state_named(probe, "Box") };
+  REQUIRE(box != INVALID);
+  SubmachineId const frame{ probe.submachine_ids[probe.states[box].submachines.off] };
+  return { .orients = { { .frame = frame } } };
+}
+
+// Whether held state `st`'s centre lies within `far`'s span along the face of its frame
+// its route crosses.
+bool level_with(Laid const &l, uint32_t st, uint32_t far) {
+  FaceGap g{};
+  REQUIRE(faced(l, st, g));
+  scav_rect const a{ l.z.state[st] };
+  scav_rect const b{ l.z.state[far] };
+  if (g.face < 2) {
+    Wide const centre{ Wide{ a.y } + (a.h / 2) };
+    return (centre >= b.y) && (centre <= (Wide{ b.y } + b.h));
+  }
+  Wide const centre{ Wide{ a.x } + (a.w / 2) };
+  return (centre >= b.x) && (centre <= (Wide{ b.x } + b.w));
+}
+
+}  // namespace
+
+TEST_CASE("gauntlet: a state held to a face sits level with the state its route leaves") {
+  // `Resume` slides along the face its route enters until it is level with the state the
+  // route comes from, and the route runs straight.
+  struct Held {
+    char const *chart, *held, *far;
+    bool seeded;
+  };
+  for (Held const &h : { Held{ "slid.scav", "Resume", "Outside", true },
+                         Held{ "slid.scav", "Resume", "Outside", false },
+                         Held{ "restored.scav", "Resume", "Away", false } }) {
+    for (scav_profile const &p :
+         h.seeded ? std::vector{ one_row(readable()), one_row(compact()) }
+                  : std::vector{ readable(), compact() }) {
+      CAPTURE(h.chart);
+      CAPTURE(h.seeded);
+      CAPTURE(p.profile_id);
+      Laid l;
+      if (h.seeded) {
+        SearchPins const seed{ slid_seed() };
+        lay(h.chart, p, l, {}, &seed);
+      } else {
+        lay(h.chart, p, l);
+      }
+      uint32_t const st{ state_named(l.c, h.held) };
+      uint32_t const far{ state_named(l.c, h.far) };
+      uint32_t const t{ between(l.c, h.far, h.held) };
+      REQUIRE(t != INVALID);
+      CHECK(level_with(l, st, far));
+      CHECK(turns_of(l, t) == 0);
+    }
+  }
+}
+
+TEST_CASE("gauntlet: the trace gives a held state's port, its free run and its far end") {
+  // `Resume`'s port starts at the top of `Box`'s right face, above `Outside`, and moves
+  // the least way that puts it level with `Outside`, inside the free run.
+  SearchPins const seed{ slid_seed() };
+  for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("slid.scav", p, l, {}, &seed);
+    uint32_t const resume{ state_named(l.c, "Resume") };
+    uint32_t const outside{ state_named(l.c, "Outside") };
+    SubmachineOrders laid;
+    SizedLayout sized;
+    SearchPins turned;
+    TraceRecord t;
+    trace_sink_set(&t);
+    bool const ran{ layout_test_laid_ordering(l.c,
+                                              l.g,
+                                              {},
+                                              p,
+                                              search_row(p, l.tuple),
+                                              l.pins,
+                                              laid,
+                                              sized,
+                                              turned) };
+    trace_sink_set(nullptr);
+    REQUIRE(ran);
+    TraceSlide last{ .state = INVALID };
+    for (TraceEvent const &e : t.events()) {
+      if ((e.kind == TraceKind::ComponentSlid) && (e.slide.state == resume)) {
+        last = e.slide;
+      }
+    }
+    REQUIRE(last.state == resume);
+    CHECK(last.side == 1);
+    scav_rect const &box{ sized.state[resume] };
+    scav_rect const &far{ sized.state[outside] };
+    CHECK(far.y < last.far_lo);
+    CHECK(last.far_lo < last.far_hi);
+    CHECK(last.far_hi < (far.y + far.h));
+    CHECK(last.at < last.far_lo);
+    CHECK(last.to == last.far_lo);
+    CHECK(last.to == (box.y + (box.h / 2)));
+    CHECK(last.lo <= last.to);
+    CHECK(last.to <= last.hi);
+  }
+}
+
 TEST_CASE("gauntlet: two arrivals along one side of a composite never share a run") {
   // `Right -> Box/Upper` and `Left -> Box/Lower`, both ports pinned to `Box`'s right face.
   for (scav_profile const &p : { one_row(readable()), one_row(compact()) }) {

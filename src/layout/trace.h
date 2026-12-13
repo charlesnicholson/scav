@@ -54,9 +54,10 @@ enum class TraceKind : uint16_t {
   FaceSpread,     // the spread moved seats on one box face in one round
   ComponentPacked,  // where a frame's packing put one component, and the face it is held
                     // to
+  ComponentSlid,    // a held component moved along its face toward its route's far end
 };
 
-inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::ComponentPacked) +
+inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::ComponentSlid) +
                                        1U };
 
 // The kind's name in the JSON and the stream header; "none" for any other value.
@@ -147,6 +148,13 @@ struct TracePiece {
 struct TraceComponent {
   uint32_t state, side, moved;
   int32_t x, y, w, h;
+};
+// A held component's port along its face, root-absolute: `at` before the slide and `to`
+// after, `lo`..`hi` the free run `to` lies in, and `far_lo`..`far_hi` the span of the far
+// end's face a straight route meets; averaged over the component's ports.
+struct TraceSlide {
+  uint32_t state, side;
+  int32_t at, to, lo, hi, far_lo, far_hi;
 };
 // `boundary` is the frame's rank boundary after rank `boundary`; `seg` is the segment
 // whose edge charged `width` there.
@@ -272,6 +280,7 @@ struct TraceEvent {
     TraceShift shift;
     TracePiece piece;
     TraceComponent component;
+    TraceSlide slide;
     TraceGap gap;
     TraceCarry carry;
     TraceGrow grow;
