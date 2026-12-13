@@ -1064,7 +1064,7 @@ The code is the record of what exists. This section is a short map of it, by are
 ### 14.3 Next
 
 1. **A tool for reporting layout defects.** It shows a rendered chart. The owner highlights flawed regions and annotates each one. The tool writes them out with each region in chart coordinates, the elements under it, and the note, in a form an agent can analyze directly without the image.
-2. **Straight runs by construction.** A route that can run straight does, and a route out of a composite turns at most once into its target, built into the stages rather than left to how far the search reaches. Under `fast`, `unfolded` keeps a run folded, `corner`'s exits turn twice, and `fanwide`'s start dot sits away from its state, where `culled` gets each right; checks under `culled` hold them until then.
+2. **Straight runs by construction.** A route that can run straight does, and a route out of a composite turns at most once into its target, built into the stages rather than left to how far the search reaches. Under `fast`, `unfolded`'s run of three states turns at its middle one, where `culled` lays it on one line; a check under `culled` holds it until then.
 3. **Continued layout quality work**, starting with the layout items above, fork and join bars that take arrivals on one side and departures on the other, and the defects the tool in item 1 reports.
 
 ## 15. Open questions
