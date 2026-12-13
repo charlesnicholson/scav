@@ -89,12 +89,20 @@ enum class SeatPass : uint16_t {
   Slide
 };
 
-// A Level 1 move's outcome; `CandidateScored.pass`.
-enum class MoveVerdict : uint16_t { Taken, NotViable, Inflated, NotBetter, Degraded };
+// A Level 1 move's outcome; `CandidateScored.pass`. `Deferred`: a candidate list left it
+// out of a round that took a move, and it was scored for the trace alone.
+enum class MoveVerdict : uint16_t {
+  Taken,
+  NotViable,
+  Inflated,
+  NotBetter,
+  Degraded,
+  Deferred
+};
 
 // Where a candidate list put a scored move; `CandidateScored.score.listed`. `Unlisted`:
-// the search runs no list; `Held`: its round scored it; `Waited`: a later round of the
-// moves its round left unscored did.
+// the search runs no list, or the move is `Deferred`; `Held`: its round scored it;
+// `Waited`: a later round of the moves its round left unscored did.
 enum class MoveListed : uint16_t { Unlisted, Held, Waited };
 
 // Which of a row's searches converged; `RowSearched.pass`. `Refold` adds fold moves.

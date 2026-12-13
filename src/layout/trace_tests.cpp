@@ -9,6 +9,7 @@
 
 #include "doctest.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -522,6 +523,65 @@ TEST_CASE("trace: the search re-orders per move, and every move states its verdi
   CHECK(planned > 0);
   CHECK(carrying > 0);
   CHECK(carrying * 3 <= planned);  // three nets an ordering, at most one bent
+}
+
+TEST_CASE("trace: a candidate list's deferred moves are scored for the trace alone") {
+  // Six states on a cycle with two chords: more rank moves than a list of 16 holds.
+  Chart traced;
+  Chart plain;
+  for (Chart *c : { &traced, &plain }) {
+    SubmachineId const root{ build_chart(*c, "t", {}) };
+    std::array<StateId, 6> s{};
+    std::array<char const *, 6> const names{ "A", "B", "C", "D", "E", "F" };
+    for (uint32_t i = 0; i < s.size(); ++i) {
+      s[i] = build_state(*c, root, names[i], StateKind::Normal, {});
+    }
+    for (uint32_t i = 0; i < s.size(); ++i) {
+      build_trans(*c, s[i], s[(i + 1) % s.size()], TransKind::Default, {});
+    }
+    build_trans(*c, s[0], s[3], TransKind::Default, {});
+    build_trans(*c, s[4], s[1], TransKind::Default, {});
+  }
+
+  TraceRecord t;
+  scav_layout_opts opts{};
+  REQUIRE(profile_named("readable", opts.profile));
+  REQUIRE(opts.profile.candidate_list != 0);
+  opts.threads = 1;
+  std::vector<scav_placed> pa;
+  std::vector<scav_placed> pb;
+  std::vector<Diagnostic> da;
+  std::vector<Diagnostic> db;
+  {
+    Attached const held{ t };
+    REQUIRE(layout_run(traced, {}, opts, pa, da, nullptr, nullptr, 0));
+  }
+  REQUIRE(layout_run(plain, {}, opts, pb, db, nullptr, nullptr, 0));
+  CHECK(layout_coordinate_hash(traced) == layout_coordinate_hash(plain));
+
+  // In each round, a deferred move carries its score and no more charge than any move
+  // held.
+  std::vector<TraceEvent> const events{ t.events() };
+  uint32_t deferred{ 0 };
+  uint32_t priced{ 0 };
+  for (Round const &r : rounds_of(events)) {
+    int64_t held_least{ INT64_MAX };
+    int64_t deferred_most{ INT64_MIN };
+    for (uint32_t i = r.first; i < r.end; ++i) {
+      TraceEvent const &e{ events[i] };
+      if (e.kind != TraceKind::CandidateScored) { continue; }
+      if (e.pass == static_cast<uint16_t>(MoveVerdict::Deferred)) {
+        ++deferred;
+        priced += (e.score.t2 > 0) ? 1U : 0U;
+        deferred_most = std::max(deferred_most, e.score.charge);
+      } else if (e.score.listed == static_cast<uint16_t>(MoveListed::Held)) {
+        held_least = std::min(held_least, e.score.charge);
+      }
+    }
+    CHECK(deferred_most <= held_least);
+  }
+  CHECK(deferred > 0);
+  CHECK(priced > 0);
 }
 
 TEST_CASE("trace: a reversal is offered only on a segment that lies on a cycle") {

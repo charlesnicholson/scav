@@ -2536,10 +2536,16 @@ TEST_CASE(
     REQUIRE(profile_search(search, p));
     bool const listed{ p.candidate_list != 0 };
     Chart c;
-    std::array<uint32_t, 3> by{};  // scores per `MoveListed`
+    std::array<uint32_t, 3> by{};  // scores per `MoveListed`, less the deferred
     uint32_t charged{ 0 };
+    uint32_t deferred{ 0 };
     for (TraceEvent const &e : searched("corner.scav", p, {}, c)) {
       if (e.kind != TraceKind::CandidateScored) { continue; }
+      if (e.pass == static_cast<uint16_t>(MoveVerdict::Deferred)) {
+        CHECK(e.score.listed == static_cast<uint16_t>(MoveListed::Unlisted));
+        ++deferred;
+        continue;
+      }
       REQUIRE(e.score.listed < by.size());
       ++by[e.score.listed];
       CHECK(e.score.charge >= 0);
@@ -2549,6 +2555,7 @@ TEST_CASE(
     CHECK((by[static_cast<uint32_t>(MoveListed::Unlisted)] == 0) == listed);
     CHECK((by[static_cast<uint32_t>(MoveListed::Held)] > 0) == listed);
     CHECK((by[static_cast<uint32_t>(MoveListed::Waited)] > 0) == listed);
+    CHECK((deferred > 0) == listed);
   }
 }
 

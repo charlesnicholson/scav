@@ -2518,6 +2518,7 @@ Improved run_search(Chart const &c,
     // Enumerates, scores in parallel and reduces in order; a round that takes nothing
     // after its bits skipped moves is followed by a round of just those.
     bool const waited{ rescan };  // this round scores moves an earlier round left
+    uint32_t deferred_from{ 0 };  // `skipped` from here on is what the list left out
     if (rescan) {
       round.swap(skipped);
       skipped.clear();
@@ -2549,6 +2550,7 @@ Improved run_search(Chart const &c,
         uint32_t const keep{ candidate_list_size(static_cast<uint32_t>(round.size()),
                                                  objective.candidate_list) };
         most_charged(listed_charge, keep, listed_top);
+        deferred_from = static_cast<uint32_t>(skipped.size());
         uint32_t listed_n{ 0 };
         for (uint32_t i = 0; i < round.size(); ++i) {
           if (listed_top[i] != 0) {
@@ -2791,6 +2793,47 @@ Improved run_search(Chart const &c,
     if ((trace_sink() != nullptr) && !bounded) { charge_states(); }
     MoveListed held_as{ waited ? MoveListed::Waited : MoveListed::Held };
     if (!listed) { held_as = MoveListed::Unlisted; }
+    // Emits `m`'s score `sc` with `verdict`, then its term shares if viable.
+    auto const emit_scored =
+        [&](Move const &m, Scored const &sc, MoveVerdict verdict, MoveListed as) {
+          uint32_t moved_trans{ INVALID };
+          uint32_t moved_leg{ 0 };
+          if ((m.kind == MoveKind::Face) || (m.kind == MoveKind::Side)) {
+            moved_trans = m.end_pin.trans.v;
+            moved_leg = m.end_pin.leg;
+          } else if ((m.kind != MoveKind::Rank) && (m.kind != MoveKind::Loop)) {
+            moved_trans = m.leg.trans.v;
+            moved_leg = m.leg.leg;
+          }
+          bool const refolded{ m.kind == MoveKind::Fold };
+          bool const placed{ m.kind == MoveKind::Loop };
+          uint32_t moved_rank{ refolded ? m.fold.layer : 0U };
+          if (m.kind == MoveKind::Rank) { moved_rank = m.pin.rank; }
+          uint32_t moved_state{ (m.kind == MoveKind::Rank) ? m.pin.state.v : INVALID };
+          moved_state = placed ? m.loop.state.v : moved_state;
+          trace_emit({ .kind = TraceKind::CandidateScored,
+                       .pass = static_cast<uint16_t>(verdict),
+                       .frame = refolded ? m.fold.frame.v : INVALID,
+                       .score = { .row = INVALID,
+                                  .state = moved_state,
+                                  .rank = moved_rank,
+                                  .trans = moved_trans,
+                                  .leg = moved_leg,
+                                  .move = static_cast<uint16_t>(m.kind),
+                                  .end = static_cast<uint16_t>(placed ? m.loop.end
+                                                                      : m.end_pin.end),
+                                  .listed = static_cast<uint16_t>(as),
+                                  .face = placed ? m.loop.face : m.end_pin.face,
+                                  .t0 = sc.viable ? sc.cost.t0_violations : 0,
+                                  .t2 = sc.viable ? sc.cost.t2 : 0,
+                                  .charge = charged ? charge_of(m) : 0 } });
+          // Under a trace sink, a viable move's term shares follow its score.
+          if ((trace_sink() != nullptr) && sc.viable) {
+            TraceEvent e{ .kind = TraceKind::CandidateTerms, .terms = {} };
+            for (uint32_t k = 0; k < TIER2_TERMS; ++k) { e.terms.share[k] = sc.share[k]; }
+            trace_emit(e);
+          }
+        };
     for (uint32_t i = 0; !bounded && (i < n); ++i) {
       Move const &m{ round[i] };
       Scored const &sc{ got[i] };
@@ -2809,42 +2852,34 @@ Improved run_search(Chart const &c,
         took = i;
         found = true;
       }
-      uint32_t moved_trans{ INVALID };
-      uint32_t moved_leg{ 0 };
-      if ((m.kind == MoveKind::Face) || (m.kind == MoveKind::Side)) {
-        moved_trans = m.end_pin.trans.v;
-        moved_leg = m.end_pin.leg;
-      } else if ((m.kind != MoveKind::Rank) && (m.kind != MoveKind::Loop)) {
-        moved_trans = m.leg.trans.v;
-        moved_leg = m.leg.leg;
-      }
-      bool const refolded{ m.kind == MoveKind::Fold };
-      bool const placed{ m.kind == MoveKind::Loop };
-      uint32_t moved_rank{ refolded ? m.fold.layer : 0U };
-      if (m.kind == MoveKind::Rank) { moved_rank = m.pin.rank; }
-      uint32_t moved_state{ (m.kind == MoveKind::Rank) ? m.pin.state.v : INVALID };
-      moved_state = placed ? m.loop.state.v : moved_state;
-      trace_emit(
-          { .kind = TraceKind::CandidateScored,
-            .pass = static_cast<uint16_t>(verdict),
-            .frame = refolded ? m.fold.frame.v : INVALID,
-            .score = { .row = INVALID,
-                       .state = moved_state,
-                       .rank = moved_rank,
-                       .trans = moved_trans,
-                       .leg = moved_leg,
-                       .move = static_cast<uint16_t>(m.kind),
-                       .end = static_cast<uint16_t>(placed ? m.loop.end : m.end_pin.end),
-                       .listed = static_cast<uint16_t>(held_as),
-                       .face = placed ? m.loop.face : m.end_pin.face,
-                       .t0 = sc.viable ? sc.cost.t0_violations : 0,
-                       .t2 = sc.viable ? sc.cost.t2 : 0,
-                       .charge = charged ? charge_of(m) : 0 } });
-      // Under a trace sink, a viable move's term shares follow its score.
-      if ((trace_sink() != nullptr) && sc.viable) {
-        TraceEvent e{ .kind = TraceKind::CandidateTerms, .terms = {} };
-        for (uint32_t k = 0; k < TIER2_TERMS; ++k) { e.terms.share[k] = sc.share[k]; }
-        trace_emit(e);
+      emit_scored(m, sc, verdict, held_as);
+    }
+    // Under a trace sink, each move the list left out of a taking round is scored, muted.
+    if ((trace_sink() != nullptr) && listed && !waited && found) {
+      for (uint32_t k = deferred_from; k < skipped.size(); ++k) {
+        Move const &m{ skipped[k] };
+        Scored aside;
+        {
+          TraceMuted const quiet;
+          MemoUse use;
+          bool const prefixed{ (m.kind == MoveKind::Face) &&
+                               !seats_across(c, g, here.sub_down, m.end_pin) };
+          aside = score_move(c,
+                             g,
+                             scoring,
+                             s,
+                             objective,
+                             row,
+                             router,
+                             with_here(held, m),
+                             &base,
+                             prefixed ? &incumbent : nullptr,
+                             true,
+                             nullptr,
+                             MemoAccess{},
+                             use);
+        }
+        emit_scored(m, aside, MoveVerdict::Deferred, MoveListed::Unlisted);
       }
     }
 
