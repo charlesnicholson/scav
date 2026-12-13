@@ -567,7 +567,20 @@ void ortho_align_attachments(PodVector<RouteNet> const &nets,
                              PodVector<Seat> const &table,
                              int32_t clear,
                              int32_t bumper,
+                             int32_t pitch,
                              PodVector<scav_point> &at) {
+  int32_t const gap{ imax(clear, pitch) };
+  // Whether no end but `slot` on `face` of `box` lies nearer than `gap` to `pos` along it.
+  auto const room = [&](uint32_t slot, uint32_t box, uint32_t face, int32_t pos) {
+    for (uint32_t s = 0; s < at.size(); ++s) {
+      if ((s == slot) || (table[s].box != box) || (face_of(at[s], boxes[box]) != face)) {
+        continue;
+      }
+      int32_t const other{ (face < 2) ? at[s].y : at[s].x };
+      if ((imax(pos, other) - imin(pos, other)) < gap) { return false; }
+    }
+    return true;
+  };
   for (uint32_t n = 0; n < nets.size(); ++n) {
     RouteNet const &net{ nets[n] };
     if (net.waypoint_len != 0) { continue; }
@@ -599,7 +612,9 @@ void ortho_align_attachments(PodVector<RouteNet> const &nets,
         FaceRun const run{ face_run(boxes[seat.box], faces[k], clear, seat.arc) };
         bool const held{ (want[k] >= (run.lo + run.inset)) &&
                          (want[k] <= ((run.lo + run.len) - run.inset)) };
-        fits = fits && ((want[k] == pos) || (!seat.inscribed && held));
+        fits = fits &&
+               ((want[k] == pos) || (!seat.inscribed && held &&
+                                     room(src_slot + k, seat.box, faces[k], want[k])));
       }
       if (!fits) { continue; }
       for (uint32_t k = 0; k < 2; ++k) {
@@ -2325,9 +2340,9 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
   // Refacing runs first; alignment and spreading read the faces it settles.
   ortho_reface_attachments(in.obstacles, seats, toward, seat);
   moved(SeatPass::Reface);
-  ortho_align_attachments(in.nets, in.obstacles, seats, clear, bumper, seat);
-  moved(SeatPass::Align);
   int32_t const pitch{ label_line_height(in.profile) };
+  ortho_align_attachments(in.nets, in.obstacles, seats, clear, bumper, pitch, seat);
+  moved(SeatPass::Align);
   PodVector<scav_point> &unspread{ sc.unspread };
   unspread = seat;
   ortho_spread_attachments(in.obstacles, seats, toward, clear, pitch, seat);

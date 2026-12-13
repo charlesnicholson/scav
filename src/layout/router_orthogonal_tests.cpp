@@ -760,7 +760,7 @@ TEST_CASE("ortho: two parallel faces with room in common seat one coordinate") {
     { .src = pt(50, 150), .dst = pt(450, 250), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> at{ pt(100, 250), pt(400, 150) };
-  ortho_align_attachments(nets, boxes, seats_of(nets), 8, 16, at);
+  ortho_align_attachments(nets, boxes, seats_of(nets), 8, 16, 0, at);
   CHECK((at[0] == pt(100, 200)));  // halfway between the two centres, 150 and 250
   CHECK((at[1] == pt(400, 200)));
 
@@ -769,7 +769,7 @@ TEST_CASE("ortho: two parallel faces with room in common seat one coordinate") {
     { .src = pt(450, 250), .dst = pt(50, 150), .src_obstacle = 1, .dst_obstacle = 0 },
   };
   PodVector<scav_point> other{ pt(400, 150), pt(100, 250) };
-  ortho_align_attachments(back, boxes, seats_of(back), 8, 16, other);
+  ortho_align_attachments(back, boxes, seats_of(back), 8, 16, 0, other);
   CHECK((other[0] == pt(400, 200)));
   CHECK((other[1] == pt(100, 200)));
 
@@ -779,7 +779,7 @@ TEST_CASE("ortho: two parallel faces with room in common seat one coordinate") {
     { .src = pt(50, 150), .dst = pt(450, 220), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> reach{ pt(100, 220), pt(400, 208) };
-  ortho_align_attachments(short_face, stubby, seats_of(short_face), 8, 16, reach);
+  ortho_align_attachments(short_face, stubby, seats_of(short_face), 8, 16, 0, reach);
   // Halfway is 185; with no corner array a face seats to one unit of each end.
   CHECK((reach[0] == pt(100, 201)));
   CHECK((reach[1] == pt(400, 201)));
@@ -793,7 +793,7 @@ TEST_CASE("ortho: faces the clearance would keep apart still align on their arcs
     { .src = pt(400, 326), .dst = pt(1000, 816), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> at{ pt(400, 557), pt(1000, 586) };
-  ortho_align_attachments(across, near, seats_of(across, {}, arcs), 8, 16, at);
+  ortho_align_attachments(across, near, seats_of(across, {}, arcs), 8, 16, 0, at);
   CHECK(at[0].y == at[1].y);
   // Inside both arcs: 81 off each face's ends is 81..572 and 571..1062.
   CHECK(at[0].y == 571);
@@ -804,7 +804,7 @@ TEST_CASE("ortho: faces the clearance would keep apart still align on their arcs
     { .src = pt(400, 326), .dst = pt(1000, 926), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> ends{ pt(400, 572), pt(1000, 681) };
-  ortho_align_attachments(missed, far_apart, seats_of(missed, {}, arcs), 8, 16, ends);
+  ortho_align_attachments(missed, far_apart, seats_of(missed, {}, arcs), 8, 16, 0, ends);
   CHECK(ends[0].y == 572);  // its own face's last seat, and no nearer
   CHECK(ends[1].y == 681);
 }
@@ -816,12 +816,12 @@ TEST_CASE("ortho: faces with no run in common, or a corridor, are left alone") {
     { .src = pt(50, 50), .dst = pt(450, 950), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> perpendicular{ pt(50, 100), pt(400, 950) };
-  ortho_align_attachments(nets, apart, seats_of(nets), 8, 16, perpendicular);
+  ortho_align_attachments(nets, apart, seats_of(nets), 8, 16, 0, perpendicular);
   CHECK((perpendicular[0] == pt(50, 100)));
   CHECK((perpendicular[1] == pt(400, 950)));
 
   PodVector<scav_point> disjoint{ pt(100, 92), pt(400, 908) };
-  ortho_align_attachments(nets, apart, seats_of(nets), 8, 16, disjoint);
+  ortho_align_attachments(nets, apart, seats_of(nets), 8, 16, 0, disjoint);
   CHECK((disjoint[0] == pt(100, 92)));
   CHECK((disjoint[1] == pt(400, 908)));
 
@@ -832,7 +832,7 @@ TEST_CASE("ortho: faces with no run in common, or a corridor, are left alone") {
                                         .waypoint_off = 0,
                                         .waypoint_len = 1 } };
   PodVector<scav_point> corridor{ pt(100, 50), pt(400, 950) };
-  ortho_align_attachments(threaded, apart, seats_of(threaded), 8, 16, corridor);
+  ortho_align_attachments(threaded, apart, seats_of(threaded), 8, 16, 0, corridor);
   CHECK((corridor[0] == pt(100, 50)));
   CHECK((corridor[1] == pt(400, 950)));
 
@@ -848,6 +848,7 @@ TEST_CASE("ortho: faces with no run in common, or a corridor, are left alone") {
                           seats_of(from_glyph, inscribed),
                           8,
                           16,
+                          0,
                           glyph);
   CHECK((glyph[0] == pt(100, 150)));
   CHECK((glyph[1] == pt(400, 150)));
@@ -860,7 +861,7 @@ TEST_CASE("ortho: perpendicular faces seat their net's one corner clear of both 
     { .src = pt(480, 832), .dst = pt(1696, 1120), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> at{ pt(864, 864), pt(1248, 896) };
-  ortho_align_attachments(nets, boxes, seats_of(nets), 96, 128, at);
+  ortho_align_attachments(nets, boxes, seats_of(nets), 96, 128, 0, at);
   CHECK((at[0] == pt(864, 864)));   // already 128 left of the arrival face
   CHECK((at[1] == pt(1248, 992)));  // 128 below the bar
 
@@ -870,16 +871,33 @@ TEST_CASE("ortho: perpendicular faces seat their net's one corner clear of both 
     { .src = pt(200, 50), .dst = pt(400, 400), .src_obstacle = 0, .dst_obstacle = 1 },
   };
   PodVector<scav_point> moved{ pt(304, 100), pt(300, 396) };
-  ortho_align_attachments(down, offset, seats_of(down), 96, 128, moved);
+  ortho_align_attachments(down, offset, seats_of(down), 96, 128, 0, moved);
   CHECK((moved[0] == pt(172, 100)));
   CHECK((moved[1] == pt(300, 396)));
 
   // A face whose run cannot hold the corner leaves both ends.
   PodVector<scav_rect> const short_box{ rect(0, 800, 960, 64), rect(1248, 800, 896, 150) };
   PodVector<scav_point> kept{ pt(864, 864), pt(1248, 896) };
-  ortho_align_attachments(nets, short_box, seats_of(nets), 96, 128, kept);
+  ortho_align_attachments(nets, short_box, seats_of(nets), 96, 128, 0, kept);
   CHECK((kept[0] == pt(864, 864)));
   CHECK((kept[1] == pt(1248, 896)));
+
+  // A corner that would bring an end within the pitch of another end on its face leaves
+  // both ends; one farther than the pitch does not stop it.
+  PodVector<RouteNet> const shared{
+    { .src = pt(480, 832), .dst = pt(1696, 1120), .src_obstacle = 0, .dst_obstacle = 1 },
+    { .src = pt(1000, 1200), .dst = pt(1696, 1120), .dst_obstacle = 1 },
+  };
+  PodVector<scav_point> near{ pt(864, 864),
+                              pt(1248, 896),
+                              pt(1000, 1200),
+                              pt(1248, 1200) };
+  ortho_align_attachments(shared, boxes, seats_of(shared), 96, 128, 269, near);
+  CHECK((near[0] == pt(864, 864)));
+  CHECK((near[1] == pt(1248, 896)));  // 992 lies 208 from the seat at 1200
+  PodVector<scav_point> far{ pt(864, 864), pt(1248, 896), pt(1000, 1300), pt(1248, 1300) };
+  ortho_align_attachments(shared, boxes, seats_of(shared), 96, 128, 269, far);
+  CHECK((far[1] == pt(1248, 992)));  // 308 from the seat at 1300
 }
 
 TEST_CASE("ortho: two boxes' seats a hair apart are pushed to the pitch") {
@@ -1291,7 +1309,7 @@ TEST_CASE("ortho: a leaning net seats its leg at the lower end of the shared run
   leaning.lean = 1;
   auto const seat = [&](RouteNet const &net) {
     PodVector<scav_point> at{ pt(1402, 653), pt(1517, 1306) };
-    ortho_align_attachments({ net }, boxes, seats_of({ net }, {}, arcs), 8, 16, at);
+    ortho_align_attachments({ net }, boxes, seats_of({ net }, {}, arcs), 8, 16, 0, at);
     CHECK(at[0].x == at[1].x);
     return at[0].x;
   };
@@ -1305,7 +1323,7 @@ TEST_CASE("ortho: a leaning net seats its leg at the lower end of the shared run
                .dst_obstacle = 0 };
   up.lean = 1;
   PodVector<scav_point> back{ pt(1517, 1306), pt(1402, 653) };
-  ortho_align_attachments({ up }, boxes, seats_of({ up }, {}, arcs), 8, 16, back);
+  ortho_align_attachments({ up }, boxes, seats_of({ up }, {}, arcs), 8, 16, 0, back);
   CHECK((back[0] == pt(881, 1306)));
   CHECK((back[1] == pt(881, 653)));
 }
