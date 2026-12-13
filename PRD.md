@@ -440,6 +440,8 @@ The *loop room* holds a state's internal self-transitions. It sits at either end
 
 Packing uses LR-rectpacking (Domrös et al., IVAPP 2021) for a frame's components, a fold's pieces and a state's sibling submachines. Each rect goes in one of four places relative to its predecessor, so packing preserves order and the geometry is a function of that choice list. The target width comes from the area and an aspect ratio, either the profile's or the owner's hole. The search tries both, and decides whether compaction runs. A packing that leaves the coordinate domain never displaces one that fits.
 
+A component whose every edge ends on ports of one face is *held* to that face. If the packing leaves it off that face, it moves to the front of the order (leading face) or the back (trailing face), and the frame packs again. On a trailing face it sits at the far end of its cell. So a state reached only across its frame's border sits against the face its port is on: flush on a cross border, `box_clearance` away on a rank border, or `rank_sep` plus the label's width when that leg carries a label.
+
 A long rank run grows without bound, and nesting multiplies it. So each frame running across is laid out both whole and *folded*, its run cut into packed pieces, and the one that scales better wins unless a fold pin decides. A cut never separates a pseudostate or port from the state it joins.
 
 Layout is bottom-up rather than top-down. Top-down layout's size approximation is unsolved by its own authors, its per-level scaling breaks segments at ports, and it excludes hierarchy-crossing edges. Deep charts get small on a fixed page; the output is a zoomable canvas.
