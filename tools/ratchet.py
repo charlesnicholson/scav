@@ -19,6 +19,8 @@ transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The kinds:
   length T <= L          T's route is at most L long
   gap S FACE <= G        state S sits at most G from FACE (left, right, top or bottom) of
                          the region it is in
+  gap_toward S X <= G    state S sits at most G from the face of its region that state X
+                         lies wholly beyond, the farthest beyond when X clears two
   crossings [T...] <= N  at most N crossings among the routes of the transitions named, or
                          of every transition when none is named
   distance A B <= D      the boxes of states A and B are at most D apart
@@ -26,6 +28,7 @@ transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The kinds:
   above A B...           each state's box lies wholly above the next one's
   x_overlap A B...       the states' boxes share some x
   y_overlap A B...       the states' boxes share some y
+  same_side C A...       states A... all lie wholly beyond one face of state C
   no_sandwich DOT        start dot DOT's arrow does not end between two other route ends on
                          the same face of its target
 
@@ -52,8 +55,8 @@ CHECKS = annotate.REPO_ROOT / "test_data/review/checks.txt"
 SCALES = {"text": [], "none": ["--no-text"]}
 STATES = ("holds", "pending")
 FACES = ("left", "right", "top", "bottom")
-BOUNDED = ("bends", "length", "gap", "crossings", "distance")
-ORDERED = ("left_of", "above", "x_overlap", "y_overlap")
+BOUNDED = ("bends", "length", "gap", "gap_toward", "crossings", "distance")
+ORDERED = ("left_of", "above", "x_overlap", "y_overlap", "same_side")
 KINDS = (*BOUNDED, *ORDERED, "no_sandwich")
 PENDING = re.compile(r"^(\s*(?:\S+\s+){4})pending\b")
 BOUND = re.compile(r"(<=\s*)\d+(\s*)$")
@@ -96,7 +99,8 @@ def parse_line(at: int, line: str) -> Check:
     elif "<=" in names:
         raise ValueError(f"{kind} takes no bound")
     arity = {"bends": len(names) == 1, "length": len(names) == 1,
-             "gap": len(names) == 2 and names[-1] in FACES, "crossings": len(names) != 1,
+             "gap": len(names) == 2 and names[-1] in FACES, "gap_toward": len(names) == 2,
+             "crossings": len(names) != 1,
              "distance": len(names) == 2, "no_sandwich": len(names) == 1}
     if not arity.get(kind, len(names) >= 2):
         raise ValueError(f"wrong elements for {kind}")
@@ -137,6 +141,22 @@ def gap(box: list[int], frame: list[int], face: str) -> int:
     fx, fy, fw, fh = frame
     return {"left": x - fx, "right": fx + fw - x - w, "top": y - fy,
             "bottom": fy + fh - y - h}[face]
+
+
+def beyond(frame: list[int], box: list[int]) -> dict[str, int]:
+    """How far a box clears each face of a frame, outward; negative where it does not."""
+    x, y, w, h = box
+    fx, fy, fw, fh = frame
+    return {"left": fx - x - w, "right": x - fx - fw, "top": fy - y - h, "bottom": y - fy - fh}
+
+
+def facing(frame: list[int], box: list[int]) -> str:
+    """The face of a frame a box lies farthest beyond."""
+    clear = beyond(frame, box)
+    face = max(clear, key=clear.get)
+    if clear[face] < 0:
+        raise ValueError("the other state lies beyond no face of the region")
+    return face
 
 
 def distance(a: list[int], b: list[int]) -> int:
@@ -188,6 +208,10 @@ def measure(check: Check, data: dict) -> Value:
         case "gap":
             state = states[index(states, names[0])]
             return gap(state["box"], data["subs"][state["parent"]]["box"], names[1])
+        case "gap_toward":
+            state = states[index(states, names[0])]
+            frame = data["subs"][state["parent"]]["box"]
+            return gap(state["box"], frame, facing(frame, box(names[1])))
         case "crossings":
             routes = [route(n) for n in names] if names else [t["route"] for t in trans if t]
             return sum(crossings(a, b) for a, b in itertools.combinations(routes, 2))
@@ -204,6 +228,8 @@ def measure(check: Check, data: dict) -> Value:
             return all(a[1] + a[3] <= b[1] for a, b in pairs)
         case "x_overlap":
             return max(b[0] for b in boxes) < min(b[0] + b[2] for b in boxes)
+        case "same_side":
+            return any(all(beyond(boxes[0], b)[f] >= 0 for b in boxes[1:]) for f in FACES)
     return max(b[1] for b in boxes) < min(b[1] + b[3] for b in boxes)
 
 

@@ -7,14 +7,14 @@
 # review2 accepted brew's drawing with this bend.
 review1 brew 1 text pending bends 'SelfCheck -> Standby "ok"' <= 0
 
-# elevator 1: Resume sits against the face of Service that "mains back" enters (the left),
-# so "mains back" is short and does not cross "door fault".
-review1 elevator 1 text holds gap Service/Resume left <= 0
+# elevator 1: Resume sits against the face of Service toward PowerLoss, so "mains back" is
+# short and does not cross "door fault".
+review1 elevator 1 text holds gap_toward Service/Resume PowerLoss <= 0
 review1 elevator 1 text holds length 'PowerLoss -> Service/Resume "mains back"' <= 2215
 review1 elevator 1 text holds crossings 'PowerLoss -> Service/Resume "mains back"' 'Service/Doors -> Service "door fault"' <= 0
 
-# elevator 2: PowerLoss sits on Service's left, the side Inspection and the start dot are on.
-review1 elevator 2 text holds left_of PowerLoss Service
+# elevator 2: PowerLoss sits on the side of Service that Inspection is on, in its whitespace.
+review1 elevator 2 text holds same_side Service PowerLoss Inspection
 
 # elevator 3: the start arrow into Service does not sit between "key off" and "key on".
 review1 elevator 3 text holds no_sandwich $initial

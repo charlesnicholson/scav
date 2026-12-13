@@ -73,6 +73,9 @@ class TestParse(unittest.TestCase):
                "review1 brew 1 text holds bends T <= -1",
                "review1 brew 1 text holds bends T U <= 0",
                "review1 brew 1 text holds gap S middle <= 0",
+               "review1 brew 1 text holds gap_toward S <= 0",
+               "review1 brew 1 text holds same_side A",
+               "review1 brew 1 text holds same_side A B <= 0",
                "review1 brew 1 text holds crossings T <= 0",
                "review1 brew 1 text holds left_of A",
                "review1 brew 1 text holds left_of A B <= 3",
@@ -97,6 +100,21 @@ class TestMeasure(unittest.TestCase):
             with self.subTest(face=face):
                 self.assertEqual(want, self.value(f"gap P/Q {face} <= 9"))
         self.assertEqual(200, self.value("gap A top <= 9"))
+
+    def test_gap_toward_is_to_the_face_of_the_region_the_other_state_lies_beyond(self) -> None:
+        for other, want in (("D", 15), ("B", 90), ("C", 40)):  # right, top, bottom of A:0
+            with self.subTest(other=other):
+                self.assertEqual(want, self.value(f"gap_toward A/E {other} <= 9"))
+        self.assertEqual(0, self.value("gap_toward P/Q A <= 9"))  # left of P:0
+        with self.assertRaisesRegex(ValueError, "beyond no face"):
+            self.value("gap_toward A/E A <= 9")
+
+    def test_same_side_states_lie_wholly_beyond_one_face_of_the_first(self) -> None:
+        cases = [("same_side P A C", True), ("same_side A B D", True),
+                 ("same_side A B C", False), ("same_side A C", True)]
+        for rest, want in cases:
+            with self.subTest(rest=rest):
+                self.assertIs(want, self.value(rest))
 
     def test_crossings_among_named_routes_or_all(self) -> None:
         self.assertEqual(0, self.value("crossings 'A -> B \"go\"' 'B -> A \"back\"' <= 9"))
