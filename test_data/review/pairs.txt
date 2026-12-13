@@ -1,0 +1,10 @@
+# Reader verdicts on pairs of whole drawings, as orderings Tier 2 must agree with.
+# Format, states and pins files: tools/pairs.py.
+
+# blind3: 2026-12-13, PR #41's head against the inside_len cost term, real text. The reader
+# tied elevator and mill, so they give no order.
+blind3 bottler text holds blind3/bottler.today beats blind3/bottler.term
+blind3 dock text holds blind3/dock.term beats blind3/dock.today
+blind3 kiln text pending blind3/kiln.term beats blind3/kiln.today
+blind3 toolchanger text holds blind3/toolchanger.term beats blind3/toolchanger.today
+blind3 vac text pending blind3/vac.term beats blind3/vac.today

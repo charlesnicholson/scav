@@ -382,6 +382,12 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   `func.ratchet`. When a change improves a drawing, `tools/ratchet.py tighten` lowers the
   bounds to the new values and promotes pending checks that now hold; it never raises a
   bound.
+- `tools/pairs.py check` holds Tier 2 to blind verdicts on whole drawings, whatever the
+  search finds. Each line of `test_data/review/pairs.txt` says one pinned drawing beats
+  another; both are replayed with `--no-search`, and the preferred one must cost less. A
+  pins file keeps the SHA-256 of the SVG the reader judged, and a verdict whose drawings no
+  longer match is reported `redrawn` and not enforced. `tools/pairs.py record` writes a pins
+  file, and `tighten` promotes pending verdicts that now hold.
 
 ## Tracing a layout
 
