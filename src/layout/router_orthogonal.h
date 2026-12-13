@@ -141,9 +141,13 @@ void ortho_reface_attachments(PodVector<scav_rect> const &boxes,
 
 // Puts both ends of a corridor-free net between parallel faces of two boxes on one
 // coordinate: the face centres' midpoint clamped to the shared run, its low end if `lean`.
+// Between perpendicular faces, moves the ends along their faces until the net's one corner
+// lies `bumper` out from both, where each face's run, inset by `clear`, holds its end.
 void ortho_align_attachments(PodVector<RouteNet> const &nets,
                              PodVector<scav_rect> const &boxes,
                              PodVector<Seat> const &table,
+                             int32_t clear,
+                             int32_t bumper,
                              PodVector<scav_point> &at);
 
 // Parts each face's seats nearer than `max(clear, pitch)` apart, or as evenly as the

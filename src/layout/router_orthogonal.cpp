@@ -565,6 +565,8 @@ void ortho_reface_attachments(PodVector<scav_rect> const &boxes,
 void ortho_align_attachments(PodVector<RouteNet> const &nets,
                              PodVector<scav_rect> const &boxes,
                              PodVector<Seat> const &table,
+                             int32_t clear,
+                             int32_t bumper,
                              PodVector<scav_point> &at) {
   for (uint32_t n = 0; n < nets.size(); ++n) {
     RouteNet const &net{ nets[n] };
@@ -580,7 +582,32 @@ void ortho_align_attachments(PodVector<RouteNet> const &nets,
     uint32_t const arrives{ face_of(at[dst_slot], boxes[dst_box]) };
     if ((leaves == INVALID) || (arrives == INVALID)) { continue; }
     bool const along_y{ leaves < 2 };
-    if (along_y != (arrives < 2)) { continue; }  // not parallel: no shared coordinate
+    if (along_y != (arrives < 2)) {
+      // Perpendicular: each end's coordinate along its face, `bumper` past the other face.
+      std::array<uint32_t, 2> const faces{ leaves, arrives };
+      std::array<int32_t, 2> want{};
+      bool fits{ true };
+      for (uint32_t k = 0; k < 2; ++k) {
+        Seat const &seat{ table[src_slot + k] };
+        scav_point const own{ at[src_slot + k] };
+        scav_point const other{ at[src_slot + 1 - k] };
+        bool const by_y{ faces[k] < 2 };
+        int32_t const pos{ by_y ? own.y : own.x };
+        int32_t const line{ by_y ? other.y : other.x };
+        bool const past_high{ (faces[1 - k] & 1U) != 0 };  // right or bottom
+        want[k] = past_high ? imax(pos, line + bumper) : imin(pos, line - bumper);
+        FaceRun const run{ face_run(boxes[seat.box], faces[k], clear, seat.arc) };
+        bool const held{ (want[k] >= (run.lo + run.inset)) &&
+                         (want[k] <= ((run.lo + run.len) - run.inset)) };
+        fits = fits && ((want[k] == pos) || (!seat.inscribed && held));
+      }
+      if (!fits) { continue; }
+      for (uint32_t k = 0; k < 2; ++k) {
+        int32_t &pos{ (faces[k] < 2) ? at[src_slot + k].y : at[src_slot + k].x };
+        pos = want[k];
+      }
+      continue;
+    }
 
     // `lo`..`hi` is the run both faces can seat: each face inset `max(arc, 1)` from its
     // corners, an inscribed glyph's face its midpoint alone.
@@ -2298,7 +2325,7 @@ void OrthogonalRouter::route(RouteInput const &in, RouteOutput &out) const {
   // Refacing runs first; alignment and spreading read the faces it settles.
   ortho_reface_attachments(in.obstacles, seats, toward, seat);
   moved(SeatPass::Reface);
-  ortho_align_attachments(in.nets, in.obstacles, seats, seat);
+  ortho_align_attachments(in.nets, in.obstacles, seats, clear, bumper, seat);
   moved(SeatPass::Align);
   int32_t const pitch{ label_line_height(in.profile) };
   PodVector<scav_point> &unspread{ sc.unspread };

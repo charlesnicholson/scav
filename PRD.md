@@ -481,7 +481,7 @@ The face is chosen by separation: the end leaves on the axis along which the oth
 Along the face an end sits at the other end's projection, kept off the corners. Four passes then adjust seats, in order:
 
 1. Reface: a disc or diamond meets a route only at a face's midpoint, so where an arrival and a departure want one midpoint, one direction moves face.
-2. Align: a net between two parallel faces with overlapping runs is seated on one coordinate, one straight segment rather than a jog.
+2. Align: a net between two parallel faces with overlapping runs is seated on one coordinate, one straight segment rather than a jog. A net between perpendicular faces has its ends moved along their faces until its corner clears both boxes, one bend rather than a jog or a turn back.
 3. Spread: no two ends share a seat, because two arrowheads on one point hide which route is which. Ends are ordered by travel direction through the face, so a round trip is two parallel lines.
 4. Separate: seats sit a line of text apart where the face holds them, evenly where not, repeating until nothing moves.
 

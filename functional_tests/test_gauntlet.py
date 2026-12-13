@@ -64,23 +64,25 @@ class TestGauntlet(unittest.TestCase):
                     self.assertEqual(0, result.returncode)
 
     @scavtest.full_only
-    def test_a_start_dot_alone_in_its_rank_sits_across_from_its_state(self) -> None:
-        # Under real text and the culled search, `fanwide`'s dot sits across the ranks from
-        # `S0`, `node_sep` before it and centred on it.
+    def test_a_start_dot_alone_in_its_rank_is_seated_on_its_state(self) -> None:
+        # Under real text and the culled search, `fanwide`'s dot is centred on `S0`, `node_sep`
+        # before it across the ranks or `rank_sep` before it along them.
         out = self.run_scav("dump", "--layout", "--search", "culled", CHARTS / "fanwide.scav")
         self.assertEqual(out.returncode, 0, out.stderr)
         boxes = {m[1]: tuple(map(int, m.group(2, 3, 4, 5))) for m in re.finditer(
             r"^  state (\S+) (-?\d+),(-?\d+) (\d+)x(\d+)", out.stdout, re.M)}
         node_sep = int(re.search(r" node_sep (\d+)", out.stdout)[1])
+        rank_sep = int(re.search(r" rank_sep (\d+)", out.stdout)[1])
         down = re.search(r"^  rests on .* --orient 0(?: |$)", out.stdout, re.M) is not None
         sx, sy, sw, sh = boxes["S0"]
         dx, dy, dw, dh = boxes["$initial"]
-        if down:  # root ranks run down: the dot sits left
-            self.assertEqual(dx + dw + node_sep, sx)
-            self.assertEqual(dy + dh // 2, sy + sh // 2)
-        else:  # root ranks run across: the dot sits above
-            self.assertEqual(dy + dh + node_sep, sy)
-            self.assertEqual(dx + dw // 2, sx + sw // 2)
+        beside = dy + dh // 2 == sy + sh // 2  # left of `S0`
+        over = dx + dw // 2 == sx + sw // 2  # above `S0`
+        self.assertTrue(beside or over)
+        if beside:
+            self.assertEqual(dx + dw + (node_sep if down else rank_sep), sx)
+        if over:
+            self.assertEqual(dy + dh + (rank_sep if down else node_sep), sy)
 
     def test_every_chart_renders_at_both_profiles(self) -> None:
         # Unsearched: the unit gauntlet suite searches every chart at both profiles.

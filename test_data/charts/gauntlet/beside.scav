@@ -1,0 +1,10 @@
+// A fork branch to a state level with the bar, leaving by the bar's out face.
+chart beside "a fork branch to a state beside its bar" {
+  state Split fork,
+  state Beside,
+  state Below,
+
+  trans * -> Split,
+  trans Split -> Beside,
+  trans Split -> Below,
+}

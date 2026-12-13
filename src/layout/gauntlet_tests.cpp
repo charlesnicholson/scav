@@ -2293,7 +2293,7 @@ TEST_CASE(
 
 TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up opens") {
   // `fanwide` at the CLI's real-text spaces, culled: no dearer than the basin `S1` at rank
-  // 3 opens, with the start dot seated across from `S0`.
+  // 3 opens, with the start dot seated on `S0`.
   scav_profile p{ readable() };
   REQUIRE(profile_search("culled", p));
   Chart const probe{ loaded("fanwide.scav") };
@@ -2336,13 +2336,13 @@ TEST_CASE("gauntlet: a kick's descent reaches the basin its near-tied runner-up 
   REQUIRE(dot != INVALID);
   scav_rect const at{ l.z.state[dot] };
   scav_rect const into{ l.z.state[s0] };
-  if (l.o.sub_down[0] != 0) {
-    CHECK((at.x + at.w + p.node_sep) == into.x);
-    CHECK((at.y + (at.h / 2)) == (into.y + (into.h / 2)));
-  } else {
-    CHECK((at.y + at.h + p.node_sep) == into.y);
-    CHECK((at.x + (at.w / 2)) == (into.x + (into.w / 2)));
-  }
+  // Seated on `S0`: centred on it, a node gap across the ranks or a rank gap along them.
+  bool const down{ l.o.sub_down[0] != 0 };
+  bool const beside{ (at.y + (at.h / 2)) == (into.y + (into.h / 2)) };  // left of `S0`
+  bool const over{ (at.x + (at.w / 2)) == (into.x + (into.w / 2)) };    // above `S0`
+  CHECK((beside || over));
+  if (beside) { CHECK((at.x + at.w + (down ? p.node_sep : p.rank_sep)) == into.x); }
+  if (over) { CHECK((at.y + at.h + (down ? p.rank_sep : p.node_sep)) == into.y); }
 }
 
 namespace {
@@ -2883,6 +2883,53 @@ TEST_CASE("gauntlet: the shapes still open, counted rather than excused") {
     Laid fork_shipped;
     lay("fork.scav", p, fork_shipped);
     CHECK(capped_branches(fork_shipped) == 0);
+  }
+}
+
+TEST_CASE(
+    "gauntlet: a branch to a state level with its bar leaves the out face and turns "
+    "once") {
+  // `Beside` pinned to the bar's rank, its branch pinned to the bar's bottom face.
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    SearchPins const down{ .orients = { { .frame = SubmachineId{ 0 } } } };
+    Laid bare;
+    lay("beside.scav", one_row(p), bare, {}, &down);
+    uint32_t const bar{ state_named(bare.c, "Split") };
+    uint32_t const beside{ state_named(bare.c, "Beside") };
+    uint32_t const branch{ between(bare.c, "Split", "Beside") };
+    REQUIRE(bar != INVALID);
+    REQUIRE(beside != INVALID);
+    REQUIRE(branch != INVALID);
+    uint32_t const rank{ bare.o.nodes[bare.o.state_node[bar]].rank };
+    SearchPins const seed{
+      .ranks = { { .state = StateId{ beside }, .rank = rank } },
+      .ends = { { .trans = TransId{ branch }, .leg = 0, .end = 0, .face = 3 } },
+      .orients = { { .frame = SubmachineId{ 0 } } },
+    };
+    Laid l;
+    lay("beside.scav", one_row(p), l, {}, &seed);
+    scav_rect const from{ l.z.state[bar] };
+    scav_rect const to{ l.z.state[beside] };
+    REQUIRE(from.w > from.h);
+    REQUIRE(to.y < (from.y + from.h));  // level with the bar
+    REQUIRE((to.y + to.h) > from.y);
+    scav_span const route{ l.r.route[branch] };
+    REQUIRE(route.len >= 2);
+    scav_point const first{ l.r.points[route.off] };
+    scav_point const last{ l.r.points[route.off + route.len - 1] };
+    CHECK(face_of(first, from) == 3);
+    CHECK(capped_branches(l) == 0);
+    CHECK(route.len == 3);  // one bend
+    CHECK(face_of(last, to) < 2);
+    int64_t along{ 0 };  // each axis's travel, summed
+    for (uint32_t k = 0; (k + 1) < route.len; ++k) {
+      scav_point const a{ l.r.points[route.off + k] };
+      scav_point const b{ l.r.points[route.off + k + 1] };
+      along += imax(a.x, b.x) - imin(a.x, b.x) + imax(a.y, b.y) - imin(a.y, b.y);
+    }
+    CHECK(along == (imax(first.x, last.x) - imin(first.x, last.x) + imax(first.y, last.y) -
+                    imin(first.y, last.y)));
   }
 }
 
