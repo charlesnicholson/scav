@@ -14,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 25,
+  .profile_version = 26,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -63,6 +63,7 @@ constexpr scav_profile READABLE{
   .w_leaf_aspect = 64,
   .w_inside_len = 16,
   .w_jog = 768,
+  .w_start_offset = 12,
   .portfolio_k = 1024,
   .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
@@ -81,7 +82,7 @@ constexpr scav_profile READABLE{
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 25,
+  .profile_version = 26,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,
@@ -128,6 +129,7 @@ constexpr scav_profile COMPACT{
   .w_leaf_aspect = 64,
   .w_inside_len = 16,
   .w_jog = 768,
+  .w_start_offset = 12,
   .portfolio_k = 1024,
   .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
@@ -233,7 +235,7 @@ bool profile_validate(scav_profile const &p) {
            in_range(p.w_transit_bends, 0, 1024) && in_range(p.w_whitespace, 0, 1024) &&
            in_range(p.w_backward_starts, 0, 1024) && in_range(p.w_leaf_aspect, 0, 1024) &&
            in_range(p.w_inside_len, 0, 1024) && in_range(p.w_jog, 0, 1024) &&
-           in_range(p.portfolio_k, 0, 1 << 20) &&
+           in_range(p.w_start_offset, 0, 1024) && in_range(p.portfolio_k, 0, 1 << 20) &&
            in_range(p.portfolio_m, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
            in_range(p.search_cull, 0, 1) &&
            in_range(p.kick_rows, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&

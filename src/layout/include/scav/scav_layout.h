@@ -289,7 +289,7 @@ uint32_t layout_inputs_digest(Chart const &c);
 
 // Cost ======================================================================
 
-inline constexpr uint32_t TIER2_TERMS{ 17 };
+inline constexpr uint32_t TIER2_TERMS{ 18 };
 
 // The Tier-2 quantities before weighting, and the Tier-0 counts.
 struct CostTerms {
@@ -332,6 +332,8 @@ struct CostTerms {
   int64_t inside_len{ 0 };
   // Steps shorter than an em between two bends whose legs run the same way.
   int64_t jogs{ 0 };
+  // The chart's start dot, across plus down from the drawn box's top-left corner.
+  int64_t start_offset{ 0 };
 
   // Tier 0 counts, summed into `Cost::t0_violations`.
   int32_t through_box{ 0 };

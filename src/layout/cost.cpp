@@ -686,9 +686,9 @@ bool in_transit(Chart const &c,
 
 Wide area_of(scav_rect const &r) { return Wide{ r.w } * r.h; }
 
-// The width and height of the box holding the live states and, where `r`, the routes and
-// placed boxes; zero when nothing is drawn.
-std::array<Wide, 2> drawn_box(Chart const &c, SizedLayout const &z, Routes const *r) {
+// The left, top, width and height of the box holding the live states and, where `r`, the
+// routes and placed boxes; zero when nothing is drawn.
+std::array<Wide, 4> drawn_box(Chart const &c, SizedLayout const &z, Routes const *r) {
   bool any{ false };
   Wide x0{ 0 };
   Wide y0{ 0 };
@@ -717,7 +717,21 @@ std::array<Wide, 2> drawn_box(Chart const &c, SizedLayout const &z, Routes const
       cover(b.x, b.y, Wide{ b.x } + b.w, Wide{ b.y } + b.h);
     }
   }
-  return { x1 - x0, y1 - y0 };
+  return { x0, y0, x1 - x0, y1 - y0 };
+}
+
+// The chart's start dot, across plus down from `drawn`'s top-left; zero without one.
+Wide start_offset_of(Chart const &c,
+                     SizedLayout const &z,
+                     std::array<Wide, 4> const &drawn) {
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    State const &s{ c.states[st] };
+    if ((s.live != 0) && (s.kind == StateKind::Initial) &&
+        (s.parent.v == c.root_submachine.v)) {
+      return (Wide{ z.state[st].x } - drawn[0]) + (Wide{ z.state[st].y } - drawn[1]);
+    }
+  }
+  return 0;
 }
 
 // The area of the smallest box, from square to twice as wide as tall, holding `box`.
@@ -1510,9 +1524,10 @@ CostTerms cost_terms(CostContext const &ctx,
                     .any = (party != nullptr) || (charge != nullptr) };
   };
   if (!geometry_complete(c, z, r)) { return t; }
-  std::array<Wide, 2> const drawn{ drawn_box(c, z, &r) };
-  t.area = drawn[0] * drawn[1];
-  t.canvas = canvas_of(drawn);
+  std::array<Wide, 4> const drawn{ drawn_box(c, z, &r) };
+  t.area = drawn[2] * drawn[3];
+  t.canvas = canvas_of({ drawn[2], drawn[3] });
+  t.start_offset = start_offset_of(c, z, drawn);
   Scratch &sc{ scratch() };
   t.whitespace = whitespace_of(c, z);
   t.leaf_aspect = leaf_aspect_of(c, z);
@@ -1540,6 +1555,10 @@ CostTerms cost_terms(CostContext const &ctx,
       if (b.x < a.x) { quarters = 4; }
       t.backward_starts += quarters;
       if (quarters > 0) { blame(by(p.w_backward_starts * quarters), tr, INVALID, em); }
+    }
+    State const &from{ c.states[c.transitions[tr].src.v] };
+    if ((from.kind == StateKind::Initial) && (from.parent.v == c.root_submachine.v)) {
+      blame(by(p.w_start_offset), tr, INVALID, t.start_offset);  // the chart's start
     }
     uint32_t bent{ INVALID };  // the last bend's vertex
     uint32_t bent_in{ 0 };     // the direction into it
@@ -1873,9 +1892,10 @@ CostTerms cost_bound(Chart const &c,
                      PodVector<int32_t> *per_trans) {
   CostTerms t;
   if (per_trans != nullptr) { per_trans->assign(c.transitions.size(), 0); }
-  std::array<Wide, 2> const drawn{ drawn_box(c, z, nullptr) };
-  t.area = drawn[0] * drawn[1];
-  t.canvas = canvas_of(drawn);
+  std::array<Wide, 4> const drawn{ drawn_box(c, z, nullptr) };
+  t.area = drawn[2] * drawn[3];
+  t.canvas = canvas_of({ drawn[2], drawn[3] });
+  t.start_offset = start_offset_of(c, z, drawn);  // routes only widen the box
   t.whitespace = (p.w_whitespace != 0) ? whitespace_of(c, z) : 0;
   t.leaf_aspect = leaf_aspect_of(c, z);
   t.adjacency = adjacency_of(c, g, z, p);
@@ -2030,7 +2050,8 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_backward_starts } * t.backward_starts,
            Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em),
            Wide{ p.w_inside_len } * ceil_div(t.inside_len, em),
-           Wide{ p.w_jog } * t.jogs };
+           Wide{ p.w_jog } * t.jogs,
+           Wide{ p.w_start_offset } * ceil_div(t.start_offset, em) };
 }
 
 }  // namespace
@@ -2052,7 +2073,7 @@ std::array<int32_t, TIER0_TERMS> tier0_terms(CostTerms const &t) {
 Cost cost_of(CostTerms const &t, scav_profile const &p) {
   Cost out;
   out.t0_violations = tier0_of(t);
-  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; seventeen terms under
+  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; eighteen terms under
   // weights capped at 2^10 sum below 2^55.
   for (Wide const term : weighted_terms(t, p)) { out.t2 += term; }
   return out;

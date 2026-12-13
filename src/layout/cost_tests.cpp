@@ -199,6 +199,93 @@ TEST_CASE("cost: a start arrow running up is a quarter bend, running left a whol
   CHECK((int64_t{ p.w_backward_starts } * 4) == p.w_bends);
 }
 
+// The chart's start into `A`; `B` holds a start of its own into `X`.
+struct Starts {
+  Chart c;
+  StateId start;
+  StateId a;
+  StateId b;
+  StateId inner;
+  StateId x;
+  SizedLayout z;
+};
+
+Starts starts_chart() {
+  Starts k;
+  SubmachineId const root{ build_chart(k.c, "t", {}) };
+  k.start = build_state(k.c, root, {}, StateKind::Initial, {});
+  k.a = build_state(k.c, root, "A", StateKind::Normal, {});
+  k.b = build_state(k.c, root, "B", StateKind::Normal, {});
+  SubmachineId const in_b{ build_submachine(k.c, k.b, {}, {}) };
+  k.inner = build_state(k.c, in_b, {}, StateKind::Initial, {});
+  k.x = build_state(k.c, in_b, "X", StateKind::Normal, {});
+  build_trans(k.c, k.start, k.a, TransKind::Default, {});
+  build_trans(k.c, k.inner, k.x, TransKind::Default, {});
+  k.z = blank(k.c);
+  k.z.state[k.a.v] = { .x = 0, .y = 0, .w = 600, .h = 300 };
+  k.z.state[k.b.v] = { .x = 0, .y = 1000, .w = 2000, .h = 1000 };
+  k.z.state[k.inner.v] = { .x = 1500, .y = 1500, .w = 224, .h = 224 };
+  k.z.state[k.x.v] = { .x = 1500, .y = 1800, .w = 400, .h = 150 };
+  k.z.state[k.start.v] = { .x = 800, .y = 400, .w = 224, .h = 224 };
+  return k;
+}
+
+TEST_CASE("cost: the chart's start dot costs its distance from the drawing's top-left") {
+  Starts k{ starts_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  scav_profile const p{ profile() };
+  PodVector<scav_point> const inner_line{ { .x = 1600, .y = 1724 },
+                                          { .x = 1600, .y = 1800 } };
+  auto const offset = [&](PodVector<scav_point> const &line) {
+    return cost_terms(k.c, g, k.z, routes_of(k.c, { line, inner_line }), {}, p)
+        .start_offset;
+  };
+  // Across plus down from the top-left of the box holding every state and route.
+  PodVector<scav_point> const in_box{ { .x = 912, .y = 400 }, { .x = 912, .y = 300 } };
+  CHECK(offset(in_box) == (800 + 400));
+  k.z.state[k.start.v].x = 0;
+  CHECK(offset({ { .x = 112, .y = 400 }, { .x = 112, .y = 300 } }) == 400);
+  // A route out past the top-left widens the box, and the distance with it.
+  CHECK(offset({ { .x = 112, .y = 400 },
+                 { .x = -100, .y = 400 },
+                 { .x = -100, .y = -50 },
+                 { .x = 300, .y = -50 },
+                 { .x = 300, .y = 0 } }) == (100 + 400 + 50));
+
+  // A length: an em costs `w_start_offset`, one unit more costs twice that.
+  int32_t const em{ p.font_size_grid };
+  CostTerms t;
+  t.start_offset = em;
+  CHECK(cost_of(t, p).t2 == int64_t{ p.w_start_offset });
+  t.start_offset = em + 1;
+  CHECK(cost_of(t, p).t2 == (2 * int64_t{ p.w_start_offset }));
+
+  // The chart's start transition is charged `w_start_offset` per unit; the inner one is
+  // not.
+  scav_profile unpriced{ p };
+  unpriced.w_start_offset = 0;
+  auto const charged = [&](scav_profile const &q) {
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    (void)cost_terms(
+        cost_context(k.c, g),
+        k.c,
+        g,
+        k.z,
+        routes_of(k.c, { { { .x = 112, .y = 400 }, { .x = 112, .y = 300 } }, inner_line }),
+        {},
+        q,
+        &party,
+        &charge);
+    REQUIRE(charge.size() == 2);
+    return charge;
+  };
+  PodVector<Wide> const priced{ charged(p) };
+  PodVector<Wide> const unpriced_charge{ charged(unpriced) };
+  CHECK((priced[0] - unpriced_charge[0]) == (Wide{ p.w_start_offset } * 400));
+  CHECK(priced[1] == unpriced_charge[1]);
+}
+
 TEST_CASE("cost: a corner in a polyline is one bend") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
@@ -1746,6 +1833,7 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::whitespace, 1) == int64_t{ p.w_whitespace });
   CHECK(only(&CostTerms::inside_len, 1) == int64_t{ p.w_inside_len });
   CHECK(only(&CostTerms::jogs, 1) == int64_t{ p.w_jog });
+  CHECK(only(&CostTerms::start_offset, 1) == int64_t{ p.w_start_offset });
 
   // One em, or one em squared, costs one unit; one grid unit more costs two.
   CHECK(only(&CostTerms::corridor, em) == int64_t{ p.w_corridor });
@@ -3175,6 +3263,14 @@ CostTerms terms(Chart const &c,
     t.area = w * h;
     // As if square when taller than wide, as if 2:1 when wider than that.
     t.canvas = (h > w) ? (h * h) : (w > (2 * h)) ? ((w * w) / 2) : (w * h);
+    // The chart's start dot from the box's top-left.
+    for (uint32_t st = 0; st < c.states.size(); ++st) {
+      State const &dot{ c.states[st] };
+      if ((dot.live != 0) && (dot.kind == StateKind::Initial) &&
+          (dot.parent.v == c.root_submachine.v)) {
+        t.start_offset = (Wide{ z.state[st].x } - x0) + (Wide{ z.state[st].y } - y0);
+      }
+    }
   }
 
   // Each live state's rect charged to its region's owner by the parent link; a composite
@@ -3463,20 +3559,21 @@ CostTerms terms(Chart const &c,
 
 }  // namespace reference
 
-constexpr uint32_t TERMS{ 20 };
+constexpr uint32_t TERMS{ 21 };
 
 std::array<int64_t, TERMS> terms_of(CostTerms const &t) {
-  return { t.bends,    t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
-           t.label,    t.label_near,    t.area,           t.canvas,      t.crowding,
-           t.length,   t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
-           t.vanished, t.flush,         t.through_region, t.label_far,   t.jogs };
+  return { t.bends,       t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
+           t.label,       t.label_near,    t.area,           t.canvas,      t.crowding,
+           t.length,      t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
+           t.vanished,    t.flush,         t.through_region, t.label_far,   t.jogs,
+           t.start_offset };
 }
 
 constexpr std::array<char const *, TERMS> TERM_NAMES{
-  "bends",    "corridor",      "crossings",      "excess_len",  "adjacency",
-  "label",    "label_near",    "area",           "canvas",      "crowding",
-  "length",   "transit_bends", "whitespace",     "through_box", "box_overlap",
-  "vanished", "flush",         "through_region", "label_far",   "jogs"
+  "bends",      "corridor",    "crossings",   "excess_len", "adjacency", "label",
+  "label_near", "area",        "canvas",      "crowding",   "length",    "transit_bends",
+  "whitespace", "through_box", "box_overlap", "vanished",   "flush",     "through_region",
+  "label_far",  "jogs",        "start_offset"
 };
 
 // The first term the two disagree on, or empty.
@@ -4119,6 +4216,16 @@ TEST_CASE("cost bound: a route's gap counts once more per border it crosses") {
   scav_profile const p{ profile() };
   CostTerms const t{ cost_bound(k.c, g, bends, k.z, {}, p, route_clearance(p), ANY_FACE) };
   CHECK(t.length == (2 * (340 * (1 + 2))) + 100);
+}
+
+TEST_CASE(
+    "cost bound: the start dot's distance from the states' top-left bounds its cost") {
+  Starts const k{ starts_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  std::vector<PodVector<uint32_t>> const bends(g.segments.size());
+  scav_profile const p{ profile() };
+  CostTerms const t{ cost_bound(k.c, g, bends, k.z, {}, p, route_clearance(p), ANY_FACE) };
+  CHECK(t.start_offset == (800 + 400));
 }
 
 TEST_CASE("cost bound: an unnamed end is seated on the face its aim escapes by") {
