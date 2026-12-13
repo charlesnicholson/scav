@@ -75,6 +75,7 @@ class TestParse(unittest.TestCase):
                "review1 brew 1 text holds gap S middle <= 0",
                "review1 brew 1 text holds gap_toward S <= 0",
                "review1 brew 1 text holds same_side A",
+               "review1 brew 1 text holds apart T",
                "review1 brew 1 text holds same_side A B <= 0",
                "review1 brew 1 text holds crossings T <= 0",
                "review1 brew 1 text holds left_of A",
@@ -108,6 +109,14 @@ class TestMeasure(unittest.TestCase):
         self.assertEqual(0, self.value("gap_toward P/Q A <= 9"))  # left of P:0
         with self.assertRaisesRegex(ValueError, "beyond no face"):
             self.value("gap_toward A/E A <= 9")
+
+    def test_apart_routes_have_no_ends_closer_than_a_node_gap(self) -> None:
+        line = check("r c 1 text holds apart T U")
+        data = {"states": [], "trans": [{"name": "T", "route": [[0, 0], [1000, 0]]},
+                                        {"name": "U", "route": [[0, ratchet.APART], [0, 2000]]}]}
+        self.assertIs(True, ratchet.measure(line, data))
+        data["trans"][1]["route"][0] = [0, ratchet.APART - 1]
+        self.assertIs(False, ratchet.measure(line, data))
 
     def test_same_side_states_lie_wholly_beyond_one_face_of_the_first(self) -> None:
         cases = [("same_side P A C", True), ("same_side A B D", True),

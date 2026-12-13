@@ -132,3 +132,23 @@ review2 toolchanger 2 text pending bends 'arm/Moving -> arm/Reached "target reac
 # vac 1: lamp's columns swap, Blinking to the left of Off and Solid, so "full" is short.
 review2 vac 1 text pending left_of dock/lamp/Blinking dock/lamp/Off
 review2 vac 1 text pending left_of dock/lamp/Blinking dock/lamp/Solid
+
+# blind3: 2026-12-13 blind pairs, PR #41's head against the inside_len cost term. The reader
+# picked the term's drawing for dock, kiln, toolchanger and vac and today's for bottler, and
+# tied elevator and mill.
+
+# bottler: today's routes between Fault and the states nested under Running "look great".
+blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Dispensing:valve/Metering -> Fault "overfill detected"' <= 8189
+blind3 bottler 1 text holds bends 'Running/Filling/Docked/Engaged/Dispensing:valve/Metering -> Fault "overfill detected"' <= 1
+blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Dispensing:cell/Weighing -> Fault "load cell open circuit"' <= 5634
+blind3 bottler 1 text holds bends 'Running/Filling/Docked/Engaged/Dispensing:cell/Weighing -> Fault "load cell open circuit"' <= 0
+blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Sealing -> Fault "seal never confirmed"' <= 8572
+blind3 bottler 1 text holds bends 'Running/Filling/Docked/Engaged/Sealing -> Fault "seal never confirmed"' <= 1
+blind3 bottler 1 text holds length 'Fault -> Running/Filling/Docked/Retracted "operator cleared"' <= 13335
+blind3 bottler 1 text holds bends 'Fault -> Running/Filling/Docked/Retracted "operator cleared"' <= 1
+
+# elevator 1: "closed, calls" turns twice.
+blind3 elevator 1 text pending bends 'Service/Doors/Closing -> Service/Travel "closed, calls"' <= 1
+
+# elevator 2: "reopen" leaves Doors' border where Arrive's route ends, so they read as one line.
+blind3 elevator 2 text pending apart 'Service/Arrive -> Service/Doors' 'Service/Doors -> Service/Doors/Opening "reopen"'

@@ -29,6 +29,8 @@ transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The kinds:
   x_overlap A B...       the states' boxes share some x
   y_overlap A B...       the states' boxes share some y
   same_side C A...       states A... all lie wholly beyond one face of state C
+  apart T U              no end of route T lies within 288, the readable node_sep, of an
+                         end of route U
   no_sandwich DOT        start dot DOT's arrow does not end between two other route ends on
                          the same face of its target
 
@@ -57,7 +59,8 @@ STATES = ("holds", "pending")
 FACES = ("left", "right", "top", "bottom")
 BOUNDED = ("bends", "length", "gap", "gap_toward", "crossings", "distance")
 ORDERED = ("left_of", "above", "x_overlap", "y_overlap", "same_side")
-KINDS = (*BOUNDED, *ORDERED, "no_sandwich")
+KINDS = (*BOUNDED, *ORDERED, "no_sandwich", "apart")
+APART = 288  # the readable profile's node_sep
 PENDING = re.compile(r"^(\s*(?:\S+\s+){4})pending\b")
 BOUND = re.compile(r"(<=\s*)\d+(\s*)$")
 
@@ -101,7 +104,8 @@ def parse_line(at: int, line: str) -> Check:
     arity = {"bends": len(names) == 1, "length": len(names) == 1,
              "gap": len(names) == 2 and names[-1] in FACES, "gap_toward": len(names) == 2,
              "crossings": len(names) != 1,
-             "distance": len(names) == 2, "no_sandwich": len(names) == 1}
+             "distance": len(names) == 2, "no_sandwich": len(names) == 1,
+             "apart": len(names) == 2}
     if not arity.get(kind, len(names) >= 2):
         raise ValueError(f"wrong elements for {kind}")
     return Check(at, line, review, chart, mark, scale, state, kind, names, bound)
@@ -219,6 +223,9 @@ def measure(check: Check, data: dict) -> Value:
             return distance(box(names[0]), box(names[1]))
         case "no_sandwich":
             return not sandwiched(data, names[0])
+        case "apart":
+            ends = [[r[0], r[-1]] for r in (route(names[0]), route(names[1]))]
+            return all(math.dist(p, q) >= APART for p in ends[0] for q in ends[1])
     boxes = [box(n) for n in names]
     pairs = list(zip(boxes, boxes[1:]))
     match check.kind:
