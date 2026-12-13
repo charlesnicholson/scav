@@ -2,9 +2,9 @@ axis.scav 3bdf8c02 11469
 bottler.scav 333f528d 24557
 brew.scav a84112dd 7691
 dock.scav e81e985a 6384
-elevator.scav f327566a 16228
+elevator.scav 0f51c81f 16194
 estop.scav 57b225e3 2513
-kiln.scav 68a49d59 15488
+kiln.scav 5beb8617 15490
 led.scav e8e46c8f 2519
 mill.scav 9e982296 64112
 ota.scav 17a67f32 8201

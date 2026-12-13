@@ -2,9 +2,9 @@ axis.scav b66c0d19 fc93360f 8ec6f81f
 bottler.scav 746d5f57 949b89d0 37ae503a
 brew.scav 381c5f84 8ae1c256 db859750
 dock.scav 6072bcbe a921d6d4 e41a751c
-elevator.scav c993807b dc315309 e3834f4b
+elevator.scav c993807b 37a96e6c 09f782e5
 estop.scav 9c5168e8 e684fb27 14703753
-kiln.scav 923855c4 bdd16b8f 017a7756
+kiln.scav 923855c4 398fcffb b50219f7
 led.scav 14c38bba 9985e444 e675552c
 mill.scav 03f93e3a 96c44935 d682470a
 ota.scav 8dcfa854 601471f1 333ee75e

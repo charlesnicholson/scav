@@ -2,13 +2,13 @@ axis.scav 78b1c643 bcb0b847 1219e84d
 bottler.scav 78b1c643 c15b632e 7f4683c1
 brew.scav 78b1c643 08c090b7 025b8c27
 dock.scav 78b1c643 c7475360 d91dd0c0
-elevator.scav 78b1c643 cd6a97e6 33e7d3f7
+elevator.scav 78b1c643 6bc12b63 a98b82c4
 estop.scav 78b1c643 54fe3996 ad0c589b
 kiln.scav 78b1c643 e1b59d0a 0c4c67da
 led.scav 78b1c643 c5553683 ad0c589b
 mill.scav 78b1c643 bf9956be 2bd45781
 ota.scav 78b1c643 b5382555 4c784996
-printer.scav 78b1c643 8153f62b 3fa1c77f
+printer.scav 78b1c643 63fa8f52 65579862
 tcp.scav 78b1c643 c4757f9f 9598265a
 toolchanger.scav 78b1c643 05d255da b1052d2f
 vac.scav 78b1c643 19c891f0 5aaf780d
