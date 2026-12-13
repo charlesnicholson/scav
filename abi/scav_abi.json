@@ -3752,6 +3752,14 @@
               }
             },
             {
+              "name": "metrics",
+              "type": {
+                "name": "scav_metrics",
+                "pointer": 1,
+                "const": true
+              }
+            },
+            {
               "name": "out",
               "type": {
                 "name": "scav_rect",

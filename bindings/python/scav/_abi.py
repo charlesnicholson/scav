@@ -543,7 +543,7 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.scav_palette_standard.restype = scav_result
     lib.scav_svg_write.argtypes = [ctypes.POINTER(scav_drawlist), ctypes.POINTER(scav_metrics), ctypes.POINTER(scav_images), ctypes.POINTER(scav_svg_options), ctypes.c_uint32, ctypes.POINTER(scav_byte), ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
     lib.scav_svg_write.restype = scav_result
-    lib.scav_svg_bounds.argtypes = [ctypes.POINTER(scav_drawlist), ctypes.POINTER(scav_rect), ctypes.c_uint32]
+    lib.scav_svg_bounds.argtypes = [ctypes.POINTER(scav_drawlist), ctypes.POINTER(scav_metrics), ctypes.POINTER(scav_rect), ctypes.c_uint32]
     lib.scav_svg_bounds.restype = scav_result
 
 
