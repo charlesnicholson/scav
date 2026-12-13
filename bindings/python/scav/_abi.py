@@ -279,7 +279,7 @@ class scav_profile(ctypes.Structure):
         ("w_backward_starts", ctypes.c_int32),
         ("w_leaf_aspect", ctypes.c_int32),
         ("w_inside_len", ctypes.c_int32),
-        ("w_jog", ctypes.c_int32),
+        ("w_jogs", ctypes.c_int32),
         ("w_start_offset", ctypes.c_int32),
         ("portfolio_k", ctypes.c_int32),
         ("portfolio_m", ctypes.c_int32),
@@ -329,7 +329,7 @@ assert getattr(scav_profile, "w_whitespace").offset == 172
 assert getattr(scav_profile, "w_backward_starts").offset == 176
 assert getattr(scav_profile, "w_leaf_aspect").offset == 180
 assert getattr(scav_profile, "w_inside_len").offset == 184
-assert getattr(scav_profile, "w_jog").offset == 188
+assert getattr(scav_profile, "w_jogs").offset == 188
 assert getattr(scav_profile, "w_start_offset").offset == 192
 assert getattr(scav_profile, "portfolio_k").offset == 196
 assert getattr(scav_profile, "portfolio_m").offset == 200

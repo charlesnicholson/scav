@@ -1634,7 +1634,7 @@
               "size": 4
             },
             {
-              "name": "w_jog",
+              "name": "w_jogs",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,

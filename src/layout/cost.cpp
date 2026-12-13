@@ -1586,7 +1586,7 @@ CostTerms cost_terms(CostContext const &ctx,
                                        r.points[route.off + k + 1]) };
             if ((step > 0) && (step < em)) {
               ++t.jogs;
-              blame(by(p.w_jog), tr, INVALID, em);
+              blame(by(p.w_jogs), tr, INVALID, em);
             }
           }
           bent = k + 1;
@@ -2050,7 +2050,7 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_backward_starts } * t.backward_starts,
            Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em),
            Wide{ p.w_inside_len } * ceil_div(t.inside_len, em),
-           Wide{ p.w_jog } * t.jogs,
+           Wide{ p.w_jogs } * t.jogs,
            Wide{ p.w_start_offset } * ceil_div(t.start_offset, em) };
 }
 

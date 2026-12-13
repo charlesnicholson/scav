@@ -17,14 +17,12 @@ METHOD = {
 FACE = {0: "left", 1: "right", 2: "top", 3: "bottom"}
 LIST_LEAST = 16  # layout.cpp CANDIDATE_LIST_LEAST
 LIST_PERMILLE = 100  # the fast schedule's candidate_list
-W_KEY = {"jogs": "w_jog"}  # a term's weight in the profile, where not `w_` + the term
 
 
 def weighted(terms: dict, prof: dict) -> int:
     """The Tier 2 sum under the dump's profile weights and em."""
     t2 = terms["tier2"]
-    return sum(prof[W_KEY.get(k, "w_" + k)] * -(-t2[k] // prof["em"] ** terms["em_power"][k])
-               for k in t2)
+    return sum(prof["w_" + k] * -(-t2[k] // prof["em"] ** terms["em_power"][k]) for k in t2)
 
 
 def with_bound(scav: X.Scav, name: str, row: list, base: list, m: dict) -> dict:

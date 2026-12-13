@@ -107,7 +107,7 @@ typedef struct {
   int32_t w_backward_starts;
   int32_t w_leaf_aspect;
   int32_t w_inside_len;
-  int32_t w_jog;
+  int32_t w_jogs;
   int32_t w_start_offset;
 
   int32_t portfolio_k;                 /* bounded moves scored; [0, 2^20] */

@@ -357,12 +357,12 @@ TEST_CASE("cost: a step under an em between two legs running one way is a jog") 
                { .x = 800, .y = 128 },
                { .x = 1000, .y = 128 } }) == 2);
 
-  // Each jog costs `w_jog` and charges its route `w_jog` per em, beside its two bends.
+  // Each jog costs `w_jogs` and charges its route `w_jogs` per em, beside its two bends.
   CostTerms t;
   t.jogs = 1;
-  CHECK(cost_of(t, p).t2 == int64_t{ p.w_jog });
+  CHECK(cost_of(t, p).t2 == int64_t{ p.w_jogs });
   scav_profile unpriced{ p };
-  unpriced.w_jog = 0;
+  unpriced.w_jogs = 0;
   auto const charged = [&](scav_profile const &q) {
     PodVector<uint8_t> party;
     PodVector<Wide> charge;
@@ -378,7 +378,7 @@ TEST_CASE("cost: a step under an em between two legs running one way is a jog") 
     REQUIRE(charge.size() == 1);
     return charge[0];
   };
-  CHECK((charged(p) - charged(unpriced)) == (Wide{ p.w_jog } * em));
+  CHECK((charged(p) - charged(unpriced)) == (Wide{ p.w_jogs } * em));
 }
 
 namespace {
@@ -1832,7 +1832,7 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::transit_bends, 1) == int64_t{ p.w_transit_bends });
   CHECK(only(&CostTerms::whitespace, 1) == int64_t{ p.w_whitespace });
   CHECK(only(&CostTerms::inside_len, 1) == int64_t{ p.w_inside_len });
-  CHECK(only(&CostTerms::jogs, 1) == int64_t{ p.w_jog });
+  CHECK(only(&CostTerms::jogs, 1) == int64_t{ p.w_jogs });
   CHECK(only(&CostTerms::start_offset, 1) == int64_t{ p.w_start_offset });
 
   // One em, or one em squared, costs one unit; one grid unit more costs two.
