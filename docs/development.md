@@ -187,9 +187,9 @@ variable of the same name, and a test binary run by hand is fast unless it is se
   proofs that lay out every culled, pruned, stopped or memo-answered move whole and
   compare. They take minutes of CPU and run by hand after a change to the search.
 
-The functional tests' traced-dump and render loops leave out `bottler`, `mill`, `tcp`
-and `toolchanger` in every tier, and the full-corpus `scav selftest` run is opt-in
-with `SCAV_TEST_SELFTEST=1`.
+The functional tests' traced-dump and render loops leave out `bakery`, `bottler`,
+`dairy`, `ferry`, `foundry`, `mill`, `tcp` and `toolchanger` in every tier, and the
+full-corpus `scav selftest` run is opt-in with `SCAV_TEST_SELFTEST=1`.
 
 **Corpus tests lay out from committed pins.** For each corpus chart and scale,
 `test_data/golden/layout/corpus_pins.txt` holds the flags `scav dump --layout`
@@ -197,8 +197,9 @@ prints after `rests on`: the portfolio row and every pin the search took, with
 `--no-text` on the no-text lines. Two cases search, one per scale: `layout: the
 search reaches the committed pins on every searched corpus chart` and `drawlist
 corpus: under real text the search reaches the committed pins`. They search every
-chart but `mill`, whose search alone would fill a CI row's five minutes; `scav
-selftest`, run with `SCAV_TEST_SELFTEST=1`, searches it. Every other corpus test
+chart but `mill`, and `bakery`, `bottler`, `dairy`, `ferry` and `foundry` only in the
+exhaustive tier, so a CI row stays under five minutes; `scav selftest`, run with
+`SCAV_TEST_SELFTEST=1`, searches them all. Every other corpus test
 passes the pins back with the search off, which draws the same bytes. When a
 search change moves them, regenerate the file before the other corpus goldens:
 
@@ -364,8 +365,10 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   crossings, candidates evaluated and search CPU; `--prefix` names the PNGs.
 - `tools/blind.py --runs DIR --configs A,B,C --out FILE.html` puts each corpus chart's
   drawings from those runs on one page, shuffled and labelled per chart with no names or
-  numbers, for a reader to rank; the key goes to `FILE.key.json`, and
-  `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each configuration's ranks.
+  numbers, each chart's drawings at one scale. The reader grades each pair from "much
+  better" to "same" and can mark any drawing unacceptable. The key goes to `FILE.key.json`,
+  `--labels OLD.key.json` keeps an earlier page's labels, and
+  `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each pair's verdicts.
 - `tools/annotate.py page [CHART...] [-- LAYOUT FLAGS]` puts each chart, the corpus by
   default, on one page for marking defects: click an element, shift-click to add one, drag
   a region, alt-drag a state to where it should be; each mark takes category chips and a
@@ -373,6 +376,26 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   marked drawing from its pins with `--no-search`, says whether its coordinate hash still
   matches, describes each marked element's source line and geometry, and writes a draft
   gauntlet chart per mark to `.context/annotate/drafts`.
+- `tools/ratchet.py check` holds the corpus to what those reviews asked for. Each mark
+  becomes one or more lines of `test_data/review/checks.txt`, a property of one chart's
+  drawing under the default schedule: a route's bends or length, a state's gap to a face of
+  its region, crossings, the distance between two boxes, relative position, or a start arrow
+  not sandwiched; `tools/ratchet.py --help` gives the line format. A met property is
+  `holds` at its current value; an unmet one is `pending` at the value wanted. A `miss` is
+  a property the shipped drawing fails but a drawing the search missed meets:
+  `test_data/review/pairs/REVIEW/CHART.MARK.SCALE.pins` pins that drawing, and `check`
+  replays it with `--no-search`. It is reported `miss` while that drawing meets the property
+  and costs less than the shipped one, and `WORSE` once either stops being true.
+  `tools/pairs.py record` writes the pins file. `check` prints each line's status and fails
+  on `WORSE`; it runs as `func.ratchet`. When a change improves a drawing,
+  `tools/ratchet.py tighten` lowers the bounds to the new values and promotes pending and
+  miss checks that now hold; it never raises a bound.
+- `tools/pairs.py check` holds Tier 2 to blind verdicts on whole drawings, whatever the
+  search finds. Each line of `test_data/review/pairs.txt` says one pinned drawing beats
+  another; both are replayed with `--no-search`, and the preferred one must cost less. A
+  pins file keeps the SHA-256 of the SVG the reader judged, and a verdict whose drawings no
+  longer match is reported `redrawn` and not enforced. `tools/pairs.py record` writes a pins
+  file, and `tighten` promotes pending verdicts that now hold.
 
 ## Tracing a layout
 

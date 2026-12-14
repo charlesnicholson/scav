@@ -35,6 +35,19 @@ void pack_lr(Packing &out,
 // One row: every rect side by side, grown to the tallest.
 void pack_box(Packing &out, PodVector<scav_rect> const &rects, int32_t sep);
 
+// The face of a packing a rect lies against: none, x = 0, the right edge, y = 0, the
+// bottom.
+enum class PackFace : uint8_t { None, Left, Right, Top, Bottom };
+
+// `pack_lr` uncompacted, each rect against its face in `faces`: every rect of nonzero
+// extent is, where `faces` runs Top, Left, None, Right, Bottom.
+void pack_faced(Packing &out,
+                PodVector<scav_rect> const &rects,
+                PodVector<PackFace> const &faces,
+                int32_t sep,
+                int32_t dar_num,
+                int32_t dar_den);
+
 // True when `a` scores higher on `SM = min(DAR/w, 1/h)`, compared as exact rationals.
 // Ties go to smaller area then smaller aspect deviation, reversed when `aspect_first`.
 bool pack_better(Packing const &a,

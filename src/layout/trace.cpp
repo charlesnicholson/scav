@@ -44,6 +44,7 @@ char const *verdict_name(uint16_t v) {
     case MoveVerdict::Inflated: return "inflated";
     case MoveVerdict::NotBetter: return "not_better";
     case MoveVerdict::Degraded: return "degraded";
+    case MoveVerdict::Deferred: return "deferred";
   }
   return "?";
 }
@@ -187,6 +188,9 @@ char const *trace_kind_name(TraceKind k) {
     case TraceKind::KickTaken: return "kick_taken";
     case TraceKind::StateGrown: return "state_grown";
     case TraceKind::FaceSpread: return "face_spread";
+    case TraceKind::ComponentPacked: return "component_packed";
+    case TraceKind::ComponentSlid: return "component_slid";
+    case TraceKind::LanesRouted: return "lanes_routed";
     case TraceKind::None: break;
   }
   return "none";
@@ -352,8 +356,10 @@ void trace_event_json(TraceEvent const &e,
       break;
     case TraceKind::PseudostateSeated: {
       static constexpr std::array<char const *, 3> HOW{ "moved", "levelled", "declined" };
-      j.kstate(states, e.rank.state);
+      static constexpr std::array<char const *, 3> AT{ "level", "aside", "across" };
+      j.kstate(states, e.seated.state);
       j.ks("how", (e.pass < HOW.size()) ? HOW[e.pass] : "?");
+      j.ks("at", (e.seated.at < AT.size()) ? AT[e.seated.at] : "?");
       break;
     }
     case TraceKind::LoopFaced:
@@ -383,6 +389,37 @@ void trace_event_json(TraceEvent const &e,
       j.kxy("at", e.piece.x, e.piece.y);
       j.kxy("size", e.piece.w, e.piece.h);
       j.kv("carried", e.piece.carried);
+      break;
+    case TraceKind::ComponentPacked:
+      j.kstate(states, e.component.state);
+      if (e.component.side != INVALID) { j.kv("side", e.component.side); }
+      if (e.component.moved != 0) { j.kv("moved", e.component.moved); }
+      if (e.component.off != 0) { j.kv("off", e.component.off); }
+      j.kxy("at", e.component.x, e.component.y);
+      j.kxy("size", e.component.w, e.component.h);
+      break;
+    case TraceKind::ComponentSlid:
+      j.kstate(states, e.slide.state);
+      j.kv("side", e.slide.side);
+      j.kv("at", e.slide.at);
+      j.kv("to", e.slide.to);
+      j.kxy("run", e.slide.lo, e.slide.hi);
+      j.kxy("far", e.slide.far_lo, e.slide.far_hi);
+      break;
+    case TraceKind::LanesRouted:
+      j.kv("boundary", e.lanes.boundary);
+      j.kv("room", e.lanes.room);
+      j.kxy("gap", e.lanes.lo, e.lanes.hi);
+      j.kv("lanes", e.lanes.lanes);
+      j.kv("closed", e.lanes.closed);
+      switch (static_cast<LaneLimit>(e.pass)) {
+        case LaneLimit::Room: j.ks("limit", "room"); break;
+        case LaneLimit::Full: j.ks("limit", "full"); break;
+        case LaneLimit::Spacing: j.ks("limit", "spacing"); break;
+        case LaneLimit::Border: j.ks("limit", "border"); break;
+        case LaneLimit::Floor: j.ks("limit", "floor"); break;
+        case LaneLimit::Folded: j.ks("limit", "folded"); break;
+      }
       break;
     case TraceKind::GapCharged:
       switch (static_cast<GapCause>(e.pass)) {

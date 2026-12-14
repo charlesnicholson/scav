@@ -10,7 +10,7 @@ import collections
 import common as X
 
 METHOD = {
-    "order": "(a) the trace: `scav dump --json --layout --trace --trace-search` of the shipped run, under the default schedule, fast. Every Level 1 round's candidates are emitted back to back (candidate_scored + candidate_terms) after the round is scored, so a round is a run of consecutive candidate events; the last `taken` in a round is the move the round takes (`taken` marks each new running best in enumeration order). row_searched ends the row's Level 1 search; each kick round ends with one kick_scored per kick, then kick_taken for what the row took.",
+    "order": "(a) the trace: `scav dump --json --layout --trace --trace-search` of the shipped run, under the default schedule, fast. Every Level 1 round's candidates are emitted back to back (candidate_scored + candidate_terms) after the round is scored, so a round is a run of consecutive candidate events; the last `taken` in a round is the move the round takes (`taken` marks each new running best in enumeration order). row_searched ends the row's Level 1 search; each kick round ends with one kick_scored per kick, then kick_taken for what the row took. Under fast's candidate list the row is searched twice, with the list and without it, and the cheaper ships; the trace holds both, and the steps follow the one that shipped (`listed`), with each search's final cost in `searches`.",
     "geometry": "(b) every step is re-derived with `--portfolio-row R --no-search` plus its pins; `verified` says the re-derived t0/t2 equal the trace's score for that move. A start (the row unsearched, or a kick's warm start) has no score in the trace, so it carries no `verified` unless the search from it took nothing.",
     "kicks": "A kick is not a candidate_scored event. It drops the kicked frame's rank, cut, end, fold and loop pins from the incumbent's, adds its own pin (a reversal, a turn to run down, a fold flip or a growth), and searches that frame to convergence; fast keeps the search inside the frame. kick_scored gives each kick's converged cost; `start` is its warm start laid out with --no-search, for the first kick round. The taken kick's moves are the pins the shipped drawing adds to its warm start, ordered by the trace rounds that took them.",
     "list": "fast's candidate list scores, of a round's n moves, all of them if n <= 16, else the max(16, n/10) whose subject carries the most Tier 2 in the incumbent (`charge`), ties to enumeration order; rank moves are ranked by charge like the rest. list_round is round 1 of the shipped row under `--search culled`, which scores every move; `listed` marks the moves fast's list holds, `charge_rank` is a move's place by charge, and `matches_fast` checks the listed set against fast's own round 1 in the shipped trace."}
@@ -27,23 +27,19 @@ def weighted(terms: dict, prof: dict) -> int:
 
 def with_bound(scav: X.Scav, name: str, row: list, base: list, m: dict) -> dict:
     """`m` laid out again on `base`, with the lower bound a labelled round scores it by
-    (layout.cpp scored_of unlabelled): no label terms, and aspect unpriced unless every label fits."""
+    (layout.cpp scored_of unlabelled): no label terms, and area and canvas over the unlabelled drawing."""
     g, doc = X.geometry(scav, name, row + base + pin_of(m), with_svg=False)
-    c, chart, prof = doc["geometry"]["cost"], doc["geometry"]["chart"], doc["geometry"]["profile"]
+    c, prof, geo = doc["geometry"]["cost"], doc["geometry"]["profile"], doc["geometry"]
     if weighted(c, prof) != c["t2"]:
         raise RuntimeError(f"{name} {pin_of(m)}: weights give {weighted(c, prof)}, scav {c['t2']}")
-    b = dict(c, tier2=dict(c["tier2"], label=0, label_near=0))
-    if not all(r[2] <= chart[2] and r[3] <= chart[3] for r in doc["geometry"]["placed"]):
-        b["tier2"]["aspect"] = 0
-    xs = [v for r in doc["geometry"]["state"] for v in (r[0], r[0] + r[2])]
-    xs += [q[0] for leg in doc["geometry"]["route"] for q in leg]
-    ys = [v for r in doc["geometry"]["state"] for v in (r[1], r[1] + r[3])]
-    ys += [q[1] for leg in doc["geometry"]["route"] for q in leg]
-    inside = all(r[0] >= min(xs) and r[1] >= min(ys) and r[0] + r[2] <= max(xs) and r[1] + r[3] <= max(ys)
-                 for r in doc["geometry"]["placed"])
+    live = [r for s, r in zip(doc["states"], geo["state"]) if s["live"]]
+    xs = [v for r in live for v in (r[0], r[0] + r[2])] + [q[0] for leg in geo["route"] for q in leg]
+    ys = [v for r in live for v in (r[1], r[1] + r[3])] + [q[1] for leg in geo["route"] for q in leg]
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    b = dict(c, tier2=dict(c["tier2"], label=0, label_near=0, area=w * h, canvas=max(w * h, w * w // 2, h * h)))
     return dict(m, bound=[c["t0_violations"] - c["tier0"]["label_over_box"] - c["tier0"]["label_over_route"],
                          weighted(b, prof)],
-                inside=inside, rederived=(g["cost"]["t0"], g["cost"]["t2"]) == (m["t0"], m["t2"]))
+                rederived=(g["cost"]["t0"], g["cost"]["t2"]) == (m["t0"], m["t2"]))
 
 
 def pin_of(m: dict) -> list | None:
@@ -220,18 +216,54 @@ def kick_table(scav: X.Scav, name: str, base: list, held: list, rnd: dict, model
     return rows
 
 
-def level1(scav: X.Scav, name: str, rounds: list, outline: list, model: dict, base: list, step) -> tuple[list, int]:
-    """Steps for each move the row's Level 1 search took; the pins it ends on and its rounds."""
-    n = next(e for e in outline if e["kind"] == "row_searched")["after_round"]
+def listed(r: dict) -> bool:
+    """Whether a round scored its moves under fast's candidate list."""
+    return any("listed" in x for x in r["cands"])
+
+
+def twin(rounds: list, outline: list, shipped: dict) -> dict:
+    """The search of the row that shipped. Under a candidate list the row is searched with
+    the list and again without it; the trace holds both Level 1 searches, then both
+    row_searched events, then the listed search's kicks and the unlisted one's. Returns the
+    shipped search's Level 1 rounds [lo, hi), its outline from its row_searched (whose
+    after_round becomes where its kicks start), and each search's final cost."""
+    searched = [i for i, e in enumerate(outline) if e["kind"] == "row_searched"]
+    hi = outline[searched[0]]["after_round"]
+    if len(searched) == 1:
+        return {"lo": 0, "hi": hi, "outline": outline, "listed": listed(rounds[0]),
+                "searches": None}
+    if len(searched) != 2:
+        raise RuntimeError(f"{len(searched)} row_searched events; one row and its twin expected")
+    split = next(i for i in range(hi) if not listed(rounds[i]))
+    sides = [[dict(outline[i])] for i in searched]
+    for e in outline[searched[1] + 1:]:
+        if e["kind"] in ("kick_scored", "kick_taken"):
+            sides[0 if listed(rounds[e["after_round"] - 1]) else 1].append(e)
+    sides[1][0]["after_round"] = next(i for i in range(hi, len(rounds)) if not listed(rounds[i]))
+    ends = []
+    for side in sides:
+        took = [e for e in side if e["kind"] == "kick_taken"]
+        last = took[-1] if took else side[0]
+        ends.append({"t0": last["t0"], "t2": last["t2"]})
+    k = 0 if (ends[0]["t0"], ends[0]["t2"]) <= (ends[1]["t0"], ends[1]["t2"]) else 1
+    if (ends[k]["t0"], ends[k]["t2"]) != (shipped["t0"], shipped["t2"]):
+        raise RuntimeError(f"neither search ends at the shipped cost: {ends}, {shipped}")
+    return {"lo": (0, split)[k], "hi": (split, hi)[k], "outline": sides[k], "listed": k == 0,
+            "searches": [dict(ends[0], listed=True), dict(ends[1], listed=False)]}
+
+
+def level1(scav: X.Scav, name: str, rounds: list, lo: int, hi: int, model: dict, base: list, step) -> list:
+    """Steps for each move the row's Level 1 search, rounds [lo, hi), took; the pins it ends
+    on."""
     pins = []
-    for ri in range(n):
+    for ri in range(lo, hi):
         m = taken_of(rounds[ri])
         if m is None:
             continue
         pins = pins + [pin_of(m)]
-        step(f"Level 1 round {ri + 1}: best of {len(rounds[ri]['cands'])} moves", pins, "level1", ri, m,
+        step(f"Level 1 round {ri - lo + 1}: best of {len(rounds[ri]['cands'])} moves", pins, "level1", ri, m,
              (m["t0"], m["t2"]))
-    return pins, n
+    return pins
 
 
 def list_round(scav: X.Scav, name: str, row: int, fast_first: dict, model: dict) -> dict:
@@ -281,13 +313,14 @@ def brew(scav: X.Scav) -> dict:
 
     step(f"row {row} as Level 2 lays it out, no moves", [], "start",
          note="the only row fast lays out, unsearched")
-    l1_pins, l1_n = level1(scav, name, rounds, outline, model, base, step)
-    last_take = max(i for i in range(l1_n) if taken_of(rounds[i]))
-    conv = {"trace_rounds": list(range(last_take + 1, l1_n)),
-            "rounds": [round_summary(rounds[i], model) for i in range(last_take + 1, l1_n)]}
+    tw = twin(rounds, outline, shipped["cost"])
+    l1_pins = level1(scav, name, rounds, tw["lo"], tw["hi"], model, base, step)
+    last_take = max(i for i in range(tw["lo"], tw["hi"]) if taken_of(rounds[i]))
+    conv = {"trace_rounds": list(range(last_take + 1, tw["hi"])),
+            "rounds": [round_summary(rounds[i], model) for i in range(last_take + 1, tw["hi"])]}
 
     legs, parent = frames_of(scav, name)
-    krounds, settle = kick_rounds(outline)
+    krounds, settle = kick_rounds(tw["outline"])
     folded = folded_frames(scav, name, base + flat(l1_pins))
     tables = []
     for k, r in enumerate(krounds):
@@ -336,10 +369,11 @@ def brew(scav: X.Scav) -> dict:
         t["kicks"] = [{x: v for x, v in kk.items() if x != "pins"} for kk in t["kicks"]]
     res = {"row": row, "shipped_pins": shipped["pins"], "shipped_cost": shipped["cost"],
            "order_source": "trace (a), each step re-derived (b)",
+           "listed": tw["listed"], "searches": tw["searches"],
            "steps": steps, "level1_converged": conv, "kick_rounds": tables, "settle": settle,
            "all_rounds": [round_summary(r, model) for r in rounds],
-           "round_1_candidates": round_summary(rounds[0], model, full=True),
-           "round_2_candidates": round_summary(rounds[1], model, full=True),
+           "round_1_candidates": round_summary(rounds[tw["lo"]], model, full=True),
+           "round_2_candidates": round_summary(rounds[tw["lo"] + 1], model, full=True),
            "list_round": list_round(scav, name, row, rounds[0], model)}
     for key, b in (("round_1_candidates", []), ("round_2_candidates", steps[1]["pins_added"])):
         res[key]["candidates"] = [with_bound(scav, name, base, b, m) for m in res[key]["candidates"]]
@@ -365,9 +399,10 @@ def tcp(scav: X.Scav) -> dict:
                       "geometry": g, "cost": g["cost"],
                       "verified": (g["cost"]["t0"], g["cost"]["t2"]) == tuple(expect)})
 
-    l1_pins, l1_n = level1(scav, name, rounds, outline, model, base, step)
+    tw = twin(rounds, outline, shipped["cost"])
+    l1_pins = level1(scav, name, rounds, tw["lo"], tw["hi"], model, base, step)
     legs, parent = frames_of(scav, name)
-    krounds, settle = kick_rounds(outline)
+    krounds, settle = kick_rounds(tw["outline"])
     folded = folded_frames(scav, name, base + flat(l1_pins))
     tables = [dict(r, kicks=[{x: v for x, v in kk.items() if x != "pins"}
                              for kk in kick_table(scav, name, base, l1_pins, r, model, legs, parent,
@@ -380,9 +415,10 @@ def tcp(scav: X.Scav) -> dict:
           flush=True)
     return {"row": row, "shipped_pins": shipped["pins"], "shipped_cost": shipped["cost"],
             "order_source": "trace (a) for Level 1, each step re-derived (b); kick rounds from kick_scored",
+            "listed": tw["listed"], "searches": tw["searches"],
             "steps": steps, "kick_rounds": tables, "settle": settle,
             "all_rounds": [round_summary(r, model) for r in rounds],
-            "round_1_candidates": round_summary(rounds[0], model, full=True)}
+            "round_1_candidates": round_summary(rounds[tw["lo"]], model, full=True)}
 
 
 def build(scav: X.Scav) -> dict:

@@ -1,0 +1,63 @@
+// A motorway toll lane that bills EVs and freight: one composite split into two labelled
+// parallel regions, two choices, and descriptions on nearly every state.
+chart tollgate "motorway toll lane" {
+  state LaneVacant {
+    state EvBanner "The sign invites electric cars.",
+    state FreightBanner "The sign tells lorries to use this lane and be weighed.\nEnter:\nlight the board.\nIt stays until the camera comes back up or freight is waved off from this lane.",
+    state BannerChoice choice "Picks the sign for the empty lane from\nwhether freight is due.",
+
+    trans * -> BannerChoice,
+    trans BannerChoice -> EvBanner { @hsm:default },
+    trans BannerChoice -> FreightBanner { @hsm:name = "FreightDue" },
+    trans EvBanner -> FreightBanner "FREIGHT_BANNER",
+    trans FreightBanner -> EvBanner "CAMERA_LIVE, FREIGHT_WAVE_OFF",
+  },
+  state Classifying "Axles are counted to tell a car from a lorry.",
+  state Occupied {
+    state which_class choice,
+    state Ev "An electric car is in the lane.\nBilling and barrier run apart." {
+      submachine invoicing "Invoicing" {
+        state EvIdle { @hsm:no_handler },
+        state EvBilling "Enter: charge the toll to the car's account.",
+
+        trans * -> EvIdle,
+        trans EvIdle -> EvBilling "LEVY_TOLL",
+        trans EvBilling -> EvIdle "TOLL_COMPLETE, TOLL_FAILED",
+      },
+      submachine boom_barrier "Boom Barrier" {
+        state BarIdle { @hsm:no_handler },
+        state BarrierRaising "Enter: drive the boom arm up to let the car\nthrough the lane exit.",
+        state BarrierLowering "Enter: bring the boom arm down behind the car\nand stop if it is hit.",
+
+        trans * -> BarIdle,
+        trans BarIdle -> BarrierRaising "LIFT_BARRIER",
+        trans BarIdle -> BarrierLowering "LOWER_BARRIER",
+        trans BarrierRaising -> BarIdle "BARRIER_AT_TOP, BAR_TIMER, BAR_MOVE_FAILED",
+        trans BarrierLowering -> BarIdle "BAR_TIMER, BARRIER_AT_BOTTOM, BARRIER_OBSTRUCTED, BAR_MOVE_FAILED",
+      },
+    },
+    state Freight "A freight lorry is in the lane.\nIt is weighed and then billed.\nIf it waits too long or the toll fails, it is waved off to another lane.\nIt leaves on axles exit." {
+      state FrtUnweighed "The lorry sits on the scale but\nis not weighed.\nIt waits for the toll order or for its time to run out.",
+      state FrtWeighing "Enter: weigh the lorry by axle and bill the\ntoll by its weight and its class.",
+      state FrtPaid "The toll is paid and the lorry may go.",
+      state FrtWaveOff "Enter: signal the lorry to leave.",
+
+      trans * -> FrtUnweighed,
+      trans FrtUnweighed -> FrtWeighing "LEVY_TOLL",
+      trans FrtWeighing -> FrtPaid "TOLL_COMPLETE",
+      trans FrtUnweighed -> FrtWaveOff "LANE_DWELL_TIMER, FREIGHT_WAVE_OFF",
+      trans FrtWeighing -> FrtWaveOff "TOLL_FAILED, FREIGHT_WAVE_OFF",
+      trans FrtPaid -> FrtWaveOff "FREIGHT_WAVE_OFF",
+    },
+
+    trans * -> which_class,
+    trans which_class -> Ev "EV_TAGGED",
+    trans which_class -> Freight "FREIGHT_TAGGED",
+  },
+
+  trans * -> LaneVacant,
+  trans LaneVacant -> Classifying "AXLE_SENSED",
+  trans Classifying -> LaneVacant "AXLES_EXITED",
+  trans Classifying -> Occupied "EV_TAGGED, FREIGHT_TAGGED",
+  trans Occupied -> LaneVacant "AXLES_EXITED",
+}

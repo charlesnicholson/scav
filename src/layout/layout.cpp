@@ -7,6 +7,7 @@
 #include "layout/geom.h"
 #include "layout/memo.h"
 #include "layout/order.h"
+#include "layout/reclaim.h"
 #include "layout/route.h"
 #include "layout/router.h"
 #include "layout/shard.h"
@@ -72,6 +73,7 @@ uint64_t layout_test_route_bound_pruned();
 uint64_t layout_test_route_bound_checked();
 uint64_t layout_test_route_bound_mismatches();
 void layout_test_row_alias(bool on);
+void layout_test_unlisted_rows(bool on);
 PodVector<Cost> const &layout_test_schedule_first();
 PodVector<Cost> const &layout_test_schedule_second();
 PodVector<Cost> const &layout_test_schedule_kept();
@@ -257,7 +259,7 @@ void write_rows(Chart &c, ColumnId id, V const &rows) {
   }
 }
 
-static_assert(sizeof(scav_profile) == 59 * sizeof(int32_t),
+static_assert(sizeof(scav_profile) == 64 * sizeof(int32_t),
               "the profile must stay a flat block of int32 with no padding, or the "
               "inputs digest below would hash bytes whose values are unspecified");
 
@@ -724,7 +726,8 @@ void degrade_for_test(Candidate &out) {
 #endif
 
 // Phase 3 for `out` over `laid` and `out.sized`: routes, retries at wider spacing while a
-// route is unreachable, and covers the chart.
+// route is unreachable, closes the lane room routes left empty, labels where `labels`, and
+// covers the chart.
 void lay_routes(Candidate &out,
                 Chart const &c,
                 SplitGraph const &g,
@@ -750,7 +753,7 @@ void lay_routes(Candidate &out,
                     with.reuse,
                     with.fill,
                     pins,
-                    labels,
+                    false,
                     with.stop);
 #ifdef SCAV_TESTING
   degrade_for_test(out);
@@ -763,6 +766,7 @@ void lay_routes(Candidate &out,
 
   // Spacing retry: `out` holds the best attempt so far, `fewest` its degraded count.
   scav_profile wider{ knobs };
+  scav_profile kept{ knobs };  // the profile `out` was sized and routed at
   uint32_t fewest{ out.routes.degraded() };
   bool done{ out.routes.unreachable == 0 };
   // A zero increment disables the retry.
@@ -796,7 +800,7 @@ void lay_routes(Candidate &out,
                                    nullptr,
                                    nullptr,
                                    nullptr,
-                                   labels) };
+                                   false) };
     bool keep{ false };
     done = inflation_done(fewest, next.degraded(), next.unreachable, keep);
     if (keep) {
@@ -804,12 +808,15 @@ void lay_routes(Candidate &out,
       out.sized = std::move(next_sized);
       out.routes = std::move(next);
       out.inflations = static_cast<uint32_t>(k) + 1;
+      kept = wider;
       trace_emit(
           { .kind = TraceKind::SpacingInflated,
             .inflate = { .node_sep = wider.node_sep, .rank_sep = wider.rank_sep } });
     }
   }
 
+  reclaim_lanes(c, laid, s, kept, out.sized, out.routes);
+  if (labels) { label_routes(out.routes, c, g, out.sized, s, kept); }
   cover_chart(out);
   out.viable = true;
 }
@@ -1100,23 +1107,14 @@ std::atomic<uint64_t> test_route_bound_checked{ 0 };
 std::atomic<uint64_t> test_route_bound_mismatches{ 0 };
 #endif
 
-// True when every path box fits `chart`; a placed box then lies inside it.
-bool labels_fit(scav_spaces const &s, scav_rect const &chart) {
-  for (uint32_t i = 0; (s.path_box != nullptr) && (i < s.n_path_box); ++i) {
-    if ((s.path_box[i].w > chart.w) || (s.path_box[i].h > chart.h)) { return false; }
-  }
-  return true;
-}
-
-// Without `labelled`, scores a candidate routed unlabelled as a lower bound on its cost:
-// label terms unpriced, the chart at its least extent.
+// Scores a candidate; one routed unlabelled scores a lower bound on its cost, its label
+// terms and boxes unpriced.
 Scored scored_of(Chart const &c,
                  SplitGraph const &g,
                  CostContext const &scoring,
                  scav_spaces const &s,
                  scav_profile const &objective,
                  Candidate const &cand,
-                 bool labelled = true,
                  int64_t stop_at = -1) {  // 0 or more: stop once Tier 2 reaches it
   Scored out;
   if (!cand.viable) { return out; }
@@ -1129,20 +1127,17 @@ Scored scored_of(Chart const &c,
     out.degraded = true;
     return out;
   }
-  // A bound zeroes aspect while a path box could still grow the chart.
-  bool const aspect{ labelled || labels_fit(s, cand.sized_chart) };
-  CostStop stop{ .t2 = stop_at, .aspect = aspect };
-  CostTerms terms{ cost_terms(scoring,
-                              c,
-                              g,
-                              cand.sized,
-                              cand.routes,
-                              s,
-                              objective,
-                              nullptr,
-                              nullptr,
-                              (stop_at >= 0) ? &stop : nullptr) };
-  if (!aspect) { terms.aspect = 0; }
+  CostStop stop{ .t2 = stop_at };
+  CostTerms const terms{ cost_terms(scoring,
+                                    c,
+                                    g,
+                                    cand.sized,
+                                    cand.routes,
+                                    s,
+                                    objective,
+                                    nullptr,
+                                    nullptr,
+                                    (stop_at >= 0) ? &stop : nullptr) };
   if (stop.stopped) {
     out.cost = { .t0_violations = 0, .t1_hints = 0, .t2 = cost_of(terms, objective).t2 };
     out.stopped = true;
@@ -1285,9 +1280,10 @@ void check_route_bound(Chart const &c,
     CostTerms const t{ cost_terms(scoring, c, g, cand.sized, cand.routes, s, objective) };
     Cost const cost{ cost_of(t, objective) };
     holds = (cost.t0_violations != 0) ||
-            ((t.area >= bound.area) && (t.whitespace >= bound.whitespace) &&
-             (t.adjacency >= bound.adjacency) && (t.length >= bound.length) &&
-             (t.bends >= bound.bends) && (cost.t2 >= cost_of(bound, objective).t2));
+            ((t.area >= bound.area) && (t.canvas >= bound.canvas) &&
+             (t.whitespace >= bound.whitespace) && (t.adjacency >= bound.adjacency) &&
+             (t.length >= bound.length) && (t.bends >= bound.bends) &&
+             (cost.t2 >= cost_of(bound, objective).t2));
     for (uint32_t tr = 0; (cost.t0_violations == 0) && (tr < shares.size()); ++tr) {
       holds = holds && (static_cast<int64_t>(route_turns(cand.routes, tr)) >= shares[tr]);
     }
@@ -1520,8 +1516,7 @@ Scored score_memoized(Chart const &c,
     table.release(use.entry, labels, stop.reached);
     return out;
   }
-  out =
-      scored_of(c, g, scoring, s, objective, cand, labels, stops ? memo.incumbent.t2 : -1);
+  out = scored_of(c, g, scoring, s, objective, cand, stops ? memo.incumbent.t2 : -1);
 #ifdef SCAV_TESTING
   if (test_route_bound_verify && bounded) {
     check_route_bound(c, g, scoring, s, objective, cand, bound, shares);
@@ -1633,7 +1628,7 @@ Scored score_move(Chart const &c,
                        &pins,
                        { .reuse = reuse },
                        labels);
-      Scored const want{ scored_of(c, g, scoring, s, objective, fresh, labels) };
+      Scored const want{ scored_of(c, g, scoring, s, objective, fresh) };
       bool const holds{ !want.viable || want.inflated || want.degraded ||
                         !cost_less(want.cost, out.cost) };
       ScopedLock const held{ test_route_bound_lock };
@@ -1657,7 +1652,7 @@ Scored score_move(Chart const &c,
                        &pins,
                        { .reuse = reuse },
                        false);
-      Scored const want{ scored_of(c, g, scoring, s, objective, fresh, false) };
+      Scored const want{ scored_of(c, g, scoring, s, objective, fresh) };
       bool const holds{ !want.viable || want.inflated || want.degraded ||
                         !cost_less(want.cost, out.cost) };
       ScopedLock const held{ test_route_bound_lock };
@@ -1682,7 +1677,7 @@ Scored score_move(Chart const &c,
                        &pins,
                        { .reuse = reuse },
                        labelled);
-      Scored const want{ scored_of(c, g, scoring, s, objective, fresh, labelled) };
+      Scored const want{ scored_of(c, g, scoring, s, objective, fresh) };
       if ((want.viable != out.viable) || (want.inflated != out.inflated) ||
           (want.degraded != out.degraded) ||
           (want.viable && !want.inflated && !want.degraded &&
@@ -1695,7 +1690,7 @@ Scored score_move(Chart const &c,
     return out;
   }
   if (!shortcut) {
-    Scored const out{ scored_of(c, g, scoring, s, objective, whole(), labels) };
+    Scored const out{ scored_of(c, g, scoring, s, objective, whole()) };
     if (routed != nullptr) { *routed = { .cand = &sc.whole }; }
     return out;
   }
@@ -1714,7 +1709,7 @@ Scored score_move(Chart const &c,
                    &pins,
                    { .reuse = reuse, .from = from, .scratch = &sc.keep },
                    labels);
-  Scored const out{ scored_of(c, g, scoring, s, objective, cand, labels) };
+  Scored const out{ scored_of(c, g, scoring, s, objective, cand) };
 #ifdef SCAV_TESTING
   {
     ScopedLock const held{ test_prefix_lock };
@@ -1722,7 +1717,7 @@ Scored score_move(Chart const &c,
   }
   if (test_prefix_verify) {
     Candidate const &full{ whole() };
-    Scored const want{ scored_of(c, g, scoring, s, objective, full, labels) };
+    Scored const want{ scored_of(c, g, scoring, s, objective, full) };
     if (!same_scored(want, out) || !same_candidate(full, cand)) {
       ScopedLock const held{ test_prefix_lock };
       ++test_prefix_mismatches;
@@ -2105,7 +2100,7 @@ Improved run_search(Chart const &c,
   }
   CostContext const scoring{ cost_context(c, g) };
   PodVector<uint8_t> party;  // set where the incumbent's route bends or is charged
-  bool const listed{ objective.candidate_list != 0 };
+  bool const listed{ row.knobs.candidate_list != 0 };
   // A list or a trace reads charges.
   bool const charged{ listed || (trace_sink() != nullptr) };
   PodVector<Wide> charge;        // where charged, per transition: its charge
@@ -2303,7 +2298,9 @@ Improved run_search(Chart const &c,
     }
 
     // End moves, skipping pinned ends: a box end to each face, a face with no router
-    // effect counted unscored; a state-border port to each unlined side but its own.
+    // effect counted unscored; a state-border port to each unlined side but its own. A
+    // start arrow's arrival is also offered its frame's leading cross face, which seats
+    // the dot across.
     PodVector<uint8_t> const &faceable{ base.faceable };
     SubmachineOrders const &laid{ incumbent.laid };
     for (uint32_t seg = 0;
@@ -2323,15 +2320,18 @@ Improved run_search(Chart const &c,
                                         : g.segments[seg].dst_port };
         if (port == INVALID) {
           bool const straight{ (t.v >= party.size()) || (party[t.v] == 0) };
-          if (straight) { continue; }  // straight, unpriced
           size_t const at{ (size_t{ 2 } * seg) + end };
           uint32_t const effective{ (at < faceable.size()) ? uint32_t{ faceable[at] }
                                                            : 0xFU };
           for (uint32_t f = 0; (f < 4) && (face_scored < budget); ++f) {
+            EndPin const pin{ .trans = t, .leg = leg, .end = end, .face = f };
+            bool const seats{ seats_across(c, g, here.sub_down, pin) };
+            if (straight && !seats) { continue; }  // straight, unpriced
             ++face_scored;
-            if ((((effective >> f) & 1U) == 0) && skipping_noop_faces()) { continue; }
-            round.push_back({ .end_pin = { .trans = t, .leg = leg, .end = end, .face = f },
-                              .kind = MoveKind::Face });
+            if (!seats && (((effective >> f) & 1U) == 0) && skipping_noop_faces()) {
+              continue;
+            }
+            round.push_back({ .end_pin = pin, .kind = MoveKind::Face });
           }
           continue;
         }
@@ -2470,6 +2470,10 @@ Improved run_search(Chart const &c,
       case MoveKind::Reverse:
         return flagged(frame_changed, leg_frame(m.leg.trans, m.leg.leg));
       case MoveKind::Face:
+        if (seats_across(c, g, here.sub_down, m.end_pin)) {
+          return flagged(frame_changed, leg_frame(m.end_pin.trans, m.end_pin.leg));
+        }
+        return flagged(route_changed, m.end_pin.trans.v);
       case MoveKind::Side: return flagged(route_changed, m.end_pin.trans.v);
       case MoveKind::Fold: return flagged(frame_changed, m.fold.frame.v);
       case MoveKind::Loop:
@@ -2521,6 +2525,7 @@ Improved run_search(Chart const &c,
     // Enumerates, scores in parallel and reduces in order; a round that takes nothing
     // after its bits skipped moves is followed by a round of just those.
     bool const waited{ rescan };  // this round scores moves an earlier round left
+    uint32_t deferred_from{ 0 };  // `skipped` from here on is what the list left out
     if (rescan) {
       round.swap(skipped);
       skipped.clear();
@@ -2550,8 +2555,9 @@ Improved run_search(Chart const &c,
           listed_charge[i] = charge_of(round[i]);
         }
         uint32_t const keep{ candidate_list_size(static_cast<uint32_t>(round.size()),
-                                                 objective.candidate_list) };
+                                                 row.knobs.candidate_list) };
         most_charged(listed_charge, keep, listed_top);
+        deferred_from = static_cast<uint32_t>(skipped.size());
         uint32_t listed_n{ 0 };
         for (uint32_t i = 0; i < round.size(); ++i) {
           if (listed_top[i] != 0) {
@@ -2594,7 +2600,10 @@ Improved run_search(Chart const &c,
                         router,
                         with_here(held, round[i]),
                         &base,
-                        (round[i].kind == MoveKind::Face) ? &incumbent : nullptr,
+                        ((round[i].kind == MoveKind::Face) &&
+                         !seats_across(c, g, here.sub_down, round[i].end_pin))
+                            ? &incumbent
+                            : nullptr,
                         labels,
                         routed,
                         met,
@@ -2791,6 +2800,47 @@ Improved run_search(Chart const &c,
     if ((trace_sink() != nullptr) && !bounded) { charge_states(); }
     MoveListed held_as{ waited ? MoveListed::Waited : MoveListed::Held };
     if (!listed) { held_as = MoveListed::Unlisted; }
+    // Emits `m`'s score `sc` with `verdict`, then its term shares if viable.
+    auto const emit_scored =
+        [&](Move const &m, Scored const &sc, MoveVerdict verdict, MoveListed as) {
+          uint32_t moved_trans{ INVALID };
+          uint32_t moved_leg{ 0 };
+          if ((m.kind == MoveKind::Face) || (m.kind == MoveKind::Side)) {
+            moved_trans = m.end_pin.trans.v;
+            moved_leg = m.end_pin.leg;
+          } else if ((m.kind != MoveKind::Rank) && (m.kind != MoveKind::Loop)) {
+            moved_trans = m.leg.trans.v;
+            moved_leg = m.leg.leg;
+          }
+          bool const refolded{ m.kind == MoveKind::Fold };
+          bool const placed{ m.kind == MoveKind::Loop };
+          uint32_t moved_rank{ refolded ? m.fold.layer : 0U };
+          if (m.kind == MoveKind::Rank) { moved_rank = m.pin.rank; }
+          uint32_t moved_state{ (m.kind == MoveKind::Rank) ? m.pin.state.v : INVALID };
+          moved_state = placed ? m.loop.state.v : moved_state;
+          trace_emit({ .kind = TraceKind::CandidateScored,
+                       .pass = static_cast<uint16_t>(verdict),
+                       .frame = refolded ? m.fold.frame.v : INVALID,
+                       .score = { .row = INVALID,
+                                  .state = moved_state,
+                                  .rank = moved_rank,
+                                  .trans = moved_trans,
+                                  .leg = moved_leg,
+                                  .move = static_cast<uint16_t>(m.kind),
+                                  .end = static_cast<uint16_t>(placed ? m.loop.end
+                                                                      : m.end_pin.end),
+                                  .listed = static_cast<uint16_t>(as),
+                                  .face = placed ? m.loop.face : m.end_pin.face,
+                                  .t0 = sc.viable ? sc.cost.t0_violations : 0,
+                                  .t2 = sc.viable ? sc.cost.t2 : 0,
+                                  .charge = charged ? charge_of(m) : 0 } });
+          // Under a trace sink, a viable move's term shares follow its score.
+          if ((trace_sink() != nullptr) && sc.viable) {
+            TraceEvent e{ .kind = TraceKind::CandidateTerms, .terms = {} };
+            for (uint32_t k = 0; k < TIER2_TERMS; ++k) { e.terms.share[k] = sc.share[k]; }
+            trace_emit(e);
+          }
+        };
     for (uint32_t i = 0; !bounded && (i < n); ++i) {
       Move const &m{ round[i] };
       Scored const &sc{ got[i] };
@@ -2809,42 +2859,34 @@ Improved run_search(Chart const &c,
         took = i;
         found = true;
       }
-      uint32_t moved_trans{ INVALID };
-      uint32_t moved_leg{ 0 };
-      if ((m.kind == MoveKind::Face) || (m.kind == MoveKind::Side)) {
-        moved_trans = m.end_pin.trans.v;
-        moved_leg = m.end_pin.leg;
-      } else if ((m.kind != MoveKind::Rank) && (m.kind != MoveKind::Loop)) {
-        moved_trans = m.leg.trans.v;
-        moved_leg = m.leg.leg;
-      }
-      bool const refolded{ m.kind == MoveKind::Fold };
-      bool const placed{ m.kind == MoveKind::Loop };
-      uint32_t moved_rank{ refolded ? m.fold.layer : 0U };
-      if (m.kind == MoveKind::Rank) { moved_rank = m.pin.rank; }
-      uint32_t moved_state{ (m.kind == MoveKind::Rank) ? m.pin.state.v : INVALID };
-      moved_state = placed ? m.loop.state.v : moved_state;
-      trace_emit(
-          { .kind = TraceKind::CandidateScored,
-            .pass = static_cast<uint16_t>(verdict),
-            .frame = refolded ? m.fold.frame.v : INVALID,
-            .score = { .row = INVALID,
-                       .state = moved_state,
-                       .rank = moved_rank,
-                       .trans = moved_trans,
-                       .leg = moved_leg,
-                       .move = static_cast<uint16_t>(m.kind),
-                       .end = static_cast<uint16_t>(placed ? m.loop.end : m.end_pin.end),
-                       .listed = static_cast<uint16_t>(held_as),
-                       .face = placed ? m.loop.face : m.end_pin.face,
-                       .t0 = sc.viable ? sc.cost.t0_violations : 0,
-                       .t2 = sc.viable ? sc.cost.t2 : 0,
-                       .charge = charged ? charge_of(m) : 0 } });
-      // Under a trace sink, a viable move's term shares follow its score.
-      if ((trace_sink() != nullptr) && sc.viable) {
-        TraceEvent e{ .kind = TraceKind::CandidateTerms, .terms = {} };
-        for (uint32_t k = 0; k < TIER2_TERMS; ++k) { e.terms.share[k] = sc.share[k]; }
-        trace_emit(e);
+      emit_scored(m, sc, verdict, held_as);
+    }
+    // Under a trace sink, each move the list left out of a taking round is scored, muted.
+    if ((trace_sink() != nullptr) && listed && !waited && found) {
+      for (uint32_t k = deferred_from; k < skipped.size(); ++k) {
+        Move const &m{ skipped[k] };
+        Scored aside;
+        {
+          TraceMuted const quiet;
+          MemoUse use;
+          bool const prefixed{ (m.kind == MoveKind::Face) &&
+                               !seats_across(c, g, here.sub_down, m.end_pin) };
+          aside = score_move(c,
+                             g,
+                             scoring,
+                             s,
+                             objective,
+                             row,
+                             router,
+                             with_here(held, m),
+                             &base,
+                             prefixed ? &incumbent : nullptr,
+                             true,
+                             nullptr,
+                             MemoAccess{},
+                             use);
+        }
+        emit_scored(m, aside, MoveVerdict::Deferred, MoveListed::Unlisted);
       }
     }
 
@@ -2980,8 +3022,9 @@ struct SearchMemo {
 // search; the counters tally hits and mismatches.
 bool test_search_memo{ true };
 bool test_search_memo_verify{ false };
-bool test_no_search{ false };  // forces a zero move budget
-bool test_row_alias{ true };   // rows whose canonical rows match search once
+bool test_no_search{ false };     // forces a zero move budget
+bool test_row_alias{ true };      // rows whose canonical rows match search once
+bool test_unlisted_rows{ true };  // a candidate list's rows are also searched without it
 std::atomic<uint32_t> test_search_memo_hits{ 0 };
 std::atomic<uint32_t> test_search_memo_mismatches{ 0 };
 // Per row of this thread's last searched layout: each schedule's cost, and the one kept.
@@ -3341,6 +3384,23 @@ bool layout_run(Chart &c,
   } else {
     search_table(p, table);
   }
+  uint32_t budget{ search_move_budget(p) };
+#ifdef SCAV_TESTING
+  if (test_no_search) { budget = 0; }
+#endif
+  // Under a candidate list each row is also searched without one; `unlisted` flags those.
+  bool twinned{ (p.candidate_list != 0) && (budget != 0) };
+#ifdef SCAV_TESTING
+  twinned = twinned && test_unlisted_rows;
+#endif
+  PodVector<uint8_t> unlisted(table.size(), 0);
+  if (twinned) {
+    auto const n{ static_cast<uint32_t>(table.size()) };
+    for (uint32_t i = 0; i < n; ++i) {
+      table.push_back(table[i]);
+      unlisted.push_back(1);
+    }
+  }
   auto const rows{ static_cast<uint32_t>(table.size()) };
   // A row's canonical form takes row 0's values for knobs no sizing reads; a row whose
   // form matches an earlier row's lays out and searches as that row, its `alias`.
@@ -3355,6 +3415,7 @@ bool layout_run(Chart &c,
   SearchStats aliased;
   for (uint32_t i = 0; i < rows; ++i) {
     canonical[i] = size_row_canonical(search_row(p, table[i]), reads, p);
+    if (unlisted[i] != 0) { canonical[i].knobs.candidate_list = 0; }
     alias[i] = i;
     for (uint32_t j = 0; (j < i) && (alias[i] == i); ++j) {
       if (same_row(canonical[j], canonical[i])) { alias[i] = j; }
@@ -3401,10 +3462,6 @@ bool layout_run(Chart &c,
   // A row leaving the coordinate domain is unviable; an unviable row 0 fails the run.
   if (!candidates[0].viable) { return false; }
 
-  uint32_t budget{ search_move_budget(p) };
-#ifdef SCAV_TESTING
-  if (test_no_search) { budget = 0; }
-#endif
   std::vector<SearchPins> held(rows, seed);
   SearchMemo memo;
   SearchMemo *memo_at{ &memo };
@@ -3846,7 +3903,7 @@ bool layout_run(Chart &c,
     }
   };
   // Rows kick in parallel, each writing only its own slots; a row whose converged drawing
-  // matches an earlier row's is skipped.
+  // matches an earlier row's under the same list is skipped.
   auto const same_drawing = [&](uint32_t a, uint32_t b) {
     return (cost[a].t0_violations == cost[b].t0_violations) &&
            (cost[a].t2 == cost[b].t2) && same_geometry(candidates[a], candidates[b]);
@@ -3856,7 +3913,8 @@ bool layout_run(Chart &c,
     PodVector<uint8_t> repeat(rows, 0);
     for (uint32_t i = 0; i < rows; ++i) {
       for (uint32_t j = 0; (j < i) && (viable[i] != 0) && (repeat[i] == 0); ++j) {
-        if ((viable[j] != 0) && (repeat[j] == 0) && same_drawing(i, j)) {
+        if ((viable[j] != 0) && (repeat[j] == 0) && (unlisted[j] == unlisted[i]) &&
+            same_drawing(i, j)) {
           repeat[i] = 1;
           TraceEvent e{ search_event(TraceKind::RowRepeated, 0, table[i], cost[i]) };
           e.search.of = table[j];
@@ -4263,6 +4321,7 @@ uint64_t layout_test_cost_stopped() {
 void layout_test_search_memo_verify(bool on) { test_search_memo_verify = on; }
 void layout_test_no_search(bool on) { test_no_search = on; }
 void layout_test_row_alias(bool on) { test_row_alias = on; }
+void layout_test_unlisted_rows(bool on) { test_unlisted_rows = on; }
 uint32_t layout_test_search_memo_hits() { return test_search_memo_hits; }
 uint32_t layout_test_search_memo_mismatches() { return test_search_memo_mismatches; }
 PodVector<Cost> const &layout_test_schedule_first() { return test_schedule_first; }

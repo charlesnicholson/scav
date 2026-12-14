@@ -27,6 +27,7 @@
     <div class="gl-item" data-term="bundle"><dt>Bundle</dt><dd>Lane segments whose nets coincide all the way to one end, moved as one; they form only at inscribed glyphs. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="candidate"><dt>Candidate</dt><dd>One pass from ordering through cost for one row and set of pins. <a href="#pipeline">→ pipeline</a></dd></div>
     <div class="gl-item" data-term="candidate list"><dt>Candidate list</dt><dd><code>fast</code>'s moves for a round: the most charged tenth of them, at least 16. The rest wait for a later round. <a href="#fast">→ schedules</a></dd></div>
+    <div class="gl-item" data-term="canvas"><dt>Canvas</dt><dd>The drawn box widened to square or heightened to 2:1; a Tier 2 term priced as area. <a href="#cost">→ cost</a></dd></div>
     <div class="gl-item" data-term="chaining / cut"><dt>Chaining / cut</dt><dd>A long edge chained through bend nodes; a cut leaves it unchained. <a href="#order">→ order</a></dd></div>
     <div class="gl-item" data-term="charge (move)"><dt>Charge (move)</dt><dd>The Tier 2 a move's subject carries in the incumbent; candidate lists and <code>fast</code>'s kick cap rank by it. <a href="#fast">→ schedules</a></dd></div>
     <div class="gl-item" data-term="chart cover"><dt>Chart cover</dt><dd>Growing the chart rectangle over every route and label before scoring. <a href="#size">→ size</a></dd></div>
@@ -60,6 +61,7 @@
     <div class="gl-item" data-term="inflation retry"><dt>Inflation retry</dt><dd>Widening spacing and laying out again, up to 8 times, when a net is unreachable. <a href="#route">→ route</a></dd></div>
     <div class="gl-item" data-term="initial / final"><dt>Initial / final</dt><dd>Pseudostates written <code>*</code>: <code>trans * -&gt; X</code>, <code>trans X -&gt; *</code>. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="inscribed glyph"><dt>Inscribed glyph</dt><dd>Any pseudostate but a fork or join bar, drawn as a mark inside its box; routes meet it at face midpoints, and only its fans may share a line. <a href="#route">→ route</a></dd></div>
+    <div class="gl-item" data-term="inside length"><dt>Inside length</dt><dd>How far a route end inside a state the other end is not in sits from the border its route crosses; a Tier 2 term. <a href="#cost">→ cost</a></dd></div>
     <div class="gl-item" data-term="internal / local / external"><dt>Internal / local / external</dt><dd>A transition's kind: whether its arrow crosses the source's border. <a href="#intro">→ intro</a></dd></div>
     <div class="gl-item" data-term="jitter seed"><dt>Jitter seed</dt><dd>A nonzero <code>jitter_seed</code> adds a hash, under 2‰ of Tier 2, to how rounds rank improving moves and kicks; runs under a few seeds measure search noise. Default 0. <a href="#search">→ search</a></dd></div>
     <div class="gl-item" data-term="kick"><dt>Kick</dt><dd>A structural change searched to convergence and kept only if cheaper: reverse a cyclic edge, turn a frame down, flip a fold, or grow a leaf state. <a href="#search">→ search</a></dd></div>

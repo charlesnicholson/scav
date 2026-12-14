@@ -57,9 +57,12 @@ void each_field(TraceEvent &e, F &&f) {
     case TraceKind::None: break;
     case TraceKind::RankAssigned:
     case TraceKind::RankPinned:
-    case TraceKind::PseudostateSeated:
       f(e.rank.state);
       f(e.rank.rank);
+      break;
+    case TraceKind::PseudostateSeated:
+      f(e.seated.state);
+      f(e.seated.at);
       break;
     case TraceKind::EdgeReversed:
     case TraceKind::RouteDegraded:
@@ -214,6 +217,34 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.spread.blocks);
       f(e.spread.relaxed);
       f(e.spread.frozen);
+      break;
+    case TraceKind::ComponentPacked:
+      f(e.component.state);
+      f(e.component.side);
+      f(e.component.moved);
+      f(e.component.off);
+      f(e.component.x);
+      f(e.component.y);
+      f(e.component.w);
+      f(e.component.h);
+      break;
+    case TraceKind::ComponentSlid:
+      f(e.slide.state);
+      f(e.slide.side);
+      f(e.slide.at);
+      f(e.slide.to);
+      f(e.slide.lo);
+      f(e.slide.hi);
+      f(e.slide.far_lo);
+      f(e.slide.far_hi);
+      break;
+    case TraceKind::LanesRouted:
+      f(e.lanes.boundary);
+      f(e.lanes.lanes);
+      f(e.lanes.room);
+      f(e.lanes.lo);
+      f(e.lanes.hi);
+      f(e.lanes.closed);
       break;
   }
 }

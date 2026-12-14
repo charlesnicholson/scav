@@ -189,7 +189,8 @@ inline constexpr uint32_t LAYOUT_SEARCH_ROWS{ 16 };
 struct SearchStats;
 
 // Lays out and searches the first `portfolio_m` table rows, less the compaction rows when
-// `search_cull` is set; keeps the lowest `Cost`.
+// `search_cull` is set, each again without a nonzero `candidate_list`; keeps the lowest
+// `Cost`.
 // Writes the geometry columns and sizes `placed` to the path boxes. False leaves the
 // last successful run's columns; true may leave one RouteDegraded finding in `diags`
 // per transition drawn as a straight line.
@@ -289,13 +290,14 @@ uint32_t layout_inputs_digest(Chart const &c);
 
 // Cost ======================================================================
 
-inline constexpr uint32_t TIER2_TERMS{ 15 };
+inline constexpr uint32_t TIER2_TERMS{ 19 };
 
 // The Tier-2 quantities before weighting, and the Tier-0 counts.
 struct CostTerms {
-  int64_t bends{ 0 };      // direction changes at a route's interior vertices
-  int64_t corridor{ 0 };   // length two routes' segments run collinear over
-  int64_t crossings{ 0 };  // properly crossing route segment pairs
+  int64_t bends{ 0 };     // direction changes at a route's interior vertices
+  int64_t corridor{ 0 };  // length two routes' segments run collinear over
+  // Properly crossing route segment pairs, each once more per border either route crosses.
+  int64_t crossings{ 0 };
   // Per route: its length past max(end-to-end distance, its boxes' summed widths), times
   // one plus its crossings.
   int64_t excess_len{ 0 };
@@ -307,12 +309,14 @@ struct CostTerms {
   // Per placed box: its gap to its own route plus its height, less its gap to the
   // nearest other route, when positive.
   int64_t label_near{ 0 };
-  int64_t aspect{ 0 };  // |w * dar_den - h * dar_num| of the root bounding box
-  int64_t area{ 0 };    // the root bounding box
+  int64_t area{ 0 };  // the box holding the live states, routes and placed boxes
+  // The smallest box, from square to twice as wide as tall, holding that box.
+  int64_t canvas{ 0 };
   // Per pair of different transitions' parallel segments that overlap along their axis
   // and lie closer than an em but not collinear: `along * (em - apart) / em`.
   int64_t crowding{ 0 };
-  int64_t length{ 0 };  // every route's polyline, end to end, summed
+  // Every route's polyline, end to end, once more per border it crosses, summed.
+  int64_t length{ 0 };
   // Bends in a state the route only passes through: below the lowest common ancestor
   // on one end's chain, and inside neither that end nor its enclosing state.
   int64_t transit_bends{ 0 };
@@ -324,13 +328,21 @@ struct CostTerms {
   // Per live leaf `Normal` state, `max(0, long - 2 * short)` of its box past that of its
   // box before seats floored it.
   int64_t leaf_aspect{ 0 };
+  // Per route end, in each region from that end up to the outermost state not enclosing
+  // the other end, the route's length outside the state on that chain it reaches next.
+  int64_t inside_len{ 0 };
+  // Steps shorter than an em between two bends whose legs run the same way.
+  int64_t jogs{ 0 };
+  // The chart's start dot, across plus down from the drawn box's top-left corner.
+  int64_t start_offset{ 0 };
+  int64_t bar_caps{ 0 };  // route ends on a fork or join bar's short face
 
   // Tier 0 counts, summed into `Cost::t0_violations`.
   int32_t through_box{ 0 };
   // Route segments entering a band of a state whose interior they may occupy.
   int32_t through_band{ 0 };
   int32_t box_overlap{ 0 };
-  // Transitions with a segment to draw and a route of fewer than two points.
+  // Transitions with a segment to draw and a route of fewer than two points or no length.
   int32_t vanished{ 0 };
   // Route segments running along a state's border inside its `border_band`, either side.
   int32_t flush{ 0 };
@@ -354,15 +366,19 @@ struct CostTerms {
   int32_t label_far{ 0 };
   // Inner loops with an end on neither their state's border nor a ruled band's inner edge.
   int32_t loop_unanchored{ 0 };
+  // Per fork or join bar, the fewest ends on its long faces that must move for one to
+  // hold only inbound routes and the other only outbound, plus per short face the fewer
+  // of its inbound and outbound ends.
+  int32_t bar_side{ 0 };
 };
 
-inline constexpr uint32_t TIER0_TERMS{ 13 };
+inline constexpr uint32_t TIER0_TERMS{ 14 };
 
 // Tier-0 term names, in `tier0_terms` order.
 inline constexpr std::array<char const *, TIER0_TERMS> TIER0_NAMES{
-  "through_box",      "through_band", "box_overlap",    "vanished",   "flush",
-  "through_region",   "retrace",      "self_crossing",  "shared_run", "label_over_box",
-  "label_over_route", "label_far",    "loop_unanchored"
+  "through_box",      "through_band", "box_overlap",     "vanished",   "flush",
+  "through_region",   "retrace",      "self_crossing",   "shared_run", "label_over_box",
+  "label_over_route", "label_far",    "loop_unanchored", "bar_side"
 };
 
 // The Tier-0 counts in `TIER0_NAMES` order; `cost_of` sums them.

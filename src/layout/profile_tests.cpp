@@ -29,7 +29,8 @@ TEST_CASE("profile: both shipped profiles load and pass their own validation") {
     CAPTURE(name);
     scav_profile const p{ named(name) };
     CHECK(profile_validate(p));
-    CHECK(p.profile_version == 21);
+    CHECK(p.profile_version == 28);
+    CHECK(p.lane_reclaim == 1);
     // Both run the fast search: row 0, a candidate list and capped kicks.
     CHECK(p.portfolio_m == 1);
     CHECK(p.search_cull == 1);
@@ -178,8 +179,28 @@ TEST_CASE("profile: every bound rejects out of range") {
           .field = &scav_profile::w_leaf_aspect,
           .bad_low = -1,
           .bad_high = 1025 },
+    Poke{ .what = "w_inside_len",
+          .field = &scav_profile::w_inside_len,
+          .bad_low = -1,
+          .bad_high = 1025 },
+    Poke{ .what = "w_jogs",
+          .field = &scav_profile::w_jogs,
+          .bad_low = -1,
+          .bad_high = 1025 },
+    Poke{ .what = "w_start_offset",
+          .field = &scav_profile::w_start_offset,
+          .bad_low = -1,
+          .bad_high = 1025 },
+    Poke{ .what = "w_bar_caps",
+          .field = &scav_profile::w_bar_caps,
+          .bad_low = -1,
+          .bad_high = 1025 },
     Poke{ .what = "w_area",
           .field = &scav_profile::w_area,
+          .bad_low = -1,
+          .bad_high = 1025 },
+    Poke{ .what = "w_canvas",
+          .field = &scav_profile::w_canvas,
           .bad_low = -1,
           .bad_high = 1025 },
     // Zero turns Level 1 off; the ceiling is 2^20.
@@ -237,6 +258,10 @@ TEST_CASE("profile: every bound rejects out of range") {
           .field = &scav_profile::spacing_inflation_increment,
           .bad_low = -1,
           .bad_high = SPACE_MAX + 1 },
+    Poke{ .what = "lane_reclaim",
+          .field = &scav_profile::lane_reclaim,
+          .bad_low = -1,
+          .bad_high = 2 },
   };
   for (Poke const &poke : pokes) {
     CAPTURE(poke.what);

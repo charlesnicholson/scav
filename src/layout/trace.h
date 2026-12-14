@@ -52,9 +52,14 @@ enum class TraceKind : uint16_t {
   KickTaken,      // a row took a kick search's result; `pass` is its `KickHow`
   StateGrown,     // seats per face raised a state's box; `pass` 1 for a pin, 0 the default
   FaceSpread,     // the spread moved seats on one box face in one round
+  ComponentPacked,  // where a frame's packing put one component, and the face it is held
+                    // to
+  ComponentSlid,    // a held component moved along its face toward its route's far end
+  LanesRouted,      // a lane room after routing: its gap, its lanes and what closed
 };
 
-inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::FaceSpread) + 1U };
+inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::LanesRouted) +
+                                       1U };
 
 // The kind's name in the JSON and the stream header; "none" for any other value.
 char const *trace_kind_name(TraceKind k);
@@ -63,8 +68,19 @@ char const *trace_kind_name(TraceKind k);
 // boundary's charge already covers the label.
 enum class GapCause : uint16_t { Label, Lanes, Held };
 
+// What stopped a lane room closing; `LanesRouted.pass`. `Room`: all of it closed. `Full`:
+// lanes and boxes fill the rest of its gap. `Spacing`: a lane, end or box would come too
+// near. `Border`: a route crosses the owner's side beyond it. `Floor`: the owner is at its
+// least size. `Folded`: its frame's run wraps.
+enum class LaneLimit : uint16_t { Room, Full, Spacing, Border, Floor, Folded };
+
 // What seating an initial or final pseudostate did; `PseudostateSeated.pass`.
 enum class SeatHow : uint16_t { Moved, Levelled, Declined };
+
+// Where a pseudostate was asked to sit; `PseudostateSeated.seated.at`. `Level` is on its
+// state's centre line, `Aside` off it clear of the face's other ends, `Across` on its
+// state's leading cross face.
+enum class SeatAt : uint16_t { Level, Aside, Across };
 
 // Which seating pass moved a seat; `SeatMoved.pass`.
 enum class SeatPass : uint16_t {
@@ -80,12 +96,20 @@ enum class SeatPass : uint16_t {
   Slide
 };
 
-// A Level 1 move's outcome; `CandidateScored.pass`.
-enum class MoveVerdict : uint16_t { Taken, NotViable, Inflated, NotBetter, Degraded };
+// A Level 1 move's outcome; `CandidateScored.pass`. `Deferred`: a candidate list left it
+// out of a round that took a move, and it was scored for the trace alone.
+enum class MoveVerdict : uint16_t {
+  Taken,
+  NotViable,
+  Inflated,
+  NotBetter,
+  Degraded,
+  Deferred
+};
 
 // Where a candidate list put a scored move; `CandidateScored.score.listed`. `Unlisted`:
-// the search runs no list; `Held`: its round scored it; `Waited`: a later round of the
-// moves its round left unscored did.
+// the search runs no list, or the move is `Deferred`; `Held`: its round scored it;
+// `Waited`: a later round of the moves its round left unscored did.
 enum class MoveListed : uint16_t { Unlisted, Held, Waited };
 
 // Which of a row's searches converged; `RowSearched.pass`. `Refold` adds fold moves.
@@ -102,6 +126,10 @@ enum class KickHow : uint16_t { Single, Together, Stacked, Settled };
 // Payloads are POD and name entities by id, never by frame node index.
 struct TraceRank {
   uint32_t state, rank;
+};
+// `at` is a `SeatAt`.
+struct TraceSeated {
+  uint32_t state, at;
 };
 struct TraceChain {
   uint32_t seg, rank, index, count;
@@ -129,11 +157,32 @@ struct TracePiece {
   uint32_t rank;
   int32_t x, y, w, h, carried;
 };
+// One component of a frame: its first state, the frame-local rect its nodes fill, `side`,
+// the face its ports hold it against as `TracePort::side`, else INVALID, `moved`, 1
+// when the frame packed again to put it on that face, and `off`, 1 when it is not on it.
+struct TraceComponent {
+  uint32_t state, side, moved, off;
+  int32_t x, y, w, h;
+};
+// A held component's port along its face, root-absolute: `at` before the slide and `to`
+// after, `lo`..`hi` the free run `to` lies in, and `far_lo`..`far_hi` the span of the far
+// end's face a straight route meets; averaged over the component's ports.
+struct TraceSlide {
+  uint32_t state, side;
+  int32_t at, to, lo, hi, far_lo, far_hi;
+};
 // `boundary` is the frame's rank boundary after rank `boundary`; `seg` is the segment
 // whose edge charged `width` there.
 struct TraceGap {
   uint32_t boundary, seg;
   int32_t width;
+};
+// A lane room at the frame's rank boundary after rank `boundary`: `room` reserved in the
+// gap from `lo` to `hi` along the ranks, root-absolute, the `lanes` routes run there, and
+// the `closed` part of the room the reclaim removed.
+struct TraceLanes {
+  uint32_t boundary, lanes;
+  int32_t room, lo, hi, closed;
 };
 // `by` is the port's offset across the ranks from the state's centre (`PortAttached`), or
 // the state's move along its column (`ColumnCentred`, whose `seg` is INVALID).
@@ -230,10 +279,11 @@ struct TraceSpread {
 
 struct TraceEvent {
   TraceKind kind{ TraceKind::None };
-  uint16_t pass{ 0 };         // SeatPass / SeatHow / MoveVerdict / GapCause / Fold, else 0
+  uint16_t pass{ 0 };  // SeatPass / SeatHow / MoveVerdict / GapCause / Fold / LaneLimit
   uint32_t frame{ INVALID };  // stamped by the sink unless the site sets one
   union {
     TraceRank rank;
+    TraceSeated seated;
     TraceChain chain;
     TraceSeg seg;
     TracePlace place;
@@ -251,7 +301,10 @@ struct TraceEvent {
     TracePort port;
     TraceShift shift;
     TracePiece piece;
+    TraceComponent component;
+    TraceSlide slide;
     TraceGap gap;
+    TraceLanes lanes;
     TraceCarry carry;
     TraceGrow grow;
     TraceSpread spread;

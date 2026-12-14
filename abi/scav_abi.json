@@ -1544,7 +1544,7 @@
               "size": 4
             },
             {
-              "name": "w_aspect",
+              "name": "w_area",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1554,7 +1554,7 @@
               "size": 4
             },
             {
-              "name": "w_area",
+              "name": "w_canvas",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1624,7 +1624,7 @@
               "size": 4
             },
             {
-              "name": "portfolio_k",
+              "name": "w_inside_len",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1634,7 +1634,7 @@
               "size": 4
             },
             {
-              "name": "portfolio_m",
+              "name": "w_jogs",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1644,7 +1644,7 @@
               "size": 4
             },
             {
-              "name": "search_cull",
+              "name": "w_start_offset",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1654,7 +1654,7 @@
               "size": 4
             },
             {
-              "name": "kick_rows",
+              "name": "w_bar_caps",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1664,7 +1664,7 @@
               "size": 4
             },
             {
-              "name": "refold_pass",
+              "name": "portfolio_k",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1674,7 +1674,7 @@
               "size": 4
             },
             {
-              "name": "candidate_list",
+              "name": "portfolio_m",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1684,7 +1684,7 @@
               "size": 4
             },
             {
-              "name": "kick_outward",
+              "name": "search_cull",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1694,7 +1694,7 @@
               "size": 4
             },
             {
-              "name": "kick_rounds",
+              "name": "kick_rows",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1704,7 +1704,7 @@
               "size": 4
             },
             {
-              "name": "kicks_per_round",
+              "name": "refold_pass",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1714,7 +1714,7 @@
               "size": 4
             },
             {
-              "name": "jitter_seed",
+              "name": "candidate_list",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1724,7 +1724,7 @@
               "size": 4
             },
             {
-              "name": "sweep_count",
+              "name": "kick_outward",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1734,7 +1734,7 @@
               "size": 4
             },
             {
-              "name": "spacing_inflation_cap",
+              "name": "kick_rounds",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1744,7 +1744,7 @@
               "size": 4
             },
             {
-              "name": "spacing_inflation_increment",
+              "name": "kicks_per_round",
               "type": {
                 "name": "int32_t",
                 "pointer": 0,
@@ -1752,9 +1752,59 @@
               },
               "offset": 232,
               "size": 4
+            },
+            {
+              "name": "jitter_seed",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 236,
+              "size": 4
+            },
+            {
+              "name": "sweep_count",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 240,
+              "size": 4
+            },
+            {
+              "name": "spacing_inflation_cap",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 244,
+              "size": 4
+            },
+            {
+              "name": "spacing_inflation_increment",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 248,
+              "size": 4
+            },
+            {
+              "name": "lane_reclaim",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 252,
+              "size": 4
             }
           ],
-          "size": 236,
+          "size": 256,
           "align": 4,
           "padding": 0
         },
@@ -1817,7 +1867,7 @@
                 "const": false
               },
               "offset": 0,
-              "size": 236
+              "size": 256
             },
             {
               "name": "router",
@@ -1826,7 +1876,7 @@
                 "pointer": 0,
                 "const": false
               },
-              "offset": 236,
+              "offset": 256,
               "size": 4
             },
             {
@@ -1836,11 +1886,11 @@
                 "pointer": 0,
                 "const": false
               },
-              "offset": 240,
+              "offset": 260,
               "size": 4
             }
           ],
-          "size": 244,
+          "size": 264,
           "align": 4,
           "padding": 0
         }
@@ -3747,6 +3797,14 @@
               "name": "list",
               "type": {
                 "name": "scav_drawlist",
+                "pointer": 1,
+                "const": true
+              }
+            },
+            {
+              "name": "metrics",
+              "type": {
+                "name": "scav_metrics",
                 "pointer": 1,
                 "const": true
               }

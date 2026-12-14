@@ -18,6 +18,15 @@
 
 namespace scav {
 
+// Lane room the size stage reserved at a rank boundary of frame `frame`: `room` inside the
+// gap from `lo` to `hi` along the ranks, offsets from order node `anchor`'s place.
+struct LaneRoom {
+  uint32_t frame, boundary, anchor;
+  int32_t lo, hi, room;
+  uint8_t down;  // 1 where the frame's ranks run down, so the gap is along y
+};
+static_assert(sizeof(LaneRoom) == 28);
+
 // Everything the geometry columns need except the routes, all root-absolute.
 // Tombstones stay all-zero.
 struct SizedLayout {
@@ -39,6 +48,7 @@ struct SizedLayout {
   // its ends' overlap, with its label's room on the trailing side.
   PodVector<uint8_t> lean;
   PodVector<uint8_t> folded;  // parallel to submachines: 1 where a frame's run wraps
+  PodVector<LaneRoom> lanes;  // each lane reservation, deepest frames first
   scav_rect chart{};
 };
 

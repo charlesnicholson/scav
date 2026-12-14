@@ -32,7 +32,7 @@ constexpr std::string_view USAGE{
   "  LAYOUT: --profile NAME, --portfolio-row N, --rank S:R, --cut T:L, "
   "--reverse T:L, --end T:L:E:F, --orient F, --fold F:M[:L], --loop S:F:E, --grow S:W:H, "
   "--search fast|culled|full, --jitter-seed N, -j N, --no-search, "
-  "--no-text\n"
+  "--no-text, --no-reclaim\n"
 };
 
 int usage() {

@@ -121,7 +121,7 @@ TEST_CASE("cost: a straight route between two boxes costs its length and the cha
   CHECK(t.through_box == 0);
   CHECK(t.box_overlap == 0);
   CHECK(t.area == 400LL * 40);
-  CHECK(t.aspect == ((400LL * 10) - (40LL * 16)));
+  CHECK(t.canvas == 400LL * 200);  // 400 by 40 drawn, on a 2:1 canvas
 }
 
 namespace {
@@ -199,6 +199,97 @@ TEST_CASE("cost: a start arrow running up is a quarter bend, running left a whol
   CHECK((int64_t{ p.w_backward_starts } * 4) == p.w_bends);
 }
 
+namespace {
+
+// The chart's start into `A`; `B` holds a start of its own into `X`.
+struct Starts {
+  Chart c;
+  StateId start;
+  StateId a;
+  StateId b;
+  StateId inner;
+  StateId x;
+  SizedLayout z;
+};
+
+Starts starts_chart() {
+  Starts k;
+  SubmachineId const root{ build_chart(k.c, "t", {}) };
+  k.start = build_state(k.c, root, {}, StateKind::Initial, {});
+  k.a = build_state(k.c, root, "A", StateKind::Normal, {});
+  k.b = build_state(k.c, root, "B", StateKind::Normal, {});
+  SubmachineId const in_b{ build_submachine(k.c, k.b, {}, {}) };
+  k.inner = build_state(k.c, in_b, {}, StateKind::Initial, {});
+  k.x = build_state(k.c, in_b, "X", StateKind::Normal, {});
+  build_trans(k.c, k.start, k.a, TransKind::Default, {});
+  build_trans(k.c, k.inner, k.x, TransKind::Default, {});
+  k.z = blank(k.c);
+  k.z.state[k.a.v] = { .x = 0, .y = 0, .w = 600, .h = 300 };
+  k.z.state[k.b.v] = { .x = 0, .y = 1000, .w = 2000, .h = 1000 };
+  k.z.state[k.inner.v] = { .x = 1500, .y = 1500, .w = 224, .h = 224 };
+  k.z.state[k.x.v] = { .x = 1500, .y = 1800, .w = 400, .h = 150 };
+  k.z.state[k.start.v] = { .x = 800, .y = 400, .w = 224, .h = 224 };
+  return k;
+}
+
+}  // namespace
+
+TEST_CASE("cost: the chart's start dot costs its distance from the drawing's top-left") {
+  Starts k{ starts_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  scav_profile const p{ profile() };
+  PodVector<scav_point> const inner_line{ { .x = 1600, .y = 1724 },
+                                          { .x = 1600, .y = 1800 } };
+  auto const offset = [&](PodVector<scav_point> const &line) {
+    return cost_terms(k.c, g, k.z, routes_of(k.c, { line, inner_line }), {}, p)
+        .start_offset;
+  };
+  // Across plus down from the top-left of the box holding every state and route.
+  PodVector<scav_point> const in_box{ { .x = 912, .y = 400 }, { .x = 912, .y = 300 } };
+  CHECK(offset(in_box) == (800 + 400));
+  k.z.state[k.start.v].x = 0;
+  CHECK(offset({ { .x = 112, .y = 400 }, { .x = 112, .y = 300 } }) == 400);
+  // A route out past the top-left widens the box, and the distance with it.
+  CHECK(offset({ { .x = 112, .y = 400 },
+                 { .x = -100, .y = 400 },
+                 { .x = -100, .y = -50 },
+                 { .x = 300, .y = -50 },
+                 { .x = 300, .y = 0 } }) == (100 + 400 + 50));
+
+  // A length: an em costs `w_start_offset`, one unit more costs twice that.
+  int32_t const em{ p.font_size_grid };
+  CostTerms t;
+  t.start_offset = em;
+  CHECK(cost_of(t, p).t2 == int64_t{ p.w_start_offset });
+  t.start_offset = em + 1;
+  CHECK(cost_of(t, p).t2 == (2 * int64_t{ p.w_start_offset }));
+
+  // The chart's start transition is charged `w_start_offset` per unit; the inner one is
+  // not.
+  scav_profile unpriced{ p };
+  unpriced.w_start_offset = 0;
+  auto const charged = [&](scav_profile const &q) {
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    (void)cost_terms(
+        cost_context(k.c, g),
+        k.c,
+        g,
+        k.z,
+        routes_of(k.c, { { { .x = 112, .y = 400 }, { .x = 112, .y = 300 } }, inner_line }),
+        {},
+        q,
+        &party,
+        &charge);
+    REQUIRE(charge.size() == 2);
+    return charge;
+  };
+  PodVector<Wide> const priced{ charged(p) };
+  PodVector<Wide> const unpriced_charge{ charged(unpriced) };
+  CHECK((priced[0] - unpriced_charge[0]) == (Wide{ p.w_start_offset } * 400));
+  CHECK(priced[1] == unpriced_charge[1]);
+}
+
 TEST_CASE("cost: a corner in a polyline is one bend") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
@@ -217,6 +308,81 @@ TEST_CASE("cost: a corner in a polyline is one bend") {
     routes_of(c, { { { .x = 0, .y = 0 }, { .x = 50, .y = 0 }, { .x = 100, .y = 0 } } })
   };
   CHECK(cost_terms(c, decompose(c), z, straight, {}, profile()).bends == 0);
+}
+
+TEST_CASE("cost: a step under an em between two legs running one way is a jog") {
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
+  build_trans(c, a, b, TransKind::Default, {});
+  SplitGraph const g{ decompose(c) };
+  SizedLayout const z{ blank(c) };
+  scav_profile const p{ profile() };
+  int32_t const em{ p.font_size_grid };
+  auto const jogs = [&](PodVector<scav_point> const &line) {
+    return cost_terms(c, g, z, routes_of(c, { line }), {}, p).jogs;
+  };
+  // Right, a step of `dy`, right again.
+  auto const step = [](int32_t dy) {
+    return PodVector<scav_point>{ { .x = 0, .y = 0 },
+                                  { .x = 500, .y = 0 },
+                                  { .x = 500, .y = dy },
+                                  { .x = 1000, .y = dy } };
+  };
+  CHECK(jogs(step(64)) == 1);
+  CHECK(jogs(step(em - 1)) == 1);
+  CHECK(jogs(step(-64)) == 1);
+  CHECK(jogs(step(em)) == 0);
+  CHECK(jogs(step(-em)) == 0);
+
+  // A turn back, a corner, a straight line and a repeated point are not jogs.
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 64 },
+               { .x = 0, .y = 64 } }) == 0);
+  CHECK(jogs({ { .x = 0, .y = 0 }, { .x = 500, .y = 0 }, { .x = 500, .y = 500 } }) == 0);
+  CHECK(jogs({ { .x = 0, .y = 0 }, { .x = 500, .y = 0 }, { .x = 1000, .y = 0 } }) == 0);
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 1000, .y = 0 } }) == 0);
+
+  // A step split by a point on it is one jog; a staircase of two short steps is two.
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 30 },
+               { .x = 500, .y = 64 },
+               { .x = 1000, .y = 64 } }) == 1);
+  CHECK(jogs({ { .x = 0, .y = 0 },
+               { .x = 500, .y = 0 },
+               { .x = 500, .y = 64 },
+               { .x = 800, .y = 64 },
+               { .x = 800, .y = 128 },
+               { .x = 1000, .y = 128 } }) == 2);
+
+  // Each jog costs `w_jogs` and charges its route `w_jogs` per em, beside its two bends.
+  CostTerms t;
+  t.jogs = 1;
+  CHECK(cost_of(t, p).t2 == int64_t{ p.w_jogs });
+  scav_profile unpriced{ p };
+  unpriced.w_jogs = 0;
+  auto const charged = [&](scav_profile const &q) {
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    (void)cost_terms(cost_context(c, g),
+                     c,
+                     g,
+                     z,
+                     routes_of(c, { step(64) }),
+                     {},
+                     q,
+                     &party,
+                     &charge);
+    REQUIRE(charge.size() == 1);
+    return charge[0];
+  };
+  CHECK((charged(p) - charged(unpriced)) == (Wide{ p.w_jogs } * em));
 }
 
 namespace {
@@ -315,6 +481,321 @@ TEST_CASE("cost: a crossing route's bend in an end's own machine costs nothing e
                           { .x = 250, .y = 20 },
                           { .x = 260, .y = 20 } } })
             .transit_bends == 0);
+}
+
+TEST_CASE("cost: a crossing counts once more per border each of its routes crosses") {
+  // Src -> Dst crosses Arm's and Moving's borders; Src -> Arm crosses none.
+  Transit const k{ transit_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  REQUIRE(g.trans_segments[0].len == 3);
+  REQUIRE(g.trans_segments[2].len == 1);
+  PodVector<scav_point> const into_arm{ { .x = 100, .y = 150 }, { .x = 200, .y = 150 } };
+  CostTerms const t{ transit_terms(k, { jog_at(150), {}, into_arm }) };
+  CHECK(t.crossings == 1 + 2);
+
+  // Clear of each other, the borders add nothing.
+  PodVector<scav_point> const above{ { .x = 100, .y = 110 }, { .x = 200, .y = 110 } };
+  CHECK(transit_terms(k, { jog_at(150), {}, above }).crossings == 0);
+}
+
+TEST_CASE("cost: a route's length counts once more per border it crosses") {
+  // Src -> Dst crosses Arm's and Moving's borders; Src -> Arm crosses none.
+  Transit const k{ transit_chart() };
+  PodVector<scav_point> const into_arm{ { .x = 100, .y = 110 }, { .x = 200, .y = 110 } };
+  CHECK(transit_terms(k, { jog_at(150), {}, into_arm }).length == (400 * (1 + 2)) + 100);
+
+  // The same 100 of detour costs more on the route that leaves its machine.
+  PodVector<scav_point> const crossing_detour{
+    { .x = 100, .y = 130 }, { .x = 150, .y = 130 }, { .x = 150, .y = 230 },
+    { .x = 160, .y = 230 }, { .x = 160, .y = 280 }, { .x = 190, .y = 280 },
+    { .x = 190, .y = 230 }, { .x = 400, .y = 230 }
+  };
+  PodVector<scav_point> const local_detour{
+    { .x = 100, .y = 110 }, { .x = 120, .y = 110 }, { .x = 120, .y = 60 },
+    { .x = 150, .y = 60 },  { .x = 150, .y = 110 }, { .x = 200, .y = 110 }
+  };
+  CostTerms const far{ transit_terms(k, { crossing_detour, {}, into_arm }) };
+  CostTerms const near{ transit_terms(k, { jog_at(150), {}, local_detour }) };
+  REQUIRE(far.bends == near.bends);
+  REQUIRE(far.excess_len == near.excess_len);
+  CHECK(far.length == (500 * (1 + 2)) + 100);
+  CHECK(near.length == (400 * (1 + 2)) + 200);
+}
+
+TEST_CASE(
+    "cost: inside_len is how far a nested end sits from the border its route crosses") {
+  // `Out` beside `Box`; a route into `Box/Mid/Target` and one out of `Box/Mid`.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const out{ build_state(c, root, "Out", StateKind::Normal, {}) };
+  StateId const box{ build_state(c, root, "Box", StateKind::Normal, {}) };
+  SubmachineId const box_m{ build_submachine(c, box, {}, {}) };
+  StateId const mid{ build_state(c, box_m, "Mid", StateKind::Normal, {}) };
+  SubmachineId const mid_m{ build_submachine(c, mid, {}, {}) };
+  StateId const target{ build_state(c, mid_m, "Target", StateKind::Normal, {}) };
+  build_trans(c, out, target, TransKind::Default, {});
+  build_trans(c, mid, out, TransKind::Default, {});
+  SplitGraph const g{ decompose(c) };
+  scav_profile const p{ profile() };
+
+  SizedLayout z{ blank(c) };
+  z.state[out.v] = { .x = 0, .y = 100, .w = 100, .h = 40 };
+  z.state[box.v] = { .x = 400, .y = 0, .w = 1000, .h = 400 };
+  z.sub[box_m.v] = { .x = 432, .y = 32, .w = 936, .h = 336 };
+  // `Mid` `gap` in from `Box`'s region, `Target` `deep` in from `Mid`'s.
+  auto const inside = [&](int32_t gap, int32_t deep) {
+    int32_t const x{ 432 + gap };
+    z.state[mid.v] = { .x = x, .y = 64, .w = 600, .h = 272 };
+    z.sub[mid_m.v] = { .x = x + 32, .y = 96, .w = 536, .h = 208 };
+    z.state[target.v] = { .x = x + 32 + deep, .y = 100, .w = 100, .h = 40 };
+    Routes const r{ routes_of(
+        c,
+        { { { .x = 100, .y = 120 }, { .x = x + 32 + deep, .y = 120 } },
+          { { .x = x, .y = 300 }, { .x = 100, .y = 300 }, { .x = 100, .y = 140 } } }) };
+    return cost_terms(c, g, z, r, {}, p).inside_len;
+  };
+  CHECK(inside(0, 0) == 0);  // each end against the face its route crosses
+  CHECK(inside(168, 0) == 168 + 168);
+  CHECK(inside(0, 368) == 368);
+  CHECK(inside(168, 368) == 168 + 368 + 168);
+
+  // A diagonal leg counts its clipped length, from (432, 191) to (932, 300); `Mid` fills
+  // `Box`'s region.
+  z.state[mid.v] = z.sub[box_m.v];
+  z.sub[mid_m.v] = z.sub[box_m.v];
+  z.state[target.v] = { .x = 932, .y = 280, .w = 100, .h = 40 };
+  Routes const diagonal{
+    routes_of(c, { { { .x = 100, .y = 120 }, { .x = 932, .y = 300 } } })
+  };
+  CHECK(cost_terms(c, g, z, diagonal, {}, p).inside_len == 511);
+
+  // The route is charged `w_inside_len` per unit of it.
+  PodVector<uint8_t> party;
+  PodVector<Wide> charge;
+  (void)cost_terms(cost_context(c, g), c, g, z, diagonal, {}, p, &party, &charge);
+  REQUIRE(charge.size() == 2);
+  CHECK(charge[0] == Wide{ p.w_inside_len } * 511);
+  CHECK(party[0] != 0);
+}
+
+namespace {
+
+// Src -> Fork, Fork -> Left, Fork -> Right, Left -> Join, Right -> Join, Join -> Dst.
+struct Bars {
+  Chart c;
+  StateId fork, join;
+};
+
+Bars bars_chart() {
+  Bars out;
+  Chart &c{ out.c };
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const src{ build_state(c, root, "Src", StateKind::Normal, {}) };
+  out.fork = build_state(c, root, "Fork", StateKind::Fork, {});
+  StateId const left{ build_state(c, root, "Left", StateKind::Normal, {}) };
+  StateId const right{ build_state(c, root, "Right", StateKind::Normal, {}) };
+  out.join = build_state(c, root, "Join", StateKind::Join, {});
+  StateId const dst{ build_state(c, root, "Dst", StateKind::Normal, {}) };
+  build_trans(c, src, out.fork, TransKind::Default, {});
+  build_trans(c, out.fork, left, TransKind::Default, {});
+  build_trans(c, out.fork, right, TransKind::Default, {});
+  build_trans(c, left, out.join, TransKind::Default, {});
+  build_trans(c, right, out.join, TransKind::Default, {});
+  build_trans(c, out.join, dst, TransKind::Default, {});
+  return out;
+}
+
+// The two bars at `fork` and `join` with the six routes in transition order.
+CostTerms bar_terms(scav_rect fork,
+                    scav_rect join,
+                    std::vector<PodVector<scav_point>> const &lines) {
+  Bars const k{ bars_chart() };
+  SizedLayout z{ blank(k.c) };
+  z.state[k.fork.v] = fork;
+  z.state[k.join.v] = join;
+  return cost_terms(k.c, decompose(k.c), z, routes_of(k.c, lines), {}, profile());
+}
+
+// Route ends at either bar that lie off its two long faces.
+uint32_t short_ends(scav_rect fork,
+                    scav_rect join,
+                    std::vector<PodVector<scav_point>> const &lines) {
+  auto const off_long = [](scav_point at, scav_rect const &r) {
+    bool const sides{ r.w < r.h };
+    return sides ? ((at.x != r.x) && (at.x != (r.x + r.w)))
+                 : ((at.y != r.y) && (at.y != (r.y + r.h)));
+  };
+  uint32_t out{ 0 };
+  out += off_long(lines[0].back(), fork) ? 1U : 0U;
+  out += off_long(lines[1].front(), fork) ? 1U : 0U;
+  out += off_long(lines[2].front(), fork) ? 1U : 0U;
+  out += off_long(lines[3].back(), join) ? 1U : 0U;
+  out += off_long(lines[4].back(), join) ? 1U : 0U;
+  out += off_long(lines[5].front(), join) ? 1U : 0U;
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("cost: bar_side counts a fork or join end off its in or out side") {
+  // ota's fork and join in three drawings a reader ranked. Rows: the join's exit leaves
+  // the face both arrivals enter, marked unacceptable.
+  scav_rect const rows_fork{ .x = 11202, .y = 2188, .w = 64, .h = 960 };
+  scav_rect const rows_join{ .x = 17168, .y = 1008, .w = 64, .h = 960 };
+  std::vector<PodVector<scav_point>> const rows{
+    { { .x = 8078, .y = 2989 }, { .x = 11202, .y = 2989 } },
+    { { .x = 11266, .y = 2284 }, { .x = 11394, .y = 2284 }, { .x = 11394, .y = 2169 } },
+    { { .x = 11266, .y = 3052 }, { .x = 11394, .y = 3052 }, { .x = 11394, .y = 3168 } },
+    { { .x = 14505, .y = 1713 }, { .x = 17168, .y = 1713 } },
+    { { .x = 14275, .y = 3168 },
+      { .x = 17040, .y = 3168 },
+      { .x = 17040, .y = 1872 },
+      { .x = 17168, .y = 1872 } },
+    { { .x = 17168, .y = 1104 }, { .x = 12380, .y = 1104 }, { .x = 12380, .y = 182 } }
+  };
+  // Fast, preferred to culled for its fork and join: one branch leaves the fork's short
+  // end, one arrival enters the join's, and the exit leaves the join's other.
+  scav_rect const fast_fork{ .x = 6151, .y = 3611, .w = 960, .h = 64 };
+  scav_rect const fast_join{ .x = 6151, .y = 7145, .w = 960, .h = 64 };
+  std::vector<PodVector<scav_point>> const fast{
+    { { .x = 7110, .y = 2766 }, { .x = 7110, .y = 3611 } },
+    { { .x = 6631, .y = 3675 }, { .x = 6631, .y = 5378 } },
+    { { .x = 7111, .y = 3643 }, { .x = 10031, .y = 3643 }, { .x = 10031, .y = 5378 } },
+    { { .x = 6631, .y = 6031 }, { .x = 6631, .y = 7145 } },
+    { { .x = 10031, .y = 6031 }, { .x = 10031, .y = 7177 }, { .x = 7111, .y = 7177 } },
+    { { .x = 6151, .y = 7177 }, { .x = 1808, .y = 7177 }, { .x = 1808, .y = 1773 } }
+  };
+  // Culled: one branch leaves the fork's short end, one arrival enters the join's.
+  scav_rect const culled_fork{ .x = 6622, .y = 3611, .w = 960, .h = 64 };
+  scav_rect const culled_join{ .x = 1559, .y = 4520, .w = 960, .h = 64 };
+  std::vector<PodVector<scav_point>> const culled{
+    { { .x = 7581, .y = 2766 }, { .x = 7581, .y = 3611 } },
+    { { .x = 7102, .y = 3675 }, { .x = 7102, .y = 4520 } },
+    { { .x = 6622, .y = 3643 }, { .x = 2891, .y = 3643 }, { .x = 2891, .y = 6287 } },
+    { { .x = 6040, .y = 4616 },
+      { .x = 2647, .y = 4616 },
+      { .x = 2647, .y = 4552 },
+      { .x = 2519, .y = 4552 } },
+    { { .x = 2039, .y = 6287 }, { .x = 2039, .y = 4584 } },
+    { { .x = 2039, .y = 4520 }, { .x = 2039, .y = 1773 } }
+  };
+  // Short ends rank the three backwards: the unacceptable drawing has none.
+  CHECK(short_ends(rows_fork, rows_join, rows) == 0);
+  CHECK(short_ends(fast_fork, fast_join, fast) == 3);
+  CHECK(short_ends(culled_fork, culled_join, culled) == 2);
+  CHECK(bar_terms(rows_fork, rows_join, rows).bar_side == 1);
+  CHECK(bar_terms(fast_fork, fast_join, fast).bar_side == 0);
+  CHECK(bar_terms(culled_fork, culled_join, culled).bar_side == 0);
+  CostTerms const t{ bar_terms(rows_fork, rows_join, rows) };
+  CHECK(cost_of(t, profile()).t0_violations == 1);
+}
+
+TEST_CASE("cost: bar_side is the fewest ends to move onto a bar's in and out sides") {
+  // A fork on top and a join below, each 960 wide; Fork -> Left leaves its bottom.
+  scav_rect const fork{ .x = 0, .y = 0, .w = 960, .h = 64 };
+  scav_rect const join{ .x = 0, .y = 2000, .w = 960, .h = 64 };
+  PodVector<scav_point> const in{ { .x = 480, .y = -500 }, { .x = 480, .y = 0 } };
+  PodVector<scav_point> const left{ { .x = 200, .y = 64 }, { .x = 200, .y = 1000 } };
+  // A route from `from` into the join at `at`.
+  auto const into = [](scav_point from, scav_point at) {
+    return PodVector<scav_point>{ from, at };
+  };
+  auto const count = [&](PodVector<scav_point> const &right,
+                         PodVector<scav_point> const &arrive_a,
+                         PodVector<scav_point> const &arrive_b,
+                         PodVector<scav_point> const &exit) {
+    return bar_terms(fork, join, { in, left, right, arrive_a, arrive_b, exit }).bar_side;
+  };
+  PodVector<scav_point> const right_down{ { .x = 700, .y = 64 }, { .x = 700, .y = 1000 } };
+  PodVector<scav_point> const a_top{ into({ .x = 200, .y = 1500 },
+                                          { .x = 200, .y = 2000 }) };
+  PodVector<scav_point> const b_top{ into({ .x = 700, .y = 1500 },
+                                          { .x = 700, .y = 2000 }) };
+  PodVector<scav_point> const exit_down{ { .x = 480, .y = 2064 },
+                                         { .x = 480, .y = 2500 } };
+  CHECK(count(right_down, a_top, b_top, exit_down) == 0);
+  // The exit on the arrivals' face, then also an arrival on the exit's.
+  PodVector<scav_point> const exit_up{ { .x = 480, .y = 2000 }, { .x = 480, .y = 1500 } };
+  CHECK(count(right_down, a_top, b_top, exit_up) == 1);
+  PodVector<scav_point> const b_bottom{ into({ .x = 700, .y = 2500 },
+                                             { .x = 700, .y = 2064 }) };
+  CHECK(count(right_down, a_top, b_bottom, exit_down) == 1);
+  // A branch leaving the face its fork is entered on.
+  PodVector<scav_point> const right_up{ { .x = 700, .y = 0 }, { .x = 700, .y = -500 } };
+  CHECK(count(right_up, a_top, b_top, exit_down) == 1);
+  // Arrivals on both long faces with the exit on a short end: one is off its side.
+  PodVector<scav_point> const exit_end{ { .x = 960, .y = 2032 },
+                                        { .x = 1500, .y = 2032 } };
+  CHECK(count(right_down, a_top, b_bottom, exit_end) == 1);
+  // A short end holding one direction is no side's; holding both, one of them is off.
+  PodVector<scav_point> const b_end{ into({ .x = 1500, .y = 2016 },
+                                          { .x = 960, .y = 2016 }) };
+  CHECK(count(right_down, a_top, b_end, exit_down) == 0);
+  CHECK(count(right_down, a_top, b_end, exit_end) == 1);
+  // A corner end takes the face its leg crosses: here the top, not the exit's short end.
+  PodVector<scav_point> const b_corner{ into({ .x = 960, .y = 1500 },
+                                             { .x = 960, .y = 2000 }) };
+  CHECK(count(right_down, a_top, b_corner, exit_end) == 0);
+}
+
+TEST_CASE("cost: bar_caps counts each route end on a fork or join bar's short face") {
+  // A fork on top and a join below, each 960 wide: their short faces are left and right.
+  scav_rect const fork{ .x = 0, .y = 0, .w = 960, .h = 64 };
+  scav_rect const join{ .x = 0, .y = 2000, .w = 960, .h = 64 };
+  PodVector<scav_point> const in{ { .x = 480, .y = -500 }, { .x = 480, .y = 0 } };
+  PodVector<scav_point> const left{ { .x = 200, .y = 64 }, { .x = 200, .y = 1000 } };
+  PodVector<scav_point> const right{ { .x = 700, .y = 64 }, { .x = 700, .y = 1000 } };
+  PodVector<scav_point> const a{ { .x = 200, .y = 1500 }, { .x = 200, .y = 2000 } };
+  PodVector<scav_point> const b{ { .x = 700, .y = 1500 }, { .x = 700, .y = 2000 } };
+  PodVector<scav_point> const exit{ { .x = 480, .y = 2064 }, { .x = 480, .y = 2500 } };
+  CHECK(bar_terms(fork, join, { in, left, right, a, b, exit }).bar_caps == 0);
+  // The right branch leaves the fork's right end and `b` enters the join's.
+  PodVector<scav_point> const right_end{ { .x = 960, .y = 32 },
+                                         { .x = 1500, .y = 32 },
+                                         { .x = 1500, .y = 1000 } };
+  PodVector<scav_point> const b_end{ { .x = 1500, .y = 2032 }, { .x = 960, .y = 2032 } };
+  CostTerms const two{ bar_terms(fork, join, { in, left, right_end, a, b_end, exit }) };
+  CHECK(two.bar_caps == 2);
+  CHECK(two.bends == 1);
+  // A corner end takes the face its leg crosses.
+  PodVector<scav_point> const corner_across{ { .x = 960, .y = 0 }, { .x = 1500, .y = 0 } };
+  PodVector<scav_point> const corner_up{ { .x = 960, .y = 0 }, { .x = 960, .y = -500 } };
+  CHECK(bar_terms(fork, join, { in, left, corner_across, a, b, exit }).bar_caps == 1);
+  CHECK(bar_terms(fork, join, { in, left, corner_up, a, b, exit }).bar_caps == 0);
+  // An upright bar's short faces are its top and bottom.
+  scav_rect const upright{ .x = 0, .y = 0, .w = 64, .h = 960 };
+  PodVector<scav_point> const in_top{ { .x = 32, .y = -500 }, { .x = 32, .y = 0 } };
+  PodVector<scav_point> const in_side{ { .x = -500, .y = 480 }, { .x = 0, .y = 480 } };
+  PodVector<scav_point> const left_side{ { .x = 64, .y = 200 }, { .x = 1000, .y = 200 } };
+  PodVector<scav_point> const right_side{ { .x = 64, .y = 700 }, { .x = 1000, .y = 700 } };
+  CHECK(bar_terms(upright, join, { in_top, left_side, right_side, a, b, exit }).bar_caps ==
+        1);
+  CHECK(
+      bar_terms(upright, join, { in_side, left_side, right_side, a, b, exit }).bar_caps ==
+      0);
+
+  // Each costs `w_bar_caps` and charges its route `w_bar_caps` per em.
+  scav_profile const p{ profile() };
+  Wide const em{ p.font_size_grid };
+  Bars const k{ bars_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  SizedLayout z{ blank(k.c) };
+  z.state[k.fork.v] = fork;
+  z.state[k.join.v] = join;
+  Routes const routes{ routes_of(k.c, { in, left, right_end, a, b, exit }) };
+  scav_profile unpriced{ p };
+  unpriced.w_bar_caps = 0;
+  auto const charged = [&](scav_profile const &q) {
+    PodVector<uint8_t> party;
+    PodVector<Wide> charge;
+    (void)cost_terms(cost_context(k.c, g), k.c, g, z, routes, {}, q, &party, &charge);
+    REQUIRE(charge.size() == 6);
+    return charge;
+  };
+  PodVector<Wide> const priced{ charged(p) };
+  PodVector<Wide> const unpriced_charge{ charged(unpriced) };
+  CHECK((priced[2] - unpriced_charge[2]) == (Wide{ p.w_bar_caps } * em));
+  CHECK(priced[3] == unpriced_charge[3]);
 }
 
 TEST_CASE("cost: two routes that properly cross count once") {
@@ -1408,12 +1889,16 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::corridor, 1) == int64_t{ p.w_corridor });
   CHECK(only(&CostTerms::excess_len, 1) == int64_t{ p.w_excess_len });
   CHECK(only(&CostTerms::label_near, 1) == int64_t{ p.w_label_near });
-  CHECK(only(&CostTerms::aspect, 1) == int64_t{ p.w_aspect });
   CHECK(only(&CostTerms::area, 1) == int64_t{ p.w_area });
+  CHECK(only(&CostTerms::canvas, 1) == int64_t{ p.w_canvas });
   CHECK(only(&CostTerms::crowding, 1) == int64_t{ p.w_crowding });
   CHECK(only(&CostTerms::length, 1) == int64_t{ p.w_length });
   CHECK(only(&CostTerms::transit_bends, 1) == int64_t{ p.w_transit_bends });
   CHECK(only(&CostTerms::whitespace, 1) == int64_t{ p.w_whitespace });
+  CHECK(only(&CostTerms::inside_len, 1) == int64_t{ p.w_inside_len });
+  CHECK(only(&CostTerms::jogs, 1) == int64_t{ p.w_jogs });
+  CHECK(only(&CostTerms::start_offset, 1) == int64_t{ p.w_start_offset });
+  CHECK(only(&CostTerms::bar_caps, 1) == int64_t{ p.w_bar_caps });
 
   // One em, or one em squared, costs one unit; one grid unit more costs two.
   CHECK(only(&CostTerms::corridor, em) == int64_t{ p.w_corridor });
@@ -1422,6 +1907,8 @@ TEST_CASE("cost: every Tier-2 term is scored in the unit the profile names it") 
   CHECK(only(&CostTerms::length, em + 1) == (2 * int64_t{ p.w_length }));
   CHECK(only(&CostTerms::area, em * em) == int64_t{ p.w_area });
   CHECK(only(&CostTerms::area, (em * em) + 1) == (2 * int64_t{ p.w_area }));
+  CHECK(only(&CostTerms::canvas, em * em) == int64_t{ p.w_canvas });
+  CHECK(only(&CostTerms::canvas, (em * em) + 1) == (2 * int64_t{ p.w_canvas }));
   // The shipped `w_whitespace` is 0; these checks price it at 3.
   scav_profile priced{ p };
   priced.w_whitespace = 3;
@@ -1451,8 +1938,8 @@ TEST_CASE("cost: the shipped weights sum a hand-built term vector") {
   t.adjacency = 2;
   t.label = 4;
   t.label_near = 300;  // 2
-  t.aspect = 500;      // 3
   t.area = 100000;     // 3 em squared
+  t.canvas = 200000;   // 6 em squared
   t.length = 2000;     // 11
   t.transit_bends = 2;
   t.whitespace = 40000;  // 2 em squared
@@ -1460,8 +1947,8 @@ TEST_CASE("cost: the shipped weights sum a hand-built term vector") {
         ((int64_t{ p.w_bends } * 3) + (int64_t{ p.w_corridor } * 3) +
          (int64_t{ p.w_crossings } * 5) + (int64_t{ p.w_excess_len } * 6) +
          (int64_t{ p.w_adjacency } * 2) + (int64_t{ p.w_label } * 4) +
-         (int64_t{ p.w_label_near } * 2) + (int64_t{ p.w_aspect } * 3) +
-         (int64_t{ p.w_area } * 3) + (int64_t{ p.w_length } * 11) +
+         (int64_t{ p.w_label_near } * 2) + (int64_t{ p.w_area } * 3) +
+         (int64_t{ p.w_canvas } * 6) + (int64_t{ p.w_length } * 11) +
          (int64_t{ p.w_transit_bends } * 2) + (int64_t{ p.w_whitespace } * 2)));
   CHECK(cost_of(t, p).t2 == 7473 + (int64_t{ p.w_length } * 11) +
                                 (int64_t{ p.w_transit_bends } * 2) +
@@ -1478,14 +1965,14 @@ TEST_CASE("cost: an em of one grid unit leaves every length where it stood") {
   t.corridor = 400;
   t.excess_len = 1000;
   t.label_near = 300;
-  t.aspect = 500;
   t.area = 100000;
+  t.canvas = 500;
   t.length = 2000;
   t.whitespace = 40000;
   CHECK(cost_of(t, p).t2 ==
         ((int64_t{ p.w_corridor } * 400) + (int64_t{ p.w_excess_len } * 1000) +
-         (int64_t{ p.w_label_near } * 300) + (int64_t{ p.w_aspect } * 500) +
-         (int64_t{ p.w_area } * 100000) + (int64_t{ p.w_length } * 2000) +
+         (int64_t{ p.w_label_near } * 300) + (int64_t{ p.w_area } * 100000) +
+         (int64_t{ p.w_canvas } * 500) + (int64_t{ p.w_length } * 2000) +
          (int64_t{ p.w_whitespace } * 40000)));
 }
 
@@ -1691,8 +2178,8 @@ TEST_CASE("cost: a chart with no geometry columns scores as nothing") {
   CHECK(t.adjacency == 0);
   CHECK(t.label == 0);
   CHECK(t.label_near == 0);
-  CHECK(t.aspect == 0);
   CHECK(t.area == 0);
+  CHECK(t.canvas == 0);
   CHECK(t.through_box == 0);
   CHECK(t.box_overlap == 0);
   CHECK(cost_of(t, profile()).t2 == 0);
@@ -1756,8 +2243,8 @@ TEST_CASE("cost: a chart that was never laid out scores nothing") {
   CHECK(unlaid.adjacency == 0);
   CHECK(unlaid.label == 0);
   CHECK(unlaid.label_near == 0);
-  CHECK(unlaid.aspect == 0);
   CHECK(unlaid.area == 0);
+  CHECK(unlaid.canvas == 0);
   CHECK(unlaid.through_box == 0);
   CHECK(unlaid.box_overlap == 0);
   CHECK(cost_of(unlaid, profile()).t2 == 0);
@@ -1769,7 +2256,7 @@ TEST_CASE("cost: a chart that was never laid out scores nothing") {
   z.chart = { .x = 0, .y = 0, .w = 400, .h = 40 };
   CostTerms const routeless{ cost_terms(c, decompose(c), z, {}, {}, profile()) };
   CHECK(routeless.area == 0);
-  CHECK(routeless.aspect == 0);
+  CHECK(routeless.canvas == 0);
   CHECK(routeless.box_overlap == 0);
   CHECK(cost_of(routeless, profile()).t2 == 0);
 
@@ -1808,7 +2295,7 @@ TEST_CASE("cost: a route reaching past the points scores nothing") {
   CostTerms const past{ cost_terms(c, decompose(c), z, r, {}, profile()) };
   CHECK(past.bends == 0);
   CHECK(past.area == 0);
-  CHECK(past.aspect == 0);
+  CHECK(past.canvas == 0);
   CHECK(cost_of(past, profile()).t2 == 0);
 
   // With the correct span, the route scores normally.
@@ -1820,29 +2307,63 @@ TEST_CASE("cost: a route reaching past the points scores nothing") {
   CHECK(t.through_box == 0);
   CHECK(t.box_overlap == 0);
   CHECK(t.area == 400LL * 40);
-  CHECK(t.aspect == ((400LL * 10) - (40LL * 16)));
+  CHECK(t.canvas == 400LL * 200);
 }
 
-TEST_CASE("cost: a chart already at the desired ratio pays no aspect") {
+TEST_CASE("cost: area and canvas hold what is drawn, not the chart rect") {
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
-  build_state(c, root, "A", StateKind::Normal, {});
-  scav_profile const p{ profile() };
-
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
+  build_trans(c, a, b, TransKind::Default, {});
   SizedLayout z{ blank(c) };
-  z.chart = { .x = 0, .y = 0, .w = 16 * 40, .h = 10 * 40 };
-  CostTerms const fitting{ cost_terms(c, decompose(c), z, {}, {}, p) };
-  CHECK(fitting.aspect == 0);
-  CHECK(fitting.area == ((16LL * 40) * (10LL * 40)));
+  z.state[a.v] = { .x = 100, .y = 100, .w = 100, .h = 100 };
+  z.state[b.v] = { .x = 300, .y = 100, .w = 100, .h = 100 };
+  z.chart = { .x = 0, .y = 0, .w = 1000, .h = 1000 };  // room nothing is drawn in
+  Routes r{ routes_of(c, { { { .x = 200, .y = 150 }, { .x = 300, .y = 150 } } }) };
+  // 300 by 100 drawn, wider than 2:1: the canvas is 300 by 150.
+  CostTerms t{ cost_terms(c, decompose(c), z, r, {}, profile()) };
+  CHECK(t.area == 300LL * 100);
+  CHECK(t.canvas == 300LL * 150);
 
-  // One grid unit wider adds `dar_den` to `aspect`; aspect converts to ems and area to
-  // ems squared before weighting.
-  z.chart.w += 1;
-  CostTerms const off{ cost_terms(c, decompose(c), z, {}, {}, p) };
-  CHECK(off.aspect == p.dar_den);
-  int64_t const em{ p.font_size_grid };
-  CHECK(cost_of(off, p).t2 == ((int64_t{ p.w_aspect } * ceil_div(off.aspect, em)) +
-                               (int64_t{ p.w_area } * ceil_div(off.area, em * em))));
+  // A route dipping below the boxes extends both to 300 by 300.
+  r = routes_of(c,
+                { { { .x = 150, .y = 200 },
+                    { .x = 150, .y = 400 },
+                    { .x = 350, .y = 400 },
+                    { .x = 350, .y = 200 } } });
+  t = cost_terms(c, decompose(c), z, r, {}, profile());
+  CHECK(t.area == 300LL * 300);
+  CHECK(t.canvas == 300LL * 300);
+
+  // A label above them extends the box to 300 by 400, taller than wide: a 400 square.
+  r.placed = { { .x = 200, .y = 0, .w = 50, .h = 20 } };
+  t = cost_terms(c, decompose(c), z, r, {}, profile());
+  CHECK(t.area == 300LL * 400);
+  CHECK(t.canvas == 400LL * 400);
+
+  // A dead state is not drawn.
+  c.states[b.v].live = 0;
+  t = cost_terms(c, decompose(c), z, routes_of(c, { {} }), {}, profile());
+  CHECK(t.area == 100LL * 100);
+  CHECK(t.canvas == 100LL * 100);
+}
+
+TEST_CASE("cost: the canvas is the drawn box widened to square or heightened to 2:1") {
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  SizedLayout z{ blank(c) };
+  auto const canvas = [&](int32_t w, int32_t h) {
+    z.state[a.v] = { .x = 0, .y = 0, .w = w, .h = h };
+    return cost_terms(c, decompose(c), z, routes_of(c, {}), {}, profile()).canvas;
+  };
+  CHECK(canvas(200, 200) == 200LL * 200);
+  CHECK(canvas(300, 200) == 300LL * 200);
+  CHECK(canvas(400, 200) == 400LL * 200);
+  CHECK(canvas(500, 200) == 500LL * 250);  // as if 250 tall
+  CHECK(canvas(200, 300) == 300LL * 300);  // as if 300 wide
+  CHECK(canvas(201, 100) == (201LL * 201) / 2);
 }
 
 namespace {
@@ -1907,11 +2428,6 @@ TEST_CASE("cost: whitespace is a composite's hole less its children's rects") {
   k.c.submachines[k.inner.v].live = 0;
   CHECK(composite_terms(k, tight, p).whitespace == 0);
   k.c.submachines[k.inner.v].live = 1;
-
-  // Whitespace is capped at the chart's area.
-  SizedLayout small{ tight };
-  small.chart = { .x = 0, .y = 0, .w = 10, .h = 10 };
-  CHECK(composite_terms(k, small, p).whitespace == 100);
 }
 
 TEST_CASE("cost: a padded composite costs more than the same composite tight") {
@@ -1919,12 +2435,12 @@ TEST_CASE("cost: a padded composite costs more than the same composite tight") {
   scav_profile p{ profile() };
   REQUIRE(p.font_size_grid == 192);  // the ceilings below divide by this em
   p.w_whitespace = 1;
+  p.w_area = 0;  // the padding grows the drawn box
   CostTerms const tight{ composite_terms(k, composite_sizing(k, 240, 130), p) };
   CostTerms const padded{ composite_terms(k, composite_sizing(k, 440, 330), p) };
   CHECK(padded.whitespace > tight.whitespace);
-  REQUIRE(padded.area == tight.area);
-  REQUIRE(padded.aspect == tight.aspect);
-  // Same chart rect and route: the difference is whitespace, 1 em squared against 3.
+  REQUIRE(padded.canvas == tight.canvas);  // both wider than 2:1 with Leaf
+  // Same canvas and route: the difference is whitespace, 1 em squared against 3.
   CHECK(cost_of(tight, p).t2 < cost_of(padded, p).t2);
   CHECK((cost_of(padded, p).t2 - cost_of(tight, p).t2) == 2);
 }
@@ -2377,6 +2893,52 @@ TEST_CASE("cost: a transition whose route vanished is a Tier 0 violation") {
   CHECK(cost_terms(c, decompose(c), z, empty, {}, p).vanished == 1);
 }
 
+TEST_CASE("cost: a route whose points all coincide is a Tier 0 violation") {
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
+  build_trans(c, a, b, TransKind::Default, {});
+  build_trans(c, b, a, TransKind::Default, {});
+
+  SizedLayout z{ blank(c) };
+  z.state[a.v] = { .x = 0, .y = 0, .w = 100, .h = 40 };
+  z.state[b.v] = { .x = 300, .y = 0, .w = 100, .h = 40 };
+  z.chart = { .x = 0, .y = 0, .w = 400, .h = 40 };
+  scav_profile const p{ profile() };
+  PodVector<scav_point> const drawn{ { .x = 300, .y = 30 }, { .x = 100, .y = 30 } };
+
+  // Two points on A's border, then three.
+  for (uint32_t const n : { 2U, 3U }) {
+    CAPTURE(n);
+    PodVector<scav_point> const point(n, { .x = 100, .y = 10 });
+    CostTerms const t{
+      cost_terms(c, decompose(c), z, routes_of(c, { point, drawn }), {}, p)
+    };
+    CHECK(t.vanished == 1);
+    CHECK(cost_of(t, p).t0_violations == 1);
+  }
+}
+
+TEST_CASE("cost: a start dot whose arrow has zero length is a Tier 0 violation") {
+  // The dot flush against A, its arrow one point on the face they share.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const start{ build_state(c, root, {}, StateKind::Initial, {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  build_trans(c, start, a, TransKind::Default, {});
+
+  SizedLayout z{ blank(c) };
+  z.state[start.v] = { .x = 0, .y = 100, .w = 224, .h = 224 };
+  z.state[a.v] = { .x = 224, .y = 0, .w = 896, .h = 640 };
+  z.chart = { .x = 0, .y = 0, .w = 1120, .h = 640 };
+  scav_profile const p{ profile() };
+  Routes const r{ routes_of(c, { { { .x = 224, .y = 212 }, { .x = 224, .y = 212 } } }) };
+  CostTerms const t{ cost_terms(c, decompose(c), z, r, {}, p) };
+  CHECK(t.vanished == 1);
+  CHECK(cost_of(t, p).t0_violations == 1);
+}
+
 namespace {
 
 // Every term by brute force over every pair, the oracle for the indexed scorer. Of
@@ -2784,9 +3346,49 @@ CostTerms terms(Chart const &c,
                 scav_profile const &p) {
   CostTerms t;
   if (!geometry_complete(c, z, r)) { return t; }
-  t.aspect = (Wide{ z.chart.w } * p.dar_den) - (Wide{ z.chart.h } * p.dar_num);
-  if (t.aspect < 0) { t.aspect = -t.aspect; }
-  t.area = Wide{ z.chart.w } * z.chart.h;
+  // The box of the live states, every route point and every placed box.
+  std::vector<scav_rect> marks;
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if (c.states[st].live != 0) { marks.push_back(z.state[st]); }
+  }
+  for (scav_span const &span : r.route) {
+    for (uint32_t k = 0; k < span.len; ++k) {
+      scav_point const at{ r.points[span.off + k] };
+      marks.push_back({ .x = at.x, .y = at.y, .w = 0, .h = 0 });
+    }
+  }
+  for (scav_rect const &box : r.placed) { marks.push_back(box); }
+  if (!marks.empty()) {
+    Wide x0{ marks[0].x };
+    Wide y0{ marks[0].y };
+    Wide x1{ x0 };
+    Wide y1{ y0 };
+    for (scav_rect const &box : marks) {
+      x0 = imin(x0, Wide{ box.x });
+      y0 = imin(y0, Wide{ box.y });
+      x1 = imax(x1, Wide{ box.x } + box.w);
+      y1 = imax(y1, Wide{ box.y } + box.h);
+    }
+    Wide const w{ x1 - x0 };
+    Wide const h{ y1 - y0 };
+    t.area = w * h;
+    // As if square when taller than wide, as if 2:1 when wider than that.
+    t.canvas = w * h;
+    if (h > w) {
+      t.canvas = h * h;
+    } else if (w > (2 * h)) {
+      t.canvas = (w * w) / 2;
+    }
+    // The chart's first start dot from the box's top-left.
+    for (uint32_t st = 0; st < c.states.size(); ++st) {
+      State const &dot{ c.states[st] };
+      if ((dot.live != 0) && (dot.kind == StateKind::Initial) &&
+          (dot.parent.v == c.root_submachine.v)) {
+        t.start_offset = (Wide{ z.state[st].x } - x0) + (Wide{ z.state[st].y } - y0);
+        break;
+      }
+    }
+  }
 
   // Each live state's rect charged to its region's owner by the parent link; a composite
   // is a live owner of a live region.
@@ -2812,7 +3414,6 @@ CostTerms terms(Chart const &c,
     Wide const hole{ Wide{ b.w } * imax(bottom - top, Wide{ 0 }) };
     t.whitespace += imax(hole - held[st], Wide{ 0 });
   }
-  t.whitespace = imin(t.whitespace, t.area);
 
   PodVector<Piece> pieces;
   PodVector<uint32_t> crossings_of(c.transitions.size(), 0);
@@ -2836,6 +3437,22 @@ CostTerms terms(Chart const &c,
         if (((in % 2) == 1) && (out == (8 - in))) { ++t.retrace; }
       }
     }
+    // Each bend's vertex, entry and exit; neighbours under an em apart that leave as
+    // entered.
+    std::vector<std::array<uint32_t, 3>> turns;
+    for (uint32_t k = 1; (k + 1) < route.len; ++k) {
+      uint32_t const in{ direction(r.points[route.off + k - 1], r.points[route.off + k]) };
+      uint32_t const out{ direction(r.points[route.off + k],
+                                    r.points[route.off + k + 1]) };
+      if (in != out) { turns.push_back({ k, in, out }); }
+    }
+    for (size_t i = 1; i < turns.size(); ++i) {
+      Wide const step{ length_of(r.points[route.off + turns[i - 1][0]],
+                                 r.points[route.off + turns[i][0]]) };
+      if ((turns[i][2] == turns[i - 1][1]) && (step > 0) && (step < p.font_size_grid)) {
+        ++t.jogs;
+      }
+    }
     for (uint32_t i = 0; (i + 1) < route.len; ++i) {
       for (uint32_t j = i + 2; (j + 1) < route.len; ++j) {
         if (crosses(r.points[route.off + i],
@@ -2848,8 +3465,13 @@ CostTerms terms(Chart const &c,
     }
   }
   for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
+    scav_span const route{ r.route[tr] };
+    Wide drawn{ 0 };  // the route's total length
+    for (uint32_t k = 0; (k + 1) < route.len; ++k) {
+      drawn += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
+    }
     if ((tr < g.trans_segments.size()) && (g.trans_segments[tr].len != 0) &&
-        (r.route[tr].len < 2)) {
+        (drawn == 0)) {
       ++t.vanished;
     }
   }
@@ -2866,6 +3488,11 @@ CostTerms terms(Chart const &c,
       actual += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
     }
     t.length += actual;
+    if (tr < g.trans_segments.size()) {
+      Wide const borders{ imax(Wide{ g.trans_segments[tr].len } - 1, Wide{ 0 }) };
+      t.length += actual * borders;
+      t.crossings += crossings_of[tr] * borders;
+    }
     Wide boxes{ 0 };
     for (uint32_t i = 0; i < s.n_path_box; ++i) {
       if (s.path_box[i].subject == tr) { boxes += s.path_box[i].w; }
@@ -3006,25 +3633,72 @@ CostTerms terms(Chart const &c,
       ++t.loop_unanchored;
     }
   }
+  // Per bar, each way of giving its faces a direction, long faces opposite: the fewest
+  // ends against their face's.
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if ((c.states[st].kind != StateKind::Fork) && (c.states[st].kind != StateKind::Join)) {
+      continue;
+    }
+    scav_rect const box{ z.state[st] };
+    PodVector<std::array<uint32_t, 2>> ends;  // face, 1 inbound
+    for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
+      scav_span const route{ r.route[tr] };
+      if (route.len < 2) { continue; }
+      for (uint32_t in = 0; in < 2; ++in) {
+        StateId const end{ (in == 0) ? c.transitions[tr].src : c.transitions[tr].dst };
+        if (end.v != st) { continue; }
+        scav_point const at{ r.points[route.off + ((in == 0) ? 0 : (route.len - 1))] };
+        scav_point const to{ r.points[route.off + ((in == 0) ? 1 : (route.len - 2))] };
+        bool const lr{ ((at.x == box.x) || (at.x == box.x + box.w)) && (at.y >= box.y) &&
+                       (at.y <= box.y + box.h) };
+        bool const tb{ ((at.y == box.y) || (at.y == box.y + box.h)) && (at.x >= box.x) &&
+                       (at.x <= box.x + box.w) };
+        if (lr && (!tb || (to.y == at.y))) {
+          ends.push_back({ (at.x == box.x) ? 0U : 1U, in });
+        } else if (tb) {
+          ends.push_back({ (at.y == box.y) ? 2U : 3U, in });
+        }
+      }
+    }
+    uint32_t const lead{ (box.w < box.h) ? 0U : 2U };  // the first long face
+    for (std::array<uint32_t, 2> const &e : ends) {
+      t.bar_caps += ((e[0] != lead) && (e[0] != (lead + 1))) ? 1 : 0;
+    }
+    int32_t best{ -1 };
+    for (uint32_t way = 0; way < 8; ++way) {
+      std::array<uint32_t, 4> owner{};  // the direction each face takes
+      owner[lead] = way & 1U;
+      owner[lead + 1] = 1U - (way & 1U);
+      owner[2 - lead] = (way >> 1U) & 1U;
+      owner[3 - lead] = (way >> 2U) & 1U;
+      int32_t off{ 0 };
+      for (std::array<uint32_t, 2> const &e : ends) {
+        off += (owner[e[0]] != e[1]) ? 1 : 0;
+      }
+      best = (best < 0) ? off : imin(best, off);
+    }
+    t.bar_side += best;
+  }
   return t;
 }
 
 }  // namespace reference
 
-constexpr uint32_t TERMS{ 19 };
+constexpr uint32_t TERMS{ 22 };
 
 std::array<int64_t, TERMS> terms_of(CostTerms const &t) {
-  return { t.bends,    t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
-           t.label,    t.label_near,    t.aspect,         t.area,        t.crowding,
-           t.length,   t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
-           t.vanished, t.flush,         t.through_region, t.label_far };
+  return { t.bends,        t.corridor,      t.crossings,      t.excess_len,  t.adjacency,
+           t.label,        t.label_near,    t.area,           t.canvas,      t.crowding,
+           t.length,       t.transit_bends, t.whitespace,     t.through_box, t.box_overlap,
+           t.vanished,     t.flush,         t.through_region, t.label_far,   t.jogs,
+           t.start_offset, t.bar_caps };
 }
 
 constexpr std::array<char const *, TERMS> TERM_NAMES{
-  "bends",    "corridor",      "crossings",      "excess_len",  "adjacency",
-  "label",    "label_near",    "aspect",         "area",        "crowding",
-  "length",   "transit_bends", "whitespace",     "through_box", "box_overlap",
-  "vanished", "flush",         "through_region", "label_far"
+  "bends",      "corridor",    "crossings",    "excess_len", "adjacency", "label",
+  "label_near", "area",        "canvas",       "crowding",   "length",    "transit_bends",
+  "whitespace", "through_box", "box_overlap",  "vanished",   "flush",     "through_region",
+  "label_far",  "jogs",        "start_offset", "bar_caps"
 };
 
 // The first term the two disagree on, or empty.
@@ -3040,6 +3714,7 @@ std::string first_difference(CostTerms const &got, CostTerms const &want) {
   if (got.label_over_box != want.label_over_box) { return "label_over_box"; }
   if (got.label_over_route != want.label_over_route) { return "label_over_route"; }
   if (got.loop_unanchored != want.loop_unanchored) { return "loop_unanchored"; }
+  if (got.bar_side != want.bar_side) { return "bar_side"; }
   return {};
 }
 
@@ -3162,6 +3837,32 @@ Candidate random_candidate(Chart const &c, Lattice &r) {
           lines[t].push_back(into[into.size() - 1]);
         }
       }
+    }
+  }
+  // Each route end at a fork or join moved to the nearest point of its bar's border.
+  auto const onto_border = [](scav_point at, scav_rect const &b) {
+    scav_point const in{ .x = imin(imax(at.x, b.x), b.x + b.w),
+                         .y = imin(imax(at.y, b.y), b.y + b.h) };
+    std::array<int32_t, 4> const gap{ in.x - b.x,
+                                      (b.x + b.w) - in.x,
+                                      in.y - b.y,
+                                      (b.y + b.h) - in.y };
+    uint32_t const face{ static_cast<uint32_t>(std::ranges::min_element(gap) -
+                                               gap.begin()) };
+    std::array<scav_point, 4> const to{ { { .x = b.x, .y = in.y },
+                                          { .x = b.x + b.w, .y = in.y },
+                                          { .x = in.x, .y = b.y },
+                                          { .x = in.x, .y = b.y + b.h } } };
+    return to[face];
+  };
+  for (uint32_t t = 0; t < lines.size(); ++t) {
+    if (lines[t].size() < 2) { continue; }
+    for (uint32_t end = 0; end < 2; ++end) {
+      StateId const st{ (end == 0) ? c.transitions[t].src : c.transitions[t].dst };
+      StateKind const kind{ c.states[st.v].kind };
+      if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+      scav_point &at{ (end == 0) ? lines[t].front() : lines[t].back() };
+      at = onto_border(at, z.state[st.v]);
     }
   }
   out.r = routes_of(c, lines);
@@ -3444,12 +4145,6 @@ TEST_CASE("cost: a stop ends the count once the Tier 2 terms but the labels' rea
   CostTerms const all{ cost_terms(ctx, c, g, z, r, {}, p, nullptr, nullptr, &high) };
   CHECK_FALSE(high.stopped);
   CHECK(first_difference(all, whole).empty());
-
-  // Without aspect the same stop is not reached.
-  REQUIRE(whole.aspect > 0);
-  CostStop flat{ .t2 = t2, .aspect = false };
-  (void)cost_terms(ctx, c, g, z, r, {}, p, nullptr, nullptr, &flat);
-  CHECK_FALSE(flat.stopped);
 }
 
 TEST_CASE("cost: a context built once scores every candidate as one built for it") {
@@ -3621,6 +4316,7 @@ TEST_CASE("cost bound: area, length and bends of two boxes, and a named face") {
 
   CostTerms const t{ cost_bound(two.c, two.g, two.bends, two.z, {}, p, clear, ANY_FACE) };
   CHECK(t.area == 400LL * 1000);
+  CHECK(t.canvas == 1000LL * 1000);  // taller than wide: a square
   CHECK(t.length == 200 + 200);
   CHECK(t.bends == 1);
   CHECK(cost_of(t, p).t0_violations == 0);
@@ -3634,6 +4330,27 @@ TEST_CASE("cost bound: area, length and bends of two boxes, and a named face") {
 
   // Leaving A by its left face, away from B, turns twice.
   CHECK(two.turns(ANY_FACE, { face_word(0, 0, 0) }) == 2);
+}
+
+TEST_CASE("cost bound: a route's gap counts once more per border it crosses") {
+  // Src -> Dst and Dst -> Src cross two borders over a 300 by 40 gap; Src -> Arm none
+  // over 100.
+  Transit const k{ transit_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  std::vector<PodVector<uint32_t>> const bends(g.segments.size());
+  scav_profile const p{ profile() };
+  CostTerms const t{ cost_bound(k.c, g, bends, k.z, {}, p, route_clearance(p), ANY_FACE) };
+  CHECK(t.length == (2 * (340 * (1 + 2))) + 100);
+}
+
+TEST_CASE(
+    "cost bound: the start dot's distance from the states' top-left bounds its cost") {
+  Starts const k{ starts_chart() };
+  SplitGraph const g{ decompose(k.c) };
+  std::vector<PodVector<uint32_t>> const bends(g.segments.size());
+  scav_profile const p{ profile() };
+  CostTerms const t{ cost_bound(k.c, g, bends, k.z, {}, p, route_clearance(p), ANY_FACE) };
+  CHECK(t.start_offset == (800 + 400));
 }
 
 TEST_CASE("cost bound: an unnamed end is seated on the face its aim escapes by") {

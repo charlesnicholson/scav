@@ -14,7 +14,7 @@ constexpr int32_t PT{ 16 };  // grid units are 1/16 pt
 
 constexpr scav_profile READABLE{
   .profile_id = 2,
-  .profile_version = 21,
+  .profile_version = 28,
   .pad = 8 * PT,
   .rank_sep = 36 * PT,
   .node_sep = 18 * PT,
@@ -53,14 +53,18 @@ constexpr scav_profile READABLE{
   .w_adjacency = 16,
   .w_label = 768,
   .w_label_near = 48,
-  .w_aspect = 2,
   .w_area = 1,
+  .w_canvas = 1,
   .w_crowding = 512,
   .w_length = 8,
   .w_transit_bends = 768,
   .w_whitespace = 0,
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
+  .w_inside_len = 16,
+  .w_jogs = 768,
+  .w_start_offset = 12,
+  .w_bar_caps = 256,
   .portfolio_k = 1024,
   .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
@@ -74,12 +78,13 @@ constexpr scav_profile READABLE{
   .sweep_count = 8,
   .spacing_inflation_cap = 8,
   .spacing_inflation_increment = 2 * PT,
+  .lane_reclaim = 1,
 };
 
 // Tighter spacing and smaller type than READABLE.
 constexpr scav_profile COMPACT{
   .profile_id = 1,
-  .profile_version = 21,
+  .profile_version = 28,
   .pad = 4 * PT,
   .rank_sep = 22 * PT,
   .node_sep = 11 * PT,
@@ -116,14 +121,18 @@ constexpr scav_profile COMPACT{
   .w_adjacency = 16,
   .w_label = 768,
   .w_label_near = 48,
-  .w_aspect = 2,
   .w_area = 1,
+  .w_canvas = 1,
   .w_crowding = 512,
   .w_length = 8,
   .w_transit_bends = 768,
   .w_whitespace = 0,
   .w_backward_starts = 128,
   .w_leaf_aspect = 64,
+  .w_inside_len = 16,
+  .w_jogs = 768,
+  .w_start_offset = 12,
+  .w_bar_caps = 256,
   .portfolio_k = 1024,
   .portfolio_m = 1,  // the fast schedule
   .search_cull = 1,
@@ -137,6 +146,7 @@ constexpr scav_profile COMPACT{
   .sweep_count = 8,
   .spacing_inflation_cap = 8,
   .spacing_inflation_increment = 2 * PT,
+  .lane_reclaim = 1,
 };
 
 bool in_range(int32_t v, int32_t lo, int32_t hi) { return (v >= lo) && (v <= hi); }
@@ -224,13 +234,15 @@ bool profile_validate(scav_profile const &p) {
            in_range(p.w_corridor, 0, 1024) && in_range(p.w_crossings, 0, 1024) &&
            in_range(p.w_excess_len, 0, 1024) && in_range(p.w_adjacency, 0, 1024) &&
            in_range(p.w_label, 0, 1024) && in_range(p.w_label_near, 0, 1024) &&
-           in_range(p.w_aspect, 0, 1024) && in_range(p.w_area, 0, 1024) &&
+           in_range(p.w_area, 0, 1024) && in_range(p.w_canvas, 0, 1024) &&
            in_range(p.w_crowding, 0, 1024) && in_range(p.w_length, 0, 1024) &&
            in_range(p.w_transit_bends, 0, 1024) && in_range(p.w_whitespace, 0, 1024) &&
            in_range(p.w_backward_starts, 0, 1024) && in_range(p.w_leaf_aspect, 0, 1024) &&
+           in_range(p.w_inside_len, 0, 1024) && in_range(p.w_jogs, 0, 1024) &&
+           in_range(p.w_start_offset, 0, 1024) && in_range(p.w_bar_caps, 0, 1024) &&
            in_range(p.portfolio_k, 0, 1 << 20) &&
            in_range(p.portfolio_m, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
-           in_range(p.search_cull, 0, 1) &&
+           in_range(p.search_cull, 0, 1) && in_range(p.lane_reclaim, 0, 1) &&
            in_range(p.kick_rows, 1, static_cast<int32_t>(LAYOUT_SEARCH_ROWS)) &&
            in_range(p.refold_pass, 0, 1) && in_range(p.candidate_list, 0, 1000) &&
            in_range(p.kick_outward, 0, 1) && in_range(p.kick_rounds, 0, 1 << 20) &&

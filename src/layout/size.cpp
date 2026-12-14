@@ -144,11 +144,17 @@ std::array<Wide, 2> box_extent(scav_box_space const &b,
                ring };
 }
 
+// A component's face in `place_sub`: a side 0..3, or one of these.
+constexpr uint8_t UNHELD{ 4 };  // no edge read yet
+constexpr uint8_t MIXED{ 5 };   // an edge with no boundary end, or two faces
+
 // A pseudostate the seating pass moved, levelled or declined.
 struct Seated {
   uint32_t state;
   SeatHow how;
+  SeatAt at;
 };
+static_assert(sizeof(Seated) == 8);
 
 // One component laid out at one wrap width, packed or stacked.
 struct Shape {
@@ -162,6 +168,7 @@ struct Shape {
   PodVector<TracePiece> packed;
   PodVector<TraceGap> lanes;
   PodVector<TraceCarry> carried;
+  PodVector<LaneRoom> rooms;  // `anchor` indexes the component's nodes
   // Some piece sits off the first piece's row, or not right of the one before.
   bool wraps{ false };
   // Every edge between stacked pieces joins two states without submachines.
@@ -181,6 +188,7 @@ struct Shape {
     packed.clear();
     lanes.clear();
     carried.clear();
+    rooms.clear();
     wraps = false;
     drawable = true;
   }
@@ -219,6 +227,9 @@ static_assert(sizeof(PortOffset) == 8);
 struct SizeScratch {
   // The pass, and the states it sizes.
   PodVector<scav_point> sub_local;
+  PodVector<uint8_t> node_held;      // per order node, its component's face in `place_sub`
+  PodVector<uint32_t> placed_order;  // frames in the descent's order, for the trace
+  PodVector<Wide> blocked;           // `slide_component`'s blocked starts, as open pairs
   PodVector<int32_t> seg_label_h, seg_label_w;
   PodVector<uint32_t> port_seg;
   PodVector<PortOffset> port_offsets;  // per port, `Sizer::offset_of`
@@ -255,15 +266,22 @@ struct SizeScratch {
   PodVector<uint32_t> piece_of, ride_edge;
   PodVector<scav_rect> pieces;
   Packing packed, row, placed;  // a frame's pieces, `pack_best`'s other, a frame's boxes
+  // Per component of a frame: its face, whether it moved, its rect in `ordered`, and its
+  // origin as packed.
+  PodVector<uint8_t> held, moved;
+  PodVector<uint32_t> slot;
+  PodVector<scav_rect> ordered;
+  PodVector<PackFace> faces;  // parallel to `ordered`
+  PodVector<scav_point> origin;
   Shape best, folded, stacked;
   // One chunk.
   CoordGraph cg;
   std::vector<PodVector<uint32_t>> spare_layers;  // the layers a smaller chunk dropped
-  PodVector<uint32_t> chunk_index, chunk_nodes, arrivals, nearest;
+  PodVector<uint32_t> chunk_index, chunk_nodes, arrivals, nearest, farthest;
   PodVector<int32_t> seat_at, enter_at, centre;
   PodVector<uint8_t> apart, open, left;
   PodVector<uint32_t> mate, turning, turned_by, seat_to, fan;
-  PodVector<Wide> layer_x, kept_w;
+  PodVector<Wide> layer_x, kept_w, lane_room;
 };
 
 SizeScratch &size_scratch() {
@@ -366,6 +384,13 @@ struct Sizer {
     return (o.nodes[node].kind == OrderKind::Boundary) &&
            (cross_of(o.nodes[node].subject) != 0);
   }
+  // The face 0..3, as `TracePort::side`, boundary node `node` sits on: its cross border,
+  // else the leading rank border for a source and the trailing one for a sink.
+  [[nodiscard]] uint8_t side_of(uint32_t node, bool down, uint32_t out_deg) const {
+    uint32_t const cross{ cross_of(o.nodes[node].subject) };
+    if (cross != 0) { return static_cast<uint8_t>((down ? 0U : 2U) + cross - 1U); }
+    return static_cast<uint8_t>((down ? 2U : 0U) + ((out_deg != 0) ? 0U : 1U));
+  }
   [[nodiscard]] scav_extent room_of(uint32_t state) const {
     return (state < loop_room.size()) ? loop_room[state] : scav_extent{};
   }
@@ -416,6 +441,7 @@ struct Sizer {
   [[nodiscard]] uint32_t connected_components(Span span, Span espan);
   void count_turns(ChunkView const &v);
   void step_layers(ChunkView const &v, PodVector<TraceGap> &lanes);
+  void record_lane_rooms(ChunkView const &v, Shape &shape) const;
   void glue_layers(Span span,
                    Span espan,
                    PodVector<uint32_t> const &local_rank,
@@ -438,6 +464,14 @@ struct Sizer {
                                        Shape &shape,
                                        uint32_t chunk,
                                        Wide chunk_w) const;
+  // Sets the chunk's `seat_at`, `enter_at` and `apart`: an initial before all or after
+  // all of its target's other box arrivals sits beside them, the edges `half` off centre.
+  void seat_aside(Span span,
+                  Span espan,
+                  PodVector<uint32_t> const &nodes,
+                  PodVector<uint32_t> const &index,
+                  PodVector<uint32_t> const &local_rank,
+                  bool down);
   void lay_out_sub(uint32_t m);
   void place_sub(uint32_t m,
                  bool down,
@@ -448,6 +482,9 @@ struct Sizer {
   void level_rank_ports(uint32_t m, bool down);
   void size_sub(uint32_t m);
   void size_state(uint32_t i);
+  void shift_state(uint32_t i, scav_point by);
+  void slide_component(uint32_t m, uint32_t id);
+  void slide_held();
 };
 
 // Where `seg` meets `state`, across the ranks from its centre: its port's boundary node,
@@ -842,10 +879,13 @@ void Sizer::step_layers(ChunkView const &v, PodVector<TraceGap> &lanes) {
   };
   PodVector<Wide> &layer_x{ sc.layer_x };
   layer_x.assign(v.last - v.first, 0);
+  PodVector<Wide> &lane_room{ sc.lane_room };
+  lane_room.assign(v.last - v.first, 0);
   for (uint32_t r = v.first + 1; r < v.last; ++r) {
     Wide const before{ layer_x[r - v.first - 1] };
-    Wide x{ before + kept_w[r - v.first - 1] + sep_in(r - 1) +
-            imax(label_gap(r - 1), lanes_at(r - 1)) };
+    Wide const base{ before + kept_w[r - v.first - 1] + sep_in(r - 1) };
+    Wide x{ base + imax(label_gap(r - 1), lanes_at(r - 1)) };
+    Wide bare{ base + label_gap(r - 1) };  // the step without lanes
     for (uint32_t const i : v.cg.layers[r - v.first - 1]) {
       if ((seat_to[i] == INVALID) || (left[i] != 0) ||
           (v.local_rank[v.nodes[v.chunk_nodes[seat_to[i]]]] != r)) {
@@ -854,7 +894,9 @@ void Sizer::step_layers(ChunkView const &v, PodVector<TraceGap> &lanes) {
       Wide const past{ Wide{ p.rank_sep } + w_of(i) + (p.node_sep / 2) -
                        inset_of(v.chunk_nodes[seat_to[i]]) };
       for (uint32_t const q : v.cg.layers[r - v.first - 1]) {
-        if (in_way(i, q)) { x = imax(x, before + x_in_layer(q) + w_of(q) + past); }
+        if (!in_way(i, q)) { continue; }
+        x = imax(x, before + x_in_layer(q) + w_of(q) + past);
+        bare = imax(bare, before + x_in_layer(q) + w_of(q) + past);
       }
     }
     for (uint32_t const i : v.cg.layers[r - v.first]) {
@@ -866,10 +908,64 @@ void Sizer::step_layers(ChunkView const &v, PodVector<TraceGap> &lanes) {
       Wide const end{ before + inset_of(v.chunk_nodes[src]) + w_of(src) + p.rank_sep +
                       w_of(i) + (p.node_sep / 2) };
       for (uint32_t const q : v.cg.layers[r - v.first]) {
-        if (in_way(i, q)) { x = imax(x, end - x_in_layer(q)); }
+        if (!in_way(i, q)) { continue; }
+        x = imax(x, end - x_in_layer(q));
+        bare = imax(bare, end - x_in_layer(q));
       }
     }
     layer_x[r - v.first] = x;
+    lane_room[r - v.first - 1] = x - bare;
+  }
+}
+
+// Records each boundary of the chunk where lanes widened the step: the gap between the
+// layers' nodes along the ranks, from a node beside it that moves with the chunk.
+void Sizer::record_lane_rooms(ChunkView const &v, Shape &shape) const {
+  auto const along = [&](uint32_t st) {
+    return v.down ? out.state[st].h : out.state[st].w;
+  };
+  for (uint32_t r = v.first; (r + 1) < v.last; ++r) {
+    Wide const room{ sc.lane_room[r - v.first] };
+    if (room <= 0) { continue; }
+    // The trailing edge of layer `r` and the leading edge of layer `r + 1`, over nodes
+    // other than boundary nodes, which the frame places at its edges.
+    Wide lo{ -Wide{ COORD_MAX } };
+    Wide hi{ Wide{ COORD_MAX } };
+    uint32_t lo_at{ INVALID };
+    uint32_t hi_at{ INVALID };
+    for (uint32_t const q : v.cg.layers[r - v.first]) {
+      uint32_t const i{ v.chunk_nodes[q] };
+      OrderNode const &nd{ o.nodes[v.span.off + v.nodes[i]] };
+      if (nd.kind == OrderKind::Boundary) { continue; }
+      Wide const end{ Wide{ shape.at[i].x } +
+                      ((nd.kind == OrderKind::State) ? along(nd.subject) : 0) };
+      if (end > lo) {
+        lo = end;
+        lo_at = i;
+      }
+    }
+    for (uint32_t const q : v.cg.layers[r + 1 - v.first]) {
+      uint32_t const i{ v.chunk_nodes[q] };
+      if (o.nodes[v.span.off + v.nodes[i]].kind == OrderKind::Boundary) { continue; }
+      if (shape.at[i].x < hi) {
+        hi = shape.at[i].x;
+        hi_at = i;
+      }
+    }
+    Wide const step{ sc.layer_x[r + 1 - v.first] -
+                     (sc.layer_x[r - v.first] + sc.kept_w[r - v.first]) };
+    if ((lo_at == INVALID) && (hi_at == INVALID)) { continue; }
+    if (lo_at == INVALID) { lo = hi - step; }
+    if (hi_at == INVALID) { hi = lo + step; }
+    uint32_t const anchor{ (hi_at != INVALID) ? hi_at : lo_at };
+    Wide const from{ shape.at[anchor].x };
+    shape.rooms.push_back({ .frame = INVALID,
+                            .boundary = v.global_rank[r],
+                            .anchor = anchor,
+                            .lo = static_cast<int32_t>(lo - from),
+                            .hi = static_cast<int32_t>(hi - from),
+                            .room = static_cast<int32_t>(room),
+                            .down = 0 });
   }
 }
 
@@ -930,7 +1026,15 @@ void Sizer::seat_pseudostates(ChunkView const &v,
     if ((kind == StateKind::Initial) && (near_rank == (r + 1))) {
       x = nx - p.rank_sep - along(nd.subject);
     }
-    Wide const y{ Wide{ shape.at[v.chunk_nodes[other]].y } + v.seat_at[i] };
+    Wide y{ Wide{ shape.at[v.chunk_nodes[other]].y } + v.seat_at[i] };
+    // An initial in its state's layer sits centred on it, `node_sep` before it across.
+    bool const across{ (kind == StateKind::Initial) && (near_rank == r) };
+    if (across) {
+      Wide const edge{ Wide{ shape.at[v.chunk_nodes[other]].y } -
+                       (v.cg.extent[other] / 2) };
+      x = nx + ((nw - along(nd.subject)) / 2);
+      y = edge - p.node_sep - (v.cg.extent[i] - (v.cg.extent[i] / 2));
+    }
     auto const clear = [&](Wide cx, Wide cy) {
       scav_rect const want{ box_of_node(i, cx, cy) };
       if ((want.x < 0) || (want.y < 0) || ((Wide{ want.x } + want.w) > chunk_w) ||
@@ -951,14 +1055,18 @@ void Sizer::seat_pseudostates(ChunkView const &v,
       }
       return true;
     };
+    SeatAt where{ (v.seat_at[i] != 0) ? SeatAt::Aside : SeatAt::Level };
+    if (across) { where = SeatAt::Across; }
     if (clear(x, y)) {
       shape.at[at] = { .x = static_cast<int32_t>(x), .y = static_cast<int32_t>(y) };
-      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Moved });
+      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Moved, .at = where });
     } else if (clear(shape.at[at].x, y)) {
       shape.at[at].y = static_cast<int32_t>(y);
-      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Levelled });
+      shape.seated.push_back(
+          { .state = nd.subject, .how = SeatHow::Levelled, .at = where });
     } else {
-      shape.seated.push_back({ .state = nd.subject, .how = SeatHow::Declined });
+      shape.seated.push_back(
+          { .state = nd.subject, .how = SeatHow::Declined, .at = where });
     }
   }
 }
@@ -1178,6 +1286,84 @@ void Sizer::seat_riders(ChunkView const &v, Shape &shape, uint32_t chunk, Wide c
 }
 
 // Lays out each connected component of frame `m` separately, then packs them.
+void Sizer::seat_aside(Span span,
+                       Span espan,
+                       PodVector<uint32_t> const &nodes,
+                       PodVector<uint32_t> const &index,
+                       PodVector<uint32_t> const &local_rank,
+                       bool down) {
+  PodVector<uint32_t> const &chunk_nodes{ sc.chunk_nodes };
+  PodVector<uint32_t> const &chunk_index{ sc.chunk_index };
+  auto const across = [&](uint32_t st) {
+    return down ? out.state[st].w : out.state[st].h;
+  };
+  PodVector<int32_t> &seat_at{ sc.seat_at };
+  seat_at.assign(chunk_nodes.size(), 0);
+  PodVector<int32_t> &enter_at{ sc.enter_at };
+  enter_at.assign(chunk_nodes.size(), 0);
+  PodVector<uint8_t> &apart{ sc.apart };
+  apart.assign(espan.len, 0);
+  auto const in_chunk = [&](uint32_t node) {
+    uint32_t const i{ index[node - span.off] };
+    return ((i != INVALID) && (chunk_index[i] != INVALID)) ? i : INVALID;
+  };
+  auto const initial = [&](uint32_t node) {
+    OrderNode const &nd{ o.nodes[node] };
+    return (nd.kind == OrderKind::State) &&
+           (c.states[nd.subject].kind == StateKind::Initial);
+  };
+  // Per node, how many edges meet its box on its leading face from a non-initial, and
+  // the least and greatest positions among their earlier ends.
+  PodVector<uint32_t> &arrivals{ sc.arrivals };
+  arrivals.assign(chunk_nodes.size(), 0);
+  PodVector<uint32_t> &nearest{ sc.nearest };
+  nearest.assign(chunk_nodes.size(), INVALID);
+  PodVector<uint32_t> &farthest{ sc.farthest };
+  farthest.assign(chunk_nodes.size(), 0);
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    OrderEdge const &e{ o.edges[espan.off + k] };
+    uint32_t const a{ in_chunk(e.src) };
+    uint32_t const b{ in_chunk(e.dst) };
+    if ((a == INVALID) || (b == INVALID)) { continue; }
+    bool const forward{ local_rank[nodes[b]] == (local_rank[nodes[a]] + 1) };
+    bool const back{ local_rank[nodes[a]] == (local_rank[nodes[b]] + 1) };
+    if (!forward && !back) { continue; }
+    uint32_t const later{ forward ? b : a };
+    uint32_t const earlier{ forward ? a : b };
+    OrderNode const &nl{ o.nodes[span.off + nodes[later]] };
+    if (initial(span.off + nodes[earlier]) || (nl.kind != OrderKind::State) ||
+        ported(e.segment, nl.subject)) {
+      continue;
+    }
+    ++arrivals[chunk_index[later]];
+    uint32_t const pos{ o.nodes[span.off + nodes[earlier]].pos };
+    nearest[chunk_index[later]] = imin(nearest[chunk_index[later]], pos);
+    farthest[chunk_index[later]] = imax(farthest[chunk_index[later]], pos);
+  }
+  // An initial before all or after all of its target's other arrivals sits `half` off
+  // the target's centre on its side, and their box ends `half` off on the other.
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    OrderEdge const &e{ o.edges[espan.off + k] };
+    uint32_t const dot{ in_chunk(e.src) };
+    uint32_t const target{ in_chunk(e.dst) };
+    if ((dot == INVALID) || (target == INVALID) || !initial(e.src)) { continue; }
+    OrderNode const &nd{ o.nodes[e.src] };
+    OrderNode const &nt{ o.nodes[e.dst] };
+    if ((nt.kind != OrderKind::State) ||
+        (local_rank[nodes[target]] != (local_rank[nodes[dot]] + 1))) {
+      continue;
+    }
+    uint32_t const others{ arrivals[chunk_index[target]] };
+    int32_t const half{ ceil_div((across(nd.subject) / 2) + box_clearance(p), 2) };
+    if ((others == 0) || ((4 * half) > across(nt.subject))) { continue; }
+    bool const above{ nd.pos < nearest[chunk_index[target]] };
+    if (!above && (nd.pos < farthest[chunk_index[target]])) { continue; }
+    seat_at[chunk_index[dot]] = above ? -half : half;
+    enter_at[chunk_index[target]] = above ? half : -half;
+    apart[k] = 1;
+  }
+}
+
 void Sizer::lay_out_sub(uint32_t m) {
   Span const span{ o.sub_nodes[m] };
   uint32_t const ranks{ o.sub_ranks[m] };
@@ -1468,64 +1654,10 @@ void Sizer::lay_out_sub(uint32_t m) {
           cg.extent.push_back(extent[i]);
           cg.layers[r - first].push_back(chunk_index[i]);
         }
-        // An initial and one other edge into the same face each meet it `half` off centre;
-        // the initial's edge is weak.
-        PodVector<int32_t> &seat_at{ sc.seat_at };
-        seat_at.assign(chunk_nodes.size(), 0);
-        PodVector<int32_t> &enter_at{ sc.enter_at };
-        enter_at.assign(chunk_nodes.size(), 0);
-        PodVector<uint8_t> &apart{ sc.apart };
-        apart.assign(espan.len, 0);
-        auto const in_chunk = [&](uint32_t node) {
-          uint32_t const i{ index[node - span.off] };
-          return ((i != INVALID) && (chunk_index[i] != INVALID)) ? i : INVALID;
-        };
-        auto const initial = [&](uint32_t node) {
-          OrderNode const &nd{ o.nodes[node] };
-          return (nd.kind == OrderKind::State) &&
-                 (c.states[nd.subject].kind == StateKind::Initial);
-        };
-        // Per node, how many edges enter its leading face from a non-initial, and the
-        // least position among their earlier ends.
-        PodVector<uint32_t> &arrivals{ sc.arrivals };
-        arrivals.assign(chunk_nodes.size(), 0);
-        PodVector<uint32_t> &nearest{ sc.nearest };
-        nearest.assign(chunk_nodes.size(), INVALID);
-        for (uint32_t k = 0; k < espan.len; ++k) {
-          OrderEdge const &e{ o.edges[espan.off + k] };
-          uint32_t const a{ in_chunk(e.src) };
-          uint32_t const b{ in_chunk(e.dst) };
-          if ((a == INVALID) || (b == INVALID)) { continue; }
-          bool const forward{ local_rank[nodes[b]] == (local_rank[nodes[a]] + 1) };
-          bool const back{ local_rank[nodes[a]] == (local_rank[nodes[b]] + 1) };
-          if (!forward && !back) { continue; }
-          uint32_t const later{ forward ? b : a };
-          uint32_t const earlier{ forward ? a : b };
-          if (initial(span.off + nodes[earlier])) { continue; }
-          ++arrivals[chunk_index[later]];
-          uint32_t &near{ nearest[chunk_index[later]] };
-          near = imin(near, o.nodes[span.off + nodes[earlier]].pos);
-        }
-        for (uint32_t k = 0; k < espan.len; ++k) {
-          OrderEdge const &e{ o.edges[espan.off + k] };
-          uint32_t const dot{ in_chunk(e.src) };
-          uint32_t const target{ in_chunk(e.dst) };
-          if ((dot == INVALID) || (target == INVALID) || !initial(e.src)) { continue; }
-          OrderNode const &nd{ o.nodes[e.src] };
-          OrderNode const &nt{ o.nodes[e.dst] };
-          if ((nt.kind != OrderKind::State) ||
-              (c.states[nt.subject].submachines.len != 0) ||
-              (local_rank[nodes[target]] != (local_rank[nodes[dot]] + 1))) {
-            continue;
-          }
-          uint32_t const others{ arrivals[chunk_index[target]] };
-          int32_t const half{ ceil_div((across(nd.subject) / 2) + box_clearance(p), 2) };
-          if ((others != 1) || ((4 * half) > across(nt.subject))) { continue; }
-          bool const above{ nd.pos < nearest[chunk_index[target]] };
-          seat_at[chunk_index[dot]] = above ? -half : half;
-          enter_at[chunk_index[target]] = above ? half : -half;
-          apart[k] = 1;
-        }
+        seat_aside(span, espan, nodes, index, local_rank, down);
+        PodVector<int32_t> const &seat_at{ sc.seat_at };
+        PodVector<int32_t> const &enter_at{ sc.enter_at };
+        PodVector<uint8_t> const &apart{ sc.apart };
         for (uint32_t k = 0; k < espan.len; ++k) {
           OrderEdge const &e{ o.edges[espan.off + k] };
           uint32_t from{ index[e.src - span.off] };
@@ -1541,8 +1673,14 @@ void Sizer::lay_out_sub(uint32_t m) {
             return (nd.kind == OrderKind::State) ? attach_at(e.segment, nd.subject, down)
                                                  : 0;
           };
+          // Whether the edge meets `node` at its box rather than a port.
+          auto const boxed = [&](uint32_t node) {
+            OrderNode const &nd{ o.nodes[node] };
+            return (nd.kind == OrderKind::State) && !ported(e.segment, nd.subject);
+          };
           int32_t from_at{ at_end(e.src) };
           int32_t to_at{ at_end(e.dst) };
+          bool to_boxed{ boxed(e.dst) };
           if ((rf + 1) != rt) {
             if ((rt + 1) != rf) { continue; }
             uint32_t const swap{ from };
@@ -1551,10 +1689,15 @@ void Sizer::lay_out_sub(uint32_t m) {
             int32_t const swap_at{ from_at };
             from_at = to_at;
             to_at = swap_at;
+            to_boxed = boxed(e.src);
           }
-          // The initial's own edge meets the target at the initial's height.
-          to_at +=
-              (apart[k] != 0) ? seat_at[chunk_index[from]] : enter_at[chunk_index[to]];
+          // The initial's own edge meets the target at the initial's height, and a box end
+          // beside it at the target's `enter_at`.
+          if (apart[k] != 0) {
+            to_at += seat_at[chunk_index[from]];
+          } else if (to_boxed) {
+            to_at += enter_at[chunk_index[to]];
+          }
           cg.edges.push_back({ .from = chunk_index[from],
                                .to = chunk_index[to],
                                .inner = ((o.nodes[e.src].kind == OrderKind::Bend) &&
@@ -1627,6 +1770,7 @@ void Sizer::lay_out_sub(uint32_t m) {
         seat_riders(view, shape, chunk, chunk_w);
         chunk_w = column_label_room(view, shape, chunk, chunk_w);
         chunk_h = leg_label_room(view, shape, chunk_h);
+        record_lane_rooms(view, shape);
         pieces_fit = pieces_fit && (chunk_w <= COORD_MAX) && (chunk_h <= COORD_MAX);
         if (!pieces_fit) { break; }
         pieces[chunk] = { .x = 0,
@@ -1932,10 +2076,11 @@ void Sizer::lay_out_sub(uint32_t m) {
       trace_emit({ .kind = TraceKind::ColumnCentred, .frame = m, .shift = shift });
     }
     for (Seated const &seat : best.seated) {
-      trace_emit({ .kind = TraceKind::PseudostateSeated,
-                   .pass = static_cast<uint16_t>(seat.how),
-                   .frame = m,
-                   .rank = { .state = seat.state, .rank = 0 } });
+      trace_emit(
+          { .kind = TraceKind::PseudostateSeated,
+            .pass = static_cast<uint16_t>(seat.how),
+            .frame = m,
+            .seated = { .state = seat.state, .at = static_cast<uint32_t>(seat.at) } });
     }
     for (TraceGap const &gap : best.lanes) {
       trace_emit({ .kind = TraceKind::GapCharged,
@@ -1975,6 +2120,12 @@ void Sizer::lay_out_sub(uint32_t m) {
       local[nodes[i]] = { .x = static_cast<int32_t>(best.at[i].x + lead),
                           .y = static_cast<int32_t>(best.at[i].y + top) };
     }
+    for (LaneRoom room : best.rooms) {
+      room.frame = m;
+      room.down = static_cast<uint8_t>(runs_down(m) ? 1 : 0);
+      room.anchor = span.off + nodes[room.anchor];
+      out.lanes.push_back(room);
+    }
     for (uint32_t k = 0; k < espan.len; ++k) {
       uint32_t const seg{ o.edges[espan.off + k].segment };
       if ((best.lean[k] != 0) && (seg < out.lean.size())) { out.lean[seg] = 1; }
@@ -1994,8 +2145,96 @@ void Sizer::place_sub(uint32_t m,
                       PodVector<scav_point> const &local) {
   Span const span{ o.sub_nodes[m] };
   Span const espan{ o.sub_edges[m] };
+  PodVector<uint32_t> &out_deg{ sc.out_deg };
+  out_deg.assign(span.len, 0);
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    ++out_deg[o.edges[espan.off + k].src - span.off];
+  }
+
+  // A component whose every edge ends on a boundary node, all on one face, is held to it.
+  uint32_t const n{ static_cast<uint32_t>(boxes.size()) };
+  PodVector<uint8_t> &held{ sc.held };
+  held.assign(n, UNHELD);
+  for (uint32_t k = 0; k < espan.len; ++k) {
+    OrderEdge const &e{ o.edges[espan.off + k] };
+    bool const at_src{ o.nodes[e.src].kind == OrderKind::Boundary };
+    bool const at_dst{ o.nodes[e.dst].kind == OrderKind::Boundary };
+    uint32_t const end{ at_src ? e.src : e.dst };
+    uint8_t const side{ (at_src == at_dst) ? MIXED
+                                           : side_of(end, down, out_deg[end - span.off]) };
+    uint8_t &h{ held[component[e.src - span.off]] };
+    h = ((h == UNHELD) || (h == side)) ? side : MIXED;
+  }
+  auto const rank_face = [&](uint8_t side) { return down == (side >= 2); };
+  // Whether a packed cell reaches face `side` of the packing.
+  auto const reaches = [&](Packing const &pk, scav_rect const &cell, uint8_t side) {
+    bool const trailing{ (side & 1U) != 0 };
+    if (rank_face(side)) { return trailing ? ((cell.x + cell.w) == pk.w) : (cell.x == 0); }
+    return trailing ? ((cell.y + cell.h) == pk.h) : (cell.y == 0);
+  };
   Packing &packed{ sc.placed };
   pack_best(packed, sc.row, boxes, p.node_sep, p, dar, compaction);
+  // A held component the packing left off its face moves first for a leading face and
+  // last for a trailing one, and the frame packs again.
+  PodVector<uint8_t> &moved{ sc.moved };
+  moved.assign(n, 0);
+  bool missed{ false };
+  for (uint32_t id = 0; id < n; ++id) {
+    if ((held[id] < UNHELD) && !reaches(packed, packed.at[id], held[id])) {
+      moved[id] = 1;
+      missed = true;
+    }
+  }
+  PodVector<uint32_t> &slot{ sc.slot };
+  slot.assign(n, 0);
+  for (uint32_t id = 0; id < n; ++id) { slot[id] = id; }
+  if (missed) {
+    auto const pass_of = [&](uint32_t id) {
+      if (moved[id] == 0) { return 1U; }
+      return ((held[id] & 1U) == 0) ? 0U : 2U;
+    };
+    PodVector<scav_rect> &ordered{ sc.ordered };
+    ordered.clear();
+    for (uint32_t pass = 0; pass < 3; ++pass) {
+      for (uint32_t id = 0; id < n; ++id) {
+        if (pass_of(id) != pass) { continue; }
+        slot[id] = static_cast<uint32_t>(ordered.size());
+        ordered.push_back(boxes[id]);
+      }
+    }
+    pack_best(packed, sc.row, ordered, p.node_sep, p, dar, compaction);
+  }
+  bool astray{ false };
+  for (uint32_t id = 0; id < n; ++id) {
+    astray =
+        astray || ((held[id] < UNHELD) && !reaches(packed, packed.at[slot[id]], held[id]));
+  }
+  if (astray) {
+    // Packs again with every held component against its face, in `pack_faced`'s order.
+    auto const face_of = [&](uint32_t id) {
+      if (held[id] >= UNHELD) { return PackFace::None; }
+      bool const trailing{ (held[id] & 1U) != 0 };
+      if (rank_face(held[id])) { return trailing ? PackFace::Right : PackFace::Left; }
+      return trailing ? PackFace::Bottom : PackFace::Top;
+    };
+    PodVector<scav_rect> &ordered{ sc.ordered };
+    PodVector<PackFace> &faces{ sc.faces };
+    ordered.clear();
+    faces.clear();
+    for (PackFace const pass : { PackFace::Top,
+                                 PackFace::Left,
+                                 PackFace::None,
+                                 PackFace::Right,
+                                 PackFace::Bottom }) {
+      for (uint32_t id = 0; id < n; ++id) {
+        if (face_of(id) != pass) { continue; }
+        slot[id] = static_cast<uint32_t>(ordered.size());
+        ordered.push_back(boxes[id]);
+        faces.push_back(pass);
+      }
+    }
+    pack_faced(packed, ordered, faces, p.node_sep, dar.num, dar.den);
+  }
   if (!fits(packed)) {
     overflow(diags, ElemKind::Submachine, m);
     ok = false;
@@ -2004,15 +2243,29 @@ void Sizer::place_sub(uint32_t m,
   out.sub[m].w = down ? packed.h : packed.w;
   out.sub[m].h = down ? packed.w : packed.h;
 
-  PodVector<uint32_t> &out_deg{ sc.out_deg };
-  out_deg.assign(span.len, 0);
-  for (uint32_t k = 0; k < espan.len; ++k) {
-    ++out_deg[o.edges[espan.off + k].src - span.off];
+  // Each component's origin in the packing; held to a trailing face, at that end of its
+  // cell.
+  PodVector<scav_point> &origin{ sc.origin };
+  origin.assign(n, scav_point{});
+  for (uint32_t id = 0; id < n; ++id) {
+    scav_rect const &cell{ packed.at[slot[id]] };
+    origin[id] = { .x = cell.x, .y = cell.y };
+    if ((held[id] >= UNHELD) || ((held[id] & 1U) == 0)) { continue; }
+    if (rank_face(held[id])) {
+      origin[id].x += cell.w - boxes[id].w;
+    } else {
+      origin[id].y += cell.h - boxes[id].h;
+    }
   }
 
   for (uint32_t k = 0; k < span.len; ++k) {
-    scav_rect const &at{ packed.at[component[k]] };
+    scav_point const &at{ origin[component[k]] };
     OrderNode const &nd{ o.nodes[span.off + k] };
+    // A node of a component held to a face it reaches keeps that face.
+    uint8_t const face{ held[component[k]] };
+    bool const kept{ (nd.kind != OrderKind::Boundary) && (face < UNHELD) &&
+                     reaches(packed, packed.at[slot[component[k]]], face) };
+    sc.node_held[span.off + k] = kept ? face : UNHELD;
     int32_t lead{ local[k].x + at.x };  // along the ranks
     if (nd.kind == OrderKind::Boundary) {
       // A source sits on the frame's leading edge, a sink on its trailing edge.
@@ -2047,6 +2300,29 @@ void Sizer::place_sub(uint32_t m,
     int32_t const cross{ (cross_of(o.nodes[port].subject) == 1) ? 0 : packed.h };
     out.node[port] =
         down ? scav_point{ .x = cross, .y = lead } : scav_point{ .x = lead, .y = cross };
+  }
+
+  if (trace_sink() == nullptr) { return; }
+  for (uint32_t id = 0; id < n; ++id) {
+    uint32_t state{ INVALID };
+    for (uint32_t k = 0; (k < span.len) && (state == INVALID); ++k) {
+      OrderNode const &nd{ o.nodes[span.off + k] };
+      if ((component[k] == id) && (nd.kind == OrderKind::State)) { state = nd.subject; }
+    }
+    scav_point const at{ origin[id] };
+    scav_rect const &box{ boxes[id] };
+    bool const off{ (held[id] < UNHELD) &&
+                    !reaches(packed, packed.at[slot[id]], held[id]) };
+    trace_emit({ .kind = TraceKind::ComponentPacked,
+                 .frame = m,
+                 .component = { .state = state,
+                                .side = (held[id] < UNHELD) ? held[id] : INVALID,
+                                .moved = moved[id],
+                                .off = off ? 1U : 0U,
+                                .x = down ? at.y : at.x,
+                                .y = down ? at.x : at.y,
+                                .w = down ? box.h : box.w,
+                                .h = down ? box.w : box.h } });
   }
 }
 
@@ -2137,6 +2413,223 @@ void Sizer::level_rank_ports(uint32_t m, bool down) {
   }
 }
 
+// Moves state `i`, its bands and everything inside it by `by`.
+void Sizer::shift_state(uint32_t i, scav_point by) {
+  auto const move = [by](scav_rect &r) {
+    r.x += by.x;
+    r.y += by.y;
+  };
+  move(out.state[i]);
+  move(out.before[i]);
+  move(out.after[i]);
+  move(out.lead[i]);
+  move(out.trail[i]);
+  move(out.loop[i]);
+  Span const subs{ c.states[i].submachines };
+  for (uint32_t u = 0; u < subs.len; ++u) {
+    uint32_t const m{ c.submachine_ids[subs.off + u].v };
+    if (c.submachines[m].live == 0) { continue; }
+    out.sub[m].x += by.x;
+    out.sub[m].y += by.y;
+    Span const span{ o.sub_nodes[m] };
+    for (uint32_t k = 0; k < span.len; ++k) {
+      out.node[span.off + k].x += by.x;
+      out.node[span.off + k].y += by.y;
+      OrderNode const &nd{ o.nodes[span.off + k] };
+      if (nd.kind == OrderKind::State) { shift_state(nd.subject, by); }
+    }
+  }
+}
+
+// Slides held component `id` of frame `m` along its face the least way that levels its
+// ports with their far ends, to the nearest start in the face's free run; root-absolute.
+void Sizer::slide_component(uint32_t m, uint32_t id) {
+  Span const span{ o.sub_nodes[m] };
+  Span const espan{ o.sub_edges[m] };
+  PodVector<uint32_t> const &component{ sc.component };
+  uint8_t face{ UNHELD };
+  for (uint32_t k = 0; k < span.len; ++k) {
+    if ((component[k] == id) && (o.nodes[span.off + k].kind != OrderKind::Boundary) &&
+        (sc.node_held[span.off + k] < UNHELD)) {
+      face = sc.node_held[span.off + k];
+    }
+  }
+  if (face >= UNHELD) { return; }
+  bool const along_y{ face < 2 };  // a side face runs along y, a top or bottom along x
+  // Node `k`'s box: a state's rect, else its point.
+  auto const box_of = [&](uint32_t k) {
+    OrderNode const &nd{ o.nodes[span.off + k] };
+    if (nd.kind == OrderKind::State) { return out.state[nd.subject]; }
+    scav_point const at{ out.node[span.off + k] };
+    return scav_rect{ .x = at.x, .y = at.y, .w = 0, .h = 0 };
+  };
+  // Whether state `st` lies inside frame `m`.
+  auto const inside = [&](StateId st) {
+    for (StateId at{ st }; at.v != INVALID;
+         at = c.submachines[c.states[at.v].parent.v].owner) {
+      if (c.states[at.v].parent.v == m) { return true; }
+    }
+    return false;
+  };
+  // The component's extent, and each port's far end: its transition's end outside the
+  // frame, unless that end holds the frame. A port is level with the span of its far end's
+  // face that a straight route can meet, as `level_rank_ports` reads it.
+  Wide port_sum{ 0 };
+  Wide move_sum{ 0 };  // each port's move into its far end's span
+  Wide far_lo{ 0 };
+  Wide far_hi{ 0 };
+  uint32_t pulls{ 0 };
+  uint32_t first{ INVALID };
+  Wide start{ COORD_MAX };
+  Wide end{ -Wide{ COORD_MAX } };
+  Wide own_lo{ COORD_MAX };
+  Wide own_hi{ -Wide{ COORD_MAX } };
+  for (uint32_t k = 0; k < span.len; ++k) {
+    OrderNode const &nd{ o.nodes[span.off + k] };
+    if (component[k] != id) { continue; }
+    scav_rect const r{ box_of(k) };
+    start = imin(start, Wide{ along_y ? r.y : r.x });
+    end = imax(end, Wide{ along_y ? r.y : r.x } + (along_y ? r.h : r.w));
+    own_lo = imin(own_lo, Wide{ along_y ? r.x : r.y });
+    own_hi = imax(own_hi, Wide{ along_y ? r.x : r.y } + (along_y ? r.w : r.h));
+    if ((nd.kind == OrderKind::State) && (first == INVALID)) { first = nd.subject; }
+    if ((nd.kind != OrderKind::Boundary) || (nd.subject >= g.segments.size())) {
+      continue;
+    }
+    TransId const t{ g.segments[nd.subject].trans };
+    if (t.v >= c.transitions.size()) { continue; }
+    Transition const &tr{ c.transitions[t.v] };
+    bool const src_in{ inside(tr.src) };
+    if (src_in == inside(tr.dst)) { continue; }
+    StateId const far{ src_in ? tr.dst : tr.src };
+    bool holds_frame{ false };
+    for (StateId at{ c.submachines[m].owner }; at.v != INVALID;
+         at = c.submachines[c.states[at.v].parent.v].owner) {
+      holds_frame = holds_frame || (at == far);
+    }
+    if (holds_frame) { continue; }
+    scav_rect const &fr{ out.state[far.v] };
+    Wide const lo{ along_y ? fr.y : fr.x };
+    Wide const len{ along_y ? fr.h : fr.w };
+    StateKind const kind{ c.states[far.v].kind };
+    Wide const arc{ imax(Wide{ route_clearance(p) },
+                         Wide{ state_corner_radius(kind, fr, p.pad) }) };
+    Wide const inset{ kind_inscribed(kind) ? (len / 2) : imin(arc, len / 2) };
+    Wide const port{ along_y ? out.node[span.off + k].y : out.node[span.off + k].x };
+    port_sum += port;
+    move_sum += imin(imax(port, lo + inset), (lo + len) - inset) - port;
+    far_lo += lo + inset;
+    far_hi += (lo + len) - inset;
+    ++pulls;
+  }
+  if (pulls == 0) { return; }
+
+  // The starts that put the component within `sep` of a node beside it across the face, or
+  // of the stub from another port to the node it joins.
+  Wide const len{ end - start };
+  Wide const sep{ p.node_sep };
+  PodVector<Wide> &blocked{ sc.blocked };
+  blocked.clear();
+  auto const block = [&](scav_rect const &r) {
+    Wide const lo{ along_y ? r.x : r.y };
+    Wide const hi{ lo + (along_y ? r.w : r.h) };
+    if ((lo >= (own_hi + sep)) || ((hi + sep) <= own_lo)) { return; }
+    Wide const a{ along_y ? r.y : r.x };
+    blocked.push_back(a - sep - len);
+    blocked.push_back(a + (along_y ? r.h : r.w) + sep);
+  };
+  for (uint32_t k = 0; k < span.len; ++k) {
+    if (component[k] != id) { block(box_of(k)); }
+  }
+  for (uint32_t e = 0; e < espan.len; ++e) {
+    OrderEdge const &ed{ o.edges[espan.off + e] };
+    uint32_t const from{ ed.src - span.off };
+    uint32_t const to{ ed.dst - span.off };
+    if (component[from] == id) { continue; }
+    for (auto const [port, joined] : { std::pair{ from, to }, std::pair{ to, from } }) {
+      if (o.nodes[span.off + port].kind != OrderKind::Boundary) { continue; }
+      scav_point const at{ out.node[span.off + port] };
+      scav_rect const r{ box_of(joined) };
+      scav_point const near{ .x = imin(imax(at.x, r.x), r.x + r.w),
+                             .y = imin(imax(at.y, r.y), r.y + r.h) };
+      block({ .x = imin(at.x, near.x),
+              .y = imin(at.y, near.y),
+              .w = imax(at.x, near.x) - imin(at.x, near.x),
+              .h = imax(at.y, near.y) - imin(at.y, near.y) });
+    }
+  }
+  scav_rect const &f{ out.sub[m] };
+  Wide const first_start{ along_y ? f.y : f.x };
+  Wide const last_start{ imax(first_start + (along_y ? f.h : f.w) - len, first_start) };
+  auto const free = [&](Wide v) {
+    for (uint32_t b = 0; (b + 1) < blocked.size(); b += 2) {
+      if ((v > blocked[b]) && (v < blocked[b + 1])) { return false; }
+    }
+    return true;
+  };
+  // The free start nearest the target: the target itself or an end of a free run.
+  Wide const target{ start + floor_div(move_sum, Wide{ pulls }) };
+  Wide best{ start };
+  bool found{ false };
+  auto const offer = [&](Wide v) {
+    Wide const at{ imin(imax(v, first_start), last_start) };
+    Wide const off{ (at > target) ? (at - target) : (target - at) };
+    Wide const had{ (best > target) ? (best - target) : (target - best) };
+    if (free(at) && (!found || (off < had))) {
+      best = at;
+      found = true;
+    }
+  };
+  offer(target);
+  for (Wide const v : blocked) { offer(v); }
+  if (!found) { return; }
+  Wide run_lo{ first_start };
+  Wide run_hi{ last_start };
+  for (uint32_t b = 0; (b + 1) < blocked.size(); b += 2) {
+    if (blocked[b + 1] <= best) { run_lo = imax(run_lo, blocked[b + 1]); }
+    if (blocked[b] >= best) { run_hi = imin(run_hi, blocked[b]); }
+  }
+  auto const by{ static_cast<int32_t>(best - start) };
+  if (by != 0) {
+    scav_point const d{ .x = along_y ? 0 : by, .y = along_y ? by : 0 };
+    for (uint32_t k = 0; k < span.len; ++k) {
+      if (component[k] != id) { continue; }
+      out.node[span.off + k].x += d.x;
+      out.node[span.off + k].y += d.y;
+      OrderNode const &nd{ o.nodes[span.off + k] };
+      if (nd.kind == OrderKind::State) { shift_state(nd.subject, d); }
+    }
+  }
+  Wide const port{ floor_div(port_sum, Wide{ pulls }) };
+  trace_emit(
+      { .kind = TraceKind::ComponentSlid,
+        .frame = m,
+        .slide = { .state = first,
+                   .side = face,
+                   .at = static_cast<int32_t>(port),
+                   .to = static_cast<int32_t>(port + by),
+                   .lo = static_cast<int32_t>(port + (run_lo - start)),
+                   .hi = static_cast<int32_t>(port + (run_hi - start)),
+                   .far_lo = static_cast<int32_t>(floor_div(far_lo, Wide{ pulls })),
+                   .far_hi = static_cast<int32_t>(floor_div(far_hi, Wide{ pulls })) } });
+}
+
+// Slides each frame's held components, outer frames first.
+void Sizer::slide_held() {
+  for (PodVector<uint32_t> const &level : sc.subs_at) {
+    for (uint32_t const m : level) {
+      Span const span{ o.sub_nodes[m] };
+      bool held{ false };
+      for (uint32_t k = 0; k < span.len; ++k) {
+        held = held || (sc.node_held[span.off + k] < UNHELD);
+      }
+      if (!held) { continue; }
+      uint32_t const count{ connected_components(span, o.sub_edges[m]) };
+      for (uint32_t id = 0; id < count; ++id) { slide_component(m, id); }
+    }
+  }
+}
+
 // `lay_out_sub` through a memo keyed on every value it reads, with frame-local node
 // indices; a traced run lays every frame out.
 void Sizer::size_sub(uint32_t m) {
@@ -2210,7 +2703,7 @@ void Sizer::size_sub(uint32_t m) {
   }
 
   // The memo value: the frame's extent, whether it folded, each node's and state's place,
-  // and each edge's lean.
+  // each edge's lean, each node's held face, then five words per lane room.
   Memo &memo{ frame_memo() };
   int32_t const *hit{ nullptr };
   uint32_t len{ 0 };
@@ -2232,9 +2725,24 @@ void Sizer::size_sub(uint32_t m) {
     for (uint32_t k = 0; k < espan.len; ++k) {
       if ((hit[at + k] != 0) && (seg_of(k) < out.lean.size())) { out.lean[seg_of(k)] = 1; }
     }
+    at += espan.len;
+    for (uint32_t k = 0; k < span.len; ++k) {
+      sc.node_held[span.off + k] = static_cast<uint8_t>(hit[at + k]);
+    }
+    at += span.len;
+    for (; (at + 5) <= len; at += 5) {
+      out.lanes.push_back({ .frame = m,
+                            .boundary = static_cast<uint32_t>(hit[at]),
+                            .anchor = span.off + static_cast<uint32_t>(hit[at + 1]),
+                            .lo = hit[at + 2],
+                            .hi = hit[at + 3],
+                            .room = hit[at + 4],
+                            .down = static_cast<uint8_t>(runs_down(m) ? 1 : 0) });
+    }
     return;
   }
   bool const was{ ok };
+  size_t const rooms{ out.lanes.size() };
   lay_out_sub(m);
   if (!was || !ok) { return; }
   value.clear();
@@ -2251,6 +2759,15 @@ void Sizer::size_sub(uint32_t m) {
   }
   for (uint32_t k = 0; k < espan.len; ++k) {
     value.push_back((seg_of(k) < out.lean.size()) ? out.lean[seg_of(k)] : 0);
+  }
+  for (uint32_t k = 0; k < span.len; ++k) { value.push_back(sc.node_held[span.off + k]); }
+  for (size_t k = rooms; k < out.lanes.size(); ++k) {
+    LaneRoom const &room{ out.lanes[k] };
+    value.push_back(static_cast<int32_t>(room.boundary));
+    value.push_back(static_cast<int32_t>(room.anchor - span.off));
+    value.push_back(room.lo);
+    value.push_back(room.hi);
+    value.push_back(room.room);
   }
   memo.insert(key, value);
 }
@@ -2277,10 +2794,22 @@ void Sizer::size_state(uint32_t i) {
       uint32_t const m{ ids[k] };
       sub_local[m] = { .x = packed.at[k].x, .y = packed.at[k].y };
       // Whitespace elimination may grow the frame; boundary nodes on its trailing rank or
-      // cross border move to the grown edge.
+      // cross border, and components held to a trailing face, move to the grown edge.
       Span const span{ o.sub_nodes[m] };
+      int32_t const grow_w{ packed.at[k].w - out.sub[m].w };
+      int32_t const grow_h{ packed.at[k].h - out.sub[m].h };
       for (uint32_t u = 0; u < span.len; ++u) {
-        if (o.nodes[span.off + u].kind != OrderKind::Boundary) { continue; }
+        OrderNode const &nd{ o.nodes[span.off + u] };
+        uint8_t const face{ sc.node_held[span.off + u] };
+        int32_t const dx{ (face == 1) ? grow_w : 0 };
+        int32_t const dy{ (face == 3) ? grow_h : 0 };
+        out.node[span.off + u].x += dx;
+        out.node[span.off + u].y += dy;
+        if (nd.kind == OrderKind::State) {
+          out.state[nd.subject].x += dx;
+          out.state[nd.subject].y += dy;
+        }
+        if (nd.kind != OrderKind::Boundary) { continue; }
         scav_point &at{ out.node[span.off + u] };
         uint8_t const cross{ cross_of(o.nodes[span.off + u].subject) };
         bool const by_y{ runs_down(m) != (cross != 0) };
@@ -2394,8 +2923,11 @@ bool size_pass(Chart const &c,
   }
   out.sub.assign(c.submachines.size(), {});
   out.node.assign(o.nodes.size(), {});
+  x.sc.node_held.assign(o.nodes.size(), UNHELD);
+  x.sc.placed_order.clear();
   out.lean.assign(g.segments.size(), 0);
   out.folded.assign(c.submachines.size(), 0);
+  out.lanes.clear();
   out.chart = {};
   PodVector<scav_point> &sub_local{ x.sub_local };
   sub_local.assign(c.submachines.size(), scav_point{});
@@ -2483,19 +3015,12 @@ bool size_pass(Chart const &c,
     work.pop_back();
     out.sub[at.sub].x = at.x;
     out.sub[at.sub].y = at.y;
+    if (trace_sink() != nullptr) { x.sc.placed_order.push_back(at.sub); }
     Span const span{ o.sub_nodes[at.sub] };
     for (uint32_t k = 0; k < span.len; ++k) {
       out.node[span.off + k].x += at.x;
       out.node[span.off + k].y += at.y;
       OrderNode const &nd{ o.nodes[span.off + k] };
-      // Root-absolute, as the router receives it.
-      trace_emit(
-          { .kind = TraceKind::NodePlaced,
-            .frame = at.sub,
-            .place = { .state = (nd.kind == OrderKind::State) ? nd.subject : INVALID,
-                       .seg = (nd.kind == OrderKind::State) ? INVALID : nd.subject,
-                       .x = out.node[span.off + k].x,
-                       .y = out.node[span.off + k].y } });
       if (nd.kind != OrderKind::State) { continue; }
       uint32_t const i{ nd.subject };
       scav_rect &r{ out.state[i] };
@@ -2541,6 +3066,21 @@ bool size_pass(Chart const &c,
       int32_t const room_y{ (x.room_shift(i, packed_h) > 0) ? sy
                                                             : ((sy + body) - room.h) };
       out.loop[i] = { .x = room_x, .y = room_y, .w = room.w, .h = room.h };
+    }
+  }
+  x.slide_held();
+  // Root-absolute, as the router receives it.
+  for (uint32_t const m : x.sc.placed_order) {
+    Span const span{ o.sub_nodes[m] };
+    for (uint32_t k = 0; k < span.len; ++k) {
+      OrderNode const &nd{ o.nodes[span.off + k] };
+      trace_emit(
+          { .kind = TraceKind::NodePlaced,
+            .frame = m,
+            .place = { .state = (nd.kind == OrderKind::State) ? nd.subject : INVALID,
+                       .seg = (nd.kind == OrderKind::State) ? INVALID : nd.subject,
+                       .x = out.node[span.off + k].x,
+                       .y = out.node[span.off + k].y } });
     }
   }
   return true;

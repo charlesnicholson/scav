@@ -3,7 +3,7 @@
   <h2>Routing: ports, faces, A*, seats and lanes</h2>
   <p class="lede">Phase 3 draws every segment as an axis-aligned polyline; states are obstacles, so a route through a box cannot be represented at all.</p>
 
-  <p>Each segment becomes a <b>net</b>. Every net's ends are seated, then frames are routed in parallel (a frame that has not changed reuses its previous answer), nets are joined into transitions, parallel lanes are nudged apart, and <a href="#labels">labels</a> are placed last.</p>
+  <p>Each segment becomes a <b>net</b>. Every net's ends are seated, then frames are routed in parallel (a frame that has not changed reuses its previous answer), nets are joined into transitions, parallel lanes are nudged apart, the lane room routes left empty is closed, and <a href="#labels">labels</a> are placed last.</p>
 
   <h3>Ports and the facing pass</h3>
   <p>A <b>port slot</b> is where a route crosses a composite's border. In a frame running left to right, ports on the left are sources and on the right sinks; ports may also sit on the top or bottom. Sides are numbered 0 left, 1 right, 2 top, 3 bottom.</p>
@@ -39,7 +39,7 @@
   <ol>
     <li><b>Attach</b>: seat each end by the separation rule or its end pin; both ends of an outer self-loop take the face of its state that the fewest other ends use.</li>
     <li><b>Reface</b> (glyphs): when an arrival and a departure want one midpoint, move the one with more to gain to another face.</li>
-    <li><b>Align</b>: put both ends of a net between parallel faces on one coordinate, so one straight segment fits; a net with label room reserved takes the low end, and corridor nets are skipped.</li>
+    <li><b>Align</b>: put both ends of a net between parallel faces on one coordinate, so one straight segment fits; a net with label room reserved takes the low end, and corridor nets are skipped. Move both ends of a net between perpendicular faces along their faces until its one corner clears both boxes, unless an end would land nearer than <code>seat_pitch</code> to another end on its face.</li>
     <li><b>Spread</b>: on each face, part seats nearer than <code>seat_pitch</code>, the larger of the route clearance and a line of text, or space them as evenly as the face holds. Ends that shared a point split by direction of travel, so no two ends on a box share a point. A seat on a straight leg, level with its port or running to a glyph or to a face holding other seats, stays, and the others part around it. Faces are swept until nothing moves. An inscribed glyph's ends keep its one midpoint.</li>
     <li><b>Separate</b>: push apart, along their faces, legs on different boxes that run alongside closer than a line of text; nets sharing a box are exempt.</li>
     <li><b>Loop</b>: put an outer self-loop's two ends a line of text apart about the middle of the widest run of its face that no other seat stands in and no occupied span covers.</li>
@@ -61,6 +61,10 @@
     <li>A move is kept only if it creates no collapsed leg, no new overlap with a box or its bumper, no new run along a border and no new shared run; otherwise the bundle stays put. A drawing that overlaps a box is worse than any score.</li>
   </ul>
   <div data-fig="route-nudge"></div>
+
+  <h3>Closing empty lane room</h3>
+  <p><a href="#size">Sizing</a> reserves a line of text per turning edge at each rank gap where two or more edges turn, before any route exists. After routing, the <b>reclaim</b> closes the part of each such room the routes left empty. It removes a slab across the frame's owner and moves everything beyond it in, states, routes and port slots alike, so the owner shrinks; each owner up the chain then closes what the one inside it gave up.</p>
+  <p>A slab is cut only where nothing loses its spacing. The frame's states keep their order and <code>node_sep</code>; lanes keep the box clearance from boxes and the lane pitch from each other; an end leg the slab shortens keeps the box clearance and its <code>PathClear</code>; a route that spans the slab crosses it straight, so it only gets shorter; and no owner shrinks below its least size. The reclaim runs in every candidate, so the search scores the drawing that ships. The trace records each room as <code>lanes_routed</code>: its gap, the lanes routes put in it and how much closed.</p>
 
   <h3>End legs and failures</h3>
   <p>Every route ends on its border. <code>PathClear</code> is the least length a route's first and last legs keep, for the application's end glyph: the router's approach to a box runs out at least that far, and both nudging passes keep those legs at least that long. A net fails if an end lies outside its region, if the frame's grid is too large, or if it is <b>unreachable</b> even with zero clearance. A net only the walls seal off does not fail: it is <a href="#decorations">walled</a> and crosses a band. A failed net is drawn as a straight line with a <code>RouteDegraded</code> diagnostic.</p>
@@ -368,7 +372,7 @@
         SX.tipOn(ln, '<b>' + FN[k] + ' face</b><br>Tier 2 ' + SX.fmt(vs[k].cost.t2) + (vs[k].same_as_shipped ? ' (what ships)' : '') + '<br><span class="m">' + vs[k].pin + '</span>');
       });
       SX.barChart(bars, { bars: vs.map(function (x, k) { return { label: FN[k] + (x.same_as_shipped ? ' (ships)' : ''), value: x.cost.t2, color: k === face ? SX.css('--series-2') : SX.css('--series-1'), note: x.pin }; }) });
-      var ship = D.shipped.cost.terms, terms = v.cost.terms, keys = Object.keys(terms).filter(function (k) { return terms[k] !== ship[k] || (terms[k] && k !== 'area' && k !== 'aspect' && k !== 'length'); });
+      var ship = D.shipped.cost.terms, terms = v.cost.terms, keys = Object.keys(terms).filter(function (k) { return terms[k] !== ship[k] || (terms[k] && k !== 'area' && k !== 'canvas' && k !== 'length'); });
       tbl.innerHTML = '';
       var T = SX.el('table', { class: 'sx-table' });
       T.appendChild(SX.el('tr', null, SX.el('th', { text: FN[face] + ' face: term' }), SX.el('th', { class: 'num', text: 'pinned' }), SX.el('th', { class: 'num', text: 'shipped' })));

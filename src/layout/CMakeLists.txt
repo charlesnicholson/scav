@@ -39,6 +39,7 @@ scav_static_library(scavlayout
   pack.cpp
   size.cpp
   route.cpp
+  reclaim.cpp
   trace.cpp
   trace_stream.cpp
   nudge.cpp
@@ -100,6 +101,7 @@ if(SCAV_BUILD_TESTS)
     trace_tests.cpp
     trace_stream_tests.cpp
     route_tests.cpp
+    reclaim_tests.cpp
     nudge_tests.cpp
     label_tests.cpp
     cost_tests.cpp
