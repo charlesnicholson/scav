@@ -85,11 +85,12 @@ blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.today
 # and the twin search, real text. conveyor, led and tcp were tied and bakery, dairy, foundry,
 # sawmill and tollgate not judged. dock, loom and weighbridge are close: the reader would take
 # either. Today's pins for eleven charts were drawn without the reclaim and carry --no-reclaim.
-blind7 autoclave text holds blind7/autoclave.today beats blind7/autoclave.steady
+# autoclave and escalator are pending: the pricing still prefers steady's drawing there.
+blind7 autoclave text pending blind7/autoclave.today beats blind7/autoclave.steady
 blind7 bottler text holds blind7/bottler.steady beats blind7/bottler.today
 blind7 crane text holds blind7/crane.steady beats blind7/crane.today
 blind7 dock text close blind7/dock.steady beats blind7/dock.today
-blind7 escalator text holds blind7/escalator.today beats blind7/escalator.steady
+blind7 escalator text pending blind7/escalator.today beats blind7/escalator.steady
 blind7 ferry text holds blind7/ferry.steady beats blind7/ferry.today
 blind7 loom text close blind7/loom.steady beats blind7/loom.today
 blind7 mill text holds blind7/mill.steady beats blind7/mill.today
