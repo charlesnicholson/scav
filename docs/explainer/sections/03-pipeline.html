@@ -35,7 +35,7 @@
     <li><b>Kicks</b>: structural changes, each searched to convergence and kept only if the result is cheaper. The deeper schedules then search their rows again with fold moves.</li>
     <li>Ship the cheapest result (ties to the lower row) with its geometry, labels and diagnostics.</li>
   </ol>
-  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 147 searches that offer about 35,000 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
+  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 149 searches that offer about 35,000 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
 
   <h3>When routing fails</h3>
   <p>If a net is unreachable, the <a href="#route">inflation retry</a> widens spacing and reruns phases 2 and 3, up to 8 times. Anything still unroutable is drawn as a straight line with a <code>RouteDegraded</code> diagnostic; the run still succeeds.</p>
