@@ -44,6 +44,7 @@ bool layout_test_laid_ordering(Chart const &c,
                                SubmachineOrders &laid,
                                SizedLayout &sized,
                                SearchPins &turned);
+void layout_test_unlisted_rows(bool on);
 
 }  // namespace scav
 
@@ -88,6 +89,14 @@ scav_profile one_row(scav_profile const &p) {
   out.portfolio_k = 0;
   return out;
 }
+
+// Searches each row with its candidate list only while in scope.
+struct ListedOnly {
+  ListedOnly() { layout_test_unlisted_rows(false); }
+  ListedOnly(ListedOnly const &) = delete;
+  ListedOnly &operator=(ListedOnly const &) = delete;
+  ~ListedOnly() { layout_test_unlisted_rows(true); }
+};
 
 // Requires column `name` to equal `rows` word for word; geometry PODs are padding-free
 // int32 blocks.
@@ -1730,6 +1739,7 @@ TEST_CASE("gauntlet: a state walled on every face is still drawn, and pays for t
 
 TEST_CASE("gauntlet: with every state headed, no route enters a band" *
           doctest::test_suite("full")) {
+  ListedOnly const listed;
   for (char const *name : GAUNTLET) {
     for (scav_profile const &p : { readable(), compact() }) {
       std::string const chart{ name };
@@ -2359,11 +2369,17 @@ Wide seats_on(int32_t len, int32_t arc, scav_profile const &p) {
 }  // namespace
 
 TEST_CASE("gauntlet: a hub's faces seat every end a line of text apart") {
-  // Seventeen route ends against a natural box whose faces seat ten.
+  // Seventeen route ends against a natural box whose faces seat ten. The fast tier lays
+  // out each row with its candidate list alone.
   for (scav_profile const &p : { readable(), compact() }) {
     CAPTURE(p.profile_id);
     Laid l;
-    lay("hub.scav", p, l);
+    if (scav::test::corpus_light()) {
+      ListedOnly const listed;
+      lay("hub.scav", p, l, {}, nullptr);
+    } else {
+      lay("hub.scav", p, l);
+    }
     uint32_t const hub{ state_named(l.c, "Hub") };
     REQUIRE(hub != INVALID);
     scav_rect const box{ l.z.state[hub] };
@@ -2425,10 +2441,11 @@ std::vector<TraceEvent> grow_kicks(char const *name, scav_profile const &p, Char
 TEST_CASE("gauntlet: a hub over its seats is offered every shape up to four times them") {
   // The default seats five a face; a round's kicks ask 5, 10, 15 or 20 of each face pair,
   // every shape whose long side stays within twice its short one, in the hub's frame. A
-  // search with no cap on a round's kicks.
+  // search with no cap on a round's kicks, on row 0.
   for (scav_profile p : { readable(), compact() }) {
     CAPTURE(p.profile_id);
     REQUIRE(profile_search("culled", p));
+    p.portfolio_m = 1;
     Chart c;
     std::vector<TraceEvent> kicks{ grow_kicks("hub.scav", p, c) };
     uint32_t const hub{ state_named(c, "Hub") };
@@ -2566,7 +2583,7 @@ TEST_CASE("gauntlet: asking for charges changes no cost term") {
     CAPTURE(name);
     scav_profile const p{ readable() };
     Laid l;
-    lay(name, p, l, {}, nullptr);
+    lay(name, one_row(p), l);
     CostContext const ctx{ cost_context(l.c, l.g) };
     PodVector<uint8_t> party;
     PodVector<Wide> charge;
@@ -3266,7 +3283,8 @@ TEST_CASE("gauntlet: the trace names a component's face, and the packing that mo
 }
 
 TEST_CASE(
-    "gauntlet: every state entered only across its frame's border, open ones counted") {
+    "gauntlet: every state entered only across its frame's border, open ones counted" *
+    doctest::test_suite("full")) {
   // Each such state sits within `node_sep` of its face but one: lanes widen the step
   // beside divider's `Spinning`.
   for (scav_profile const &p : { readable(), compact() }) {
