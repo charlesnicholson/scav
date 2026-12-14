@@ -221,10 +221,15 @@ scav_add_functional_test(annotate
   TARGETS scav
 )
 # tools/ratchet.py's review checks on the corpus, and the tool on tiny inputs.
+file(GLOB_RECURSE scav_review_pins CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/test_data/review/pairs/*.pins"
+)
 scav_add_functional_test(ratchet
   DEPENDS "${PROJECT_SOURCE_DIR}/tools/ratchet.py"
           "${PROJECT_SOURCE_DIR}/tools/annotate.py"
+          "${PROJECT_SOURCE_DIR}/tools/pairs.py"
           "${PROJECT_SOURCE_DIR}/test_data/review/checks.txt"
+          ${scav_review_pins}
           ${scav_corpus_charts}
           "$<TARGET_FILE:scav>"
   TARGETS scav

@@ -11,9 +11,12 @@ one chart's drawing under the default schedule:
 
 REVIEW and MARK name the mark the check came from, as in `review1 brew 1`. CHART is a chart
 under test_data/charts, without `.scav`. SCALE is `text`, real text, or `none`, `--no-text`.
-STATE is `holds`, which must hold, or `pending`, wanted but not yet met. Elements are the
-qualified names `scav dump --layout` gives, shell-quoted where they hold spaces; a
-transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The kinds:
+STATE is `holds`, which must hold; `pending`, wanted but not yet met; or `miss`, met by a
+drawing the search missed. A miss check's drawing is the pins file
+pairs/REVIEW/CHART.MARK.SCALE.pins beside the checks file, as `tools/pairs.py record` writes
+it. Elements are the qualified names `scav dump --layout` gives, shell-quoted where they
+hold spaces; a transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The
+kinds:
 
   bends T <= N           transition T's route turns at most N times
   length T <= L          T's route is at most L long
@@ -36,10 +39,12 @@ transition is `SRC -> DST "label"`. Lengths are scav units, 1/16 pt. The kinds:
 
 `check` lays each chart out once at its scale and prints one line per check: `holds`;
 `WORSE`, a holds check past its bound; `better`, a holds check whose bound could be lower;
-`pending`; or `NOW HOLDS`, a pending check that is now met. It exits 1 on any WORSE.
-`tighten` rewrites the file: a bound that improved drops to its current value, and a
-pending check now met becomes a holds check at its current value. It never raises a
-bound. Lines starting with # are comments.
+`pending`; or `NOW HOLDS`, a pending or miss check that is now met. A miss check that is
+not met replays its pins with --no-search: `miss` when that drawing meets the check and
+costs less than the shipped one, Tier 0 then Tier 2, else `WORSE`. It exits 1 on any
+WORSE. `tighten` rewrites the file: a bound that improved drops to its current value, and
+a pending or miss check now met becomes a holds check at its current value. It never
+raises a bound. Lines starting with # are comments.
 """
 
 import argparse
@@ -52,19 +57,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import annotate
+import pairs
 
 CHECKS = annotate.REPO_ROOT / "test_data/review/checks.txt"
 SCALES = {"text": [], "none": ["--no-text"]}
-STATES = ("holds", "pending")
+STATES = ("holds", "pending", "miss")
 FACES = ("left", "right", "top", "bottom")
 BOUNDED = ("bends", "length", "gap", "gap_toward", "crossings", "distance")
 ORDERED = ("left_of", "above", "x_overlap", "y_overlap", "same_side")
 KINDS = (*BOUNDED, *ORDERED, "no_sandwich", "apart")
 APART = 288  # the readable profile's node_sep
-PENDING = re.compile(r"^(\s*(?:\S+\s+){4})pending\b")
+UNMET = re.compile(r"^(\s*(?:\S+\s+){4})(?:pending|miss)\b")
 BOUND = re.compile(r"(<=\s*)\d+(\s*)$")
 
 type Value = int | bool
+type Cost = tuple[int, int]  # (Tier 0, Tier 2)
 
 
 @dataclass
@@ -79,6 +86,14 @@ class Check:
     kind: str
     names: list[str]
     bound: int | None  # None for a kind that is met or not
+
+
+@dataclass
+class Reference:
+    """A miss check's pinned drawing: its value, its cost, and the shipped drawing's cost."""
+    value: Value
+    cost: Cost
+    shipped: Cost
 
 
 def parse_line(at: int, line: str) -> Check:
@@ -240,53 +255,88 @@ def measure(check: Check, data: dict) -> Value:
     return max(b[1] for b in boxes) < min(b[1] + b[3] for b in boxes)
 
 
-def status(check: Check, value: Value) -> str:
-    met = value if check.bound is None else value <= check.bound
+def pins_name(check: Check) -> str:
+    """The name of a miss check's pins file, relative to the pairs directory."""
+    return f"{check.review}/{check.chart}.{check.mark}.{check.scale}"
+
+
+def met(check: Check, value: Value) -> bool:
+    return bool(value) if check.bound is None else value <= check.bound
+
+
+def status(check: Check, value: Value, pinned: Reference | None = None) -> str:
+    if met(check, value):
+        if check.state != "holds":
+            return "NOW HOLDS"
+        return "better" if check.bound is not None and value < check.bound else "holds"
     if check.state == "pending":
-        return "NOW HOLDS" if met else "pending"
-    if not met:
-        return "WORSE"
-    return "better" if check.bound is not None and value < check.bound else "holds"
+        return "pending"
+    if (check.state == "miss" and pinned and met(check, pinned.value) and
+            pinned.cost < pinned.shipped):
+        return "miss"
+    return "WORSE"
 
 
 def tightened(check: Check, value: Value) -> str:
-    """A check's line with its bound lowered to `value` and a met pending check promoted."""
+    """A check's line with its bound lowered to `value` and a met pending or miss check
+    promoted."""
     line, got = check.text, status(check, value)
     if got == "NOW HOLDS":
-        line = PENDING.sub(r"\1holds", line, count=1)
+        line = UNMET.sub(r"\1holds", line, count=1)
     if got in ("better", "NOW HOLDS") and check.bound is not None:
         line = BOUND.sub(lambda m: f"{m[1]}{value}{m[2]}", line)
     return line
 
 
-def evaluate(checks: list[Check], scav: Path) -> list[Value]:
-    """Each check's value; each chart is laid out once per scale."""
-    drawings: dict[tuple[str, str], dict] = {}
-    values = []
+def evaluate(checks: list[Check], scav: Path, pins: Path = pairs.PINS
+             ) -> tuple[list[Value], list[Reference | None]]:
+    """Each check's value in the shipped drawing, and the pinned drawing of each miss check
+    that value does not meet, from pins files under `pins`. Each drawing is laid out once."""
+    drawings: dict[tuple[str, ...], dict] = {}
+
+    def draw(chart: str, flags: list[str]) -> dict:
+        if (key := (chart, *flags)) not in drawings:
+            path = annotate.CORPUS / f"{chart}.scav"
+            if not path.is_file():
+                raise ValueError(f"no chart {annotate.shown(path)}")
+            drawings[key] = annotate.chart_data(scav, path, flags)
+        return drawings[key]
+
+    values, pinned = [], []
     for c in checks:
-        if (c.chart, c.scale) not in drawings:
-            chart = annotate.CORPUS / f"{c.chart}.scav"
-            if not chart.is_file():
-                raise ValueError(f"line {c.at + 1}: no chart {annotate.shown(chart)}")
-            drawings[c.chart, c.scale] = annotate.chart_data(scav, chart, SCALES[c.scale])
         try:
-            values.append(measure(c, drawings[c.chart, c.scale]))
-        except ValueError as e:
+            shipped = draw(c.chart, SCALES[c.scale])
+            values.append(measure(c, shipped))
+            reference = None
+            if c.state == "miss" and not met(c, values[-1]):
+                flags, _ = pairs.read_pins(pins_name(c), pins)
+                drawing = draw(c.chart, pairs.replay(c.scale, flags))
+                reference = Reference(measure(c, drawing), drawing["cost"], shipped["cost"])
+            pinned.append(reference)
+        except (ValueError, OSError) as e:
             raise ValueError(f"line {c.at + 1}: {e}: {c.text}") from None
-    return values
+    return values, pinned
 
 
 def shown(value: Value) -> str:
     return ("yes" if value else "no") if isinstance(value, bool) else str(value)
 
 
-def report(checks: list[Check], values: list[Value]) -> int:
+def cost_text(cost: Cost) -> str:
+    return f"t0 {cost[0]} t2 {cost[1]}"
+
+
+def report(checks: list[Check], values: list[Value], pinned: list[Reference | None]) -> int:
     """Prints each check's status and a count of each; returns the number WORSE."""
-    got = [status(c, v) for c, v in zip(checks, values)]
-    for c, v, s in zip(checks, values, got):
-        print(f"{s:<9}  {c.text.strip()}  (now {shown(v)})")
+    got = [status(c, v, p) for c, v, p in zip(checks, values, pinned)]
+    for c, v, p, s in zip(checks, values, pinned, got):
+        seen = f"now {shown(v)}"
+        if p:
+            seen += (f"; pinned {shown(p.value)} at {cost_text(p.cost)},"
+                     f" shipped at {cost_text(p.shipped)}")
+        print(f"{s:<9}  {c.text.strip()}  ({seen})")
     counts = ", ".join(f"{got.count(s)} {s}" for s in
-                       ("holds", "better", "pending", "NOW HOLDS", "WORSE") if s in got)
+                       ("holds", "better", "pending", "miss", "NOW HOLDS", "WORSE") if s in got)
     print(f"{len(checks)} checks: {counts}")
     return got.count("WORSE")
 
@@ -302,11 +352,11 @@ def main() -> int:
     text = args.checks.read_text(encoding="utf-8")
     try:
         checks = parse(text)
-        values = evaluate(checks, scav)
+        values, pinned = evaluate(checks, scav, args.checks.parent / "pairs")
     except (ValueError, RuntimeError) as e:
         print(f"{annotate.shown(args.checks)}: {e}", file=sys.stderr)
         return 1
-    worse = report(checks, values)
+    worse = report(checks, values, pinned)
     if args.verb == "tighten":
         lines = text.splitlines(keepends=True)
         for c, v in zip(checks, values):

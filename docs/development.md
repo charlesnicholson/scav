@@ -379,10 +379,15 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   drawing under the default schedule: a route's bends or length, a state's gap to a face of
   its region, crossings, the distance between two boxes, relative position, or a start arrow
   not sandwiched; `tools/ratchet.py --help` gives the line format. A met property is
-  `holds` at its current value; an unmet one is `pending` at the value wanted. `check` prints each line's status and fails on `WORSE`; it runs as
-  `func.ratchet`. When a change improves a drawing, `tools/ratchet.py tighten` lowers the
-  bounds to the new values and promotes pending checks that now hold; it never raises a
-  bound.
+  `holds` at its current value; an unmet one is `pending` at the value wanted. A `miss` is
+  a property the shipped drawing fails but a drawing the search missed meets:
+  `test_data/review/pairs/REVIEW/CHART.MARK.SCALE.pins` pins that drawing, and `check`
+  replays it with `--no-search`. It is reported `miss` while that drawing meets the property
+  and costs less than the shipped one, and `WORSE` once either stops being true.
+  `tools/pairs.py record` writes the pins file. `check` prints each line's status and fails
+  on `WORSE`; it runs as `func.ratchet`. When a change improves a drawing,
+  `tools/ratchet.py tighten` lowers the bounds to the new values and promotes pending and
+  miss checks that now hold; it never raises a bound.
 - `tools/pairs.py check` holds Tier 2 to blind verdicts on whole drawings, whatever the
   search finds. Each line of `test_data/review/pairs.txt` says one pinned drawing beats
   another; both are replayed with `--no-search`, and the preferred one must cost less. A

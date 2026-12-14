@@ -5,15 +5,19 @@ reports and tightens as it says on tiny inputs."""
 import contextlib
 import io
 import os
+import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "tools"))
 
+import annotate  # noqa: E402
 import ratchet  # noqa: E402
 import scavtest  # noqa: E402
 
@@ -63,6 +67,11 @@ class TestParse(unittest.TestCase):
         self.assertEqual(([], 2, "none"), (second.names, second.bound, second.scale))
         self.assertEqual(["Firing:watch/$initial", "Firing:watch/Reading"], third.names)
         self.assertIsNone(third.bound)
+
+    def test_a_miss_line_names_its_pins_file(self) -> None:
+        miss = check("review1 mill 1 text miss crossings <= 0")
+        self.assertEqual("miss", miss.state)
+        self.assertEqual("review1/mill.1.text", ratchet.pins_name(miss))
 
     def test_a_malformed_line_is_rejected_with_its_line_number(self) -> None:
         bad = ["review1 brew 1 text holds bends",
@@ -173,7 +182,7 @@ class TestStatus(unittest.TestCase):
                          [ratchet.status(c, v) for c, v in zip(checks, values)])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(2, ratchet.report(checks, values))
+            self.assertEqual(2, ratchet.report(checks, values, [None] * 3))
         self.assertIn("WORSE      r c 1 text holds bends T <= 0  (now 1)", out.getvalue())
         self.assertIn("3 checks: 1 holds, 2 WORSE", out.getvalue())
 
@@ -184,6 +193,36 @@ class TestStatus(unittest.TestCase):
         above = check("r c 1 text pending above A B")
         self.assertEqual("NOW HOLDS", ratchet.status(above, True))
         self.assertEqual("pending", ratchet.status(above, False))
+
+    def test_a_miss_check_the_shipped_drawing_meets_now_holds(self) -> None:
+        self.assertEqual("NOW HOLDS", ratchet.status(check("r c 1 text miss bends T <= 0"), 0))
+        self.assertEqual("NOW HOLDS", ratchet.status(check("r c 1 text miss above A B"), True))
+
+    def test_a_miss_is_a_cheaper_pinned_drawing_that_meets_the_check(self) -> None:
+        miss = check("r c 1 text miss bends T <= 0")
+        pinned = ratchet.Reference(0, (0, 900), (0, 1000))
+        self.assertEqual("miss", ratchet.status(miss, 1, pinned))
+
+    def test_a_miss_is_worse_when_its_pinned_drawing_costs_no_less(self) -> None:
+        miss = check("r c 1 text miss bends T <= 0")
+        for cost in ((0, 1000), (0, 1100), (1, 100)):  # Tier 0 orders before Tier 2
+            with self.subTest(cost=cost):
+                pinned = ratchet.Reference(0, cost, (0, 1000))
+                self.assertEqual("WORSE", ratchet.status(miss, 1, pinned))
+
+    def test_a_miss_is_worse_when_its_pinned_drawing_fails_the_check(self) -> None:
+        bends = check("r c 1 text miss bends T <= 0")
+        self.assertEqual("WORSE", ratchet.status(bends, 1, ratchet.Reference(1, (0, 9), (0, 10))))
+        above = check("r c 1 text miss above A B")
+        self.assertEqual("WORSE",
+                         ratchet.status(above, False, ratchet.Reference(False, (0, 9), (0, 10))))
+
+    def test_tighten_promotes_a_miss_the_shipped_drawing_meets(self) -> None:
+        miss = check("r c 1 text miss length T <= 300")
+        self.assertEqual("r c 1 text holds length T <= 250", ratchet.tightened(miss, 250))
+        self.assertEqual(miss.text, ratchet.tightened(miss, 350))
+        above = check("r c 1 text miss above A B")
+        self.assertEqual("r c 1 text holds above A B", ratchet.tightened(above, True))
 
     def test_tighten_lowers_a_bound_and_never_raises_one(self) -> None:
         holds = check("r c 1 text holds length 'A -> B \"go\"' <= 500")
@@ -197,6 +236,39 @@ class TestStatus(unittest.TestCase):
         above = check("r c 1 text pending above A B")
         self.assertEqual("r c 1 text holds above A B", ratchet.tightened(above, True))
         self.assertEqual(above.text, ratchet.tightened(above, False))
+
+
+def write_pins(root: Path, name: str, flags: str) -> None:
+    """A pins file as tools/pairs.py writes it; the ratchet does not read its digest."""
+    path = root / f"{name}.pins"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{flags}\n{'0' * 64}\n", encoding="utf-8")
+
+
+class TestMiss(unittest.TestCase):
+    def test_a_miss_replays_its_pins_and_compares_costs(self) -> None:
+        calls = []
+
+        def chart_data(scav: Path, chart: Path, flags: list[str]) -> dict:
+            data = drawing()
+            data["cost"] = (0, 1000)
+            if "--no-search" in flags:  # the pinned drawing draws "back" straight, cheaper
+                calls.append(flags)
+                data["trans"][2]["route"] = [[800, 100], [800, 200]]
+                data["cost"] = (0, 900)
+            return data
+
+        miss = check("r brew 1 text miss bends 'B -> A \"back\"' <= 0")
+        with tempfile.TemporaryDirectory() as tmp:
+            write_pins(Path(tmp), "r/brew.1.text", "--portfolio-row 0 --rank 1:2")
+            with mock.patch.object(annotate, "chart_data", chart_data):
+                values, pinned = ratchet.evaluate([miss], Path("scav"), Path(tmp))
+        self.assertEqual([["--portfolio-row", "0", "--rank", "1:2", "--no-search"]], calls)
+        self.assertEqual(([2], [ratchet.Reference(0, (0, 900), (0, 1000))]), (values, pinned))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, ratchet.report([miss], values, pinned))
+        self.assertIn("1 checks: 1 miss", out.getvalue())
 
 
 class TestTool(unittest.TestCase):
@@ -229,7 +301,7 @@ class TestTool(unittest.TestCase):
 
     def test_check_and_tighten_on_brew(self) -> None:
         ok = "'SelfCheck -> Standby \"ok\"'"
-        (now,) = ratchet.evaluate([check(f"r brew 1 text holds length {ok} <= 0")], self.exe)
+        (now,), _ = ratchet.evaluate([check(f"r brew 1 text holds length {ok} <= 0")], self.exe)
         lines = [f"r brew 1 text holds length {ok} <= {now - 1}",
                  f"r brew 2 text holds length {ok} <= {now + 100}",
                  f"r brew 3 text pending length {ok} <= {now}",
@@ -254,6 +326,36 @@ class TestTool(unittest.TestCase):
         result = self.ratchet("tighten", "--checks", path)
         self.assertEqual(0, result.returncode)
         self.assertEqual("\n".join(want[1:]) + "\n", path.read_text(encoding="utf-8"))
+
+    def test_check_and_tighten_a_miss_on_brew(self) -> None:
+        brew = annotate.CORPUS / "brew.scav"
+        shipped = annotate.chart_data(self.exe, brew, [])
+        unsearched = annotate.chart_data(self.exe, brew, ["--portfolio-row", "0", "--no-search"])
+        self.assertLess(shipped["cost"], unsearched["cost"])
+        lengths = {t["name"]: (annotate.length(t["route"]), annotate.length(u["route"]))
+                   for t, u in zip(shipped["trans"], unsearched["trans"]) if t}
+        name, (now, shorter) = max(lengths.items(), key=lambda kv: kv[1][0] - kv[1][1])
+        self.assertLess(shorter, now)  # a route the unsearched drawing draws shorter
+        ok = shlex.quote('SelfCheck -> Standby "ok"')
+        ok_now = lengths['SelfCheck -> Standby "ok"'][0]
+        lines = [f"r brew 1 text miss length {ok} <= {ok_now}",
+                 f"r brew 2 text miss length {shlex.quote(name)} <= {shorter}",
+                 f"r brew 3 text miss length {ok} <= {ok_now - 1}"]
+        root = scavtest.fresh_dir(self.scratch / "miss")
+        write_pins(root / "pairs", "r/brew.2.text", "--portfolio-row 0")  # meets, costs more
+        write_pins(root / "pairs", "r/brew.3.text", shipped["pins"])  # costs the same, fails
+        path = root / "checks.txt"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        result = self.ratchet("check", "--checks", path)
+        self.assertEqual(1, result.returncode)
+        got = [line.split("  ")[0].strip() for line in result.stdout.splitlines()[:3]]
+        self.assertEqual(["NOW HOLDS", "WORSE", "WORSE"], got)
+
+        result = self.ratchet("tighten", "--checks", path)
+        self.assertEqual(1, result.returncode)
+        want = [f"r brew 1 text holds length {ok} <= {ok_now}", *lines[1:]]
+        self.assertEqual("\n".join(want) + "\n", path.read_text(encoding="utf-8"))
 
     def test_an_unknown_element_fails_naming_its_line(self) -> None:
         path = self.scratch / "unknown.txt"

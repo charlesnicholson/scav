@@ -85,15 +85,20 @@ def parse(text: str) -> list[Pair]:
     return pairs
 
 
-def read_pins(name: str) -> tuple[list[str], str]:
-    flags, digest = (PINS / f"{name}.pins").read_text().splitlines()[:2]
+def read_pins(name: str, root: Path = PINS) -> tuple[list[str], str]:
+    flags, digest = (root / f"{name}.pins").read_text().splitlines()[:2]
     return shlex.split(flags), digest
+
+
+def replay(scale: str, flags: list[str]) -> list[str]:
+    """scav's flags that redraw a pinned drawing at a scale."""
+    return [*SCALES[scale], *flags, "--no-search"]
 
 
 def draw(scav: Path, chart: str, scale: str, flags: list[str]) -> tuple[tuple[int, int], str]:
     """A pinned drawing's (Tier 0, Tier 2) and its SVG's SHA-256."""
     path = CHARTS / f"{chart}.scav"
-    args = [*SCALES[scale], *flags, "--no-search"]
+    args = replay(scale, flags)
     found = COST.search(annotate.scav_out(scav, "dump", "--layout", *args, str(path)))
     if not found:
         raise ValueError(f"no cost line for {chart}")

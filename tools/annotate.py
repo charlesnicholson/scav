@@ -476,8 +476,9 @@ def source_lines(text: str, doc: dict) -> dict[tuple[str, int], tuple[str, int]]
 
 
 def chart_data(scav: Path, chart: Path, flags: list[str]) -> dict:
-    """A chart's drawing under `flags`: pins, coordinate hash, and each element's name,
-    source line and geometry. Names come from replaying the pins, checked by hash."""
+    """A chart's drawing under `flags`: pins, (Tier 0, Tier 2) cost, coordinate hash, and each
+    element's name, source line and geometry. Names come from replaying the pins, checked by
+    hash."""
     path = shown(chart)
     doc = json.loads(scav_out(scav, "dump", "--layout", "--json", *flags, path))
     geom = doc["geometry"]
@@ -513,6 +514,7 @@ def chart_data(scav: Path, chart: Path, flags: list[str]) -> dict:
         subs.append(None if not s["live"] else
                     {"name": owner, **where("submachine", m), "box": geom["sub"][m]})
     return {"name": chart.name, "path": path, "pins": geom["rests_on"],
+            "cost": (geom["cost"]["t0_violations"], geom["cost"]["t2"]),
             "coordinate": coordinate, "states": states, "trans": trans, "subs": subs}
 
 
