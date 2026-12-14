@@ -80,3 +80,22 @@ blind6 toolchanger text holds blind6/toolchanger.pf3culled beats blind6/toolchan
 blind6 toolchanger text holds blind6/toolchanger.pf3 beats blind6/toolchanger.today
 blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.pf3
 blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.today
+
+# blind7: 2026-12-14, PR #41's head (today) against steady, the lane reclaim after routing
+# and the twin search, real text. conveyor, led and tcp were tied and bakery, dairy, foundry,
+# sawmill and tollgate not judged. dock, loom and weighbridge are close: the reader would take
+# either. Today's pins for eleven charts redraw under the reclaim, so those report redrawn.
+blind7 autoclave text holds blind7/autoclave.today beats blind7/autoclave.steady
+blind7 bottler text holds blind7/bottler.steady beats blind7/bottler.today
+blind7 crane text holds blind7/crane.steady beats blind7/crane.today
+blind7 dock text close blind7/dock.steady beats blind7/dock.today
+blind7 escalator text holds blind7/escalator.today beats blind7/escalator.steady
+blind7 ferry text holds blind7/ferry.steady beats blind7/ferry.today
+blind7 loom text close blind7/loom.steady beats blind7/loom.today
+blind7 mill text holds blind7/mill.steady beats blind7/mill.today
+blind7 ota text holds blind7/ota.steady beats blind7/ota.today
+blind7 printer text holds blind7/printer.steady beats blind7/printer.today
+blind7 shunter text holds blind7/shunter.today beats blind7/shunter.steady
+blind7 toolchanger text holds blind7/toolchanger.steady beats blind7/toolchanger.today
+blind7 vac text holds blind7/vac.steady beats blind7/vac.today
+blind7 weighbridge text close blind7/weighbridge.steady beats blind7/weighbridge.today
