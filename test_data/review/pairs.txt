@@ -84,7 +84,7 @@ blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.today
 # blind7: 2026-12-14, PR #41's head (today) against steady, the lane reclaim after routing
 # and the twin search, real text. conveyor, led and tcp were tied and bakery, dairy, foundry,
 # sawmill and tollgate not judged. dock, loom and weighbridge are close: the reader would take
-# either. Today's pins for eleven charts redraw under the reclaim, so those report redrawn.
+# either. Today's pins for eleven charts were drawn without the reclaim and carry --no-reclaim.
 blind7 autoclave text holds blind7/autoclave.today beats blind7/autoclave.steady
 blind7 bottler text holds blind7/bottler.steady beats blind7/bottler.today
 blind7 crane text holds blind7/crane.steady beats blind7/crane.today

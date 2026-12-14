@@ -1,2 +1,2 @@
---search culled --portfolio-row 0 --rank 0:2 --rank 5:5 --rank 8:6 --cut 8:0 --reverse 10:0 --reverse 2:0 --end 8:0:1:2 --end 14:0:1:1 --end 1:0:1:2 --orient 0
+--search culled --portfolio-row 0 --rank 0:2 --rank 5:5 --rank 8:6 --cut 8:0 --reverse 10:0 --reverse 2:0 --end 8:0:1:2 --end 14:0:1:1 --end 1:0:1:2 --orient 0 --no-reclaim
 40915094cca9f9fbe1864c456f5b777f4f78a0289c33b98d77871d0b0577ff35
