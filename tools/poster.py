@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One self-contained HTML page of every corpus chart drawn three ways, SVGs inlined
-as data URIs, each panel labelled with its extent.
+as data URIs, each panel labelled with its extent and, from baseline.py's timings.json,
+the seconds its engine took.
 
   tools/poster.py                      out/baseline -> out/baseline/poster.html
   tools/poster.py --in DIR --out F
@@ -53,6 +54,18 @@ def counts(chart: Path, scav_bin: Path):
     doc = json.loads(out)
     live = sum(1 for s in doc["states"] if s.get("live", 1))
     return (live, sum(1 for t in doc["transitions"] if t.get("live", 1)))
+
+
+def secs(t: float) -> str:
+    return f"{t * 1000:.0f} ms" if t < 1 else f"{t:.2f} s"
+
+
+def took(t) -> str:
+    """Wall time, and CPU time where it was measured."""
+    if not t:
+        return ""
+    cpu = f" &middot; CPU {secs(t['cpu'])}" if t.get("cpu") is not None else ""
+    return f" &middot; {secs(t['wall'])}{cpu}"
 
 
 def aspect(size):
@@ -172,6 +185,11 @@ def main() -> int:
                           cwd=REPO_ROOT, capture_output=True, text=True)
     commit = head.stdout.strip() or "unknown"
 
+    timed = args.src / "timings.json"
+    timings = json.loads(timed.read_text(encoding="utf-8")) if timed.is_file() else {}
+    walls = {key: 0.0 for key, _, _ in ENGINES}
+    cpus = {key: 0.0 for key, _, _ in ENGINES}
+
     cards = []
     totals = {key: 0 for key, _, _ in ENGINES}
     aspects = {key: [] for key, _, _ in ENGINES}
@@ -195,7 +213,11 @@ def main() -> int:
             if size:
                 totals[key] += size[0] * size[1]
                 aspects[key].append(aspect(size))
-            dim = f"{size[0]} x {size[1]}" if size else "size unstated"
+            spent = timings.get(chart.stem, {}).get(key)
+            if spent:
+                walls[key] += spent["wall"]
+                cpus[key] += spent.get("cpu") or 0.0
+            dim = (f"{size[0]} x {size[1]}" if size else "size unstated") + took(spent)
             note = DEGRADED.get((chart.name, key))
             if note:
                 flags.append((chart.name, label, note))
@@ -245,12 +267,15 @@ def main() -> int:
             f'{label}</div>'
             f'<div class="v">{median:.2f} : 1</div>'
             f'<div class="n">median aspect &middot; {totals[key] / 1e6:.1f}M units&sup2; total '
-            f'&middot; smallest on {wins[key]} of {len(charts)}</div></div>')
+            f'&middot; smallest on {wins[key]} of {len(charts)}'
+            + (f' &middot; {secs(walls[key])} wall, {secs(cpus[key])} CPU in all'
+               if timings else "")
+            + '</div></div>')
 
     rows = "".join(
         f"<tr><td>{label}</td><td>{totals[key] / 1e6:.2f}M</td>"
         f"<td>{(sorted(aspects[key])[len(aspects[key]) // 2] if aspects[key] else 0):.2f}</td>"
-        f"<td>{wins[key]}</td></tr>"
+        f"<td>{wins[key]}</td><td>{secs(walls[key])}</td><td>{secs(cpus[key])}</td></tr>"
         for key, label, _ in ENGINES)
 
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
@@ -283,9 +308,12 @@ apart, and labels sit beside their own route. What is left on the corpus is 136
 of 917 segments still sharing a run and 9 of 203 labels on a state box; the
 combinatorial nudging stage and rip-up-and-reroute that would take those are
 still design.</li>
+<li><b>Times are per chart, one engine process at a time.</b> Wall and CPU seconds
+from start to SVG, process start included: PlantUML is a native build, elkjs runs in node.
+scav's search runs on every core, so its CPU exceeds its wall.</li>
 </ul>
 <table class="summary"><thead><tr><th>engine</th><th>total area</th>
-<th>median aspect</th><th>smallest of three</th></tr></thead>
+<th>median aspect</th><th>smallest of three</th><th>wall</th><th>CPU</th></tr></thead>
 <tbody>{rows}</tbody></table>
 </footer>
 </body></html>"""
