@@ -768,7 +768,7 @@ The search is chaotic: a different pick between near-equal moves leads elsewhere
 
 #### What a result rests on
 
-A result reproduces from its row and pins. `scav dump --layout` prints them after `rests on` as `--portfolio-row R` and the pin flags above. It leads with `--profile`, `--search`, `--jitter-seed` and `--no-text` where the run used them, and ends with `--no-reclaim`. The same flags with `--no-search` lay the drawing out again byte for byte. The printed pins are the ones the facing pass (§8.4) starts from, so a replay turns the same ports. `layout_run` takes pins as input and returns them. With the run's row and a zero budget it reproduces the run, and with a budget it searches on from those pins.
+A result reproduces from its row and pins. `scav dump --layout` prints them after `rests on` as `--portfolio-row R` and the pin flags above. It leads with `--profile`, `--search`, `--jitter-seed` and `--no-text` where the run used them, and ends with `--no-reclaim` where it did. The same flags with `--no-search` lay the drawing out again byte for byte. The printed pins are the ones the facing pass (§8.4) starts from, so a replay turns the same ports. `layout_run` takes pins as input and returns them. With the run's row and a zero budget it reproduces the run, and with a budget it searches on from those pins.
 
 Replay has three uses:
 - **Counterfactuals.** Edit the pins toward the drawing a reader wants, then score it. A cheaper result means the search lacks a move. A dearer one means the objective is wrong.
