@@ -198,6 +198,50 @@ TEST_CASE(
   CHECK(orthogonal(l.r));
 }
 
+TEST_CASE("reclaim: a room holding only an end leg keeps the leg's least length") {
+  // `From -> To` straight across one boundary; the room spans the whole gap between them.
+  scav_profile const p{ readable() };
+  for (StateKind const from : { StateKind::Initial, StateKind::Normal }) {
+    for (int32_t const arrow : { -1, 0, box_clearance(p) / 2, 3 * box_clearance(p) }) {
+      CAPTURE(static_cast<uint32_t>(from));
+      CAPTURE(arrow);
+      Phases l;
+      SubmachineId const root{ build_chart(l.c, "t", {}) };
+      StateId const src{ build_state(l.c, root, {}, from, {}) };
+      StateId const dst{ build_state(l.c, root, "To", StateKind::Normal, {}) };
+      TransId const t{ build_trans(l.c, src, dst, TransKind::Default, {}) };
+      scav_path_clear const clear{ .src = 0, .dst = imax(arrow, 0) };
+      scav_spaces const s{ .path_clear = (arrow < 0) ? nullptr : &clear,
+                           .n_path_clear = (arrow < 0) ? 0U : 1U };
+      lay_phases(l, s, p);
+
+      bool const y{ l.o.sub_down[root.v] != 0 };
+      auto const along = [y](scav_point at) { return y ? at.y : at.x; };
+      scav_rect const a{ l.z.state[src.v] };
+      int32_t const lo{ y ? (a.y + a.h) : (a.x + a.w) };
+      int32_t const hi{ along({ .x = l.z.state[dst.v].x, .y = l.z.state[dst.v].y }) };
+      scav_span const route{ l.r.route[t.v] };
+      REQUIRE(route.len == 2);
+      REQUIRE(along(l.r.points[route.off]) == lo);
+      REQUIRE(along(l.r.points[route.off + 1]) == hi);
+      uint32_t const anchor{ l.o.state_node[dst.v] };
+      int32_t const base{ along(l.z.node[anchor]) };
+      l.z.lanes = { { .frame = root.v,
+                      .boundary = l.o.nodes[l.o.state_node[src.v]].rank,
+                      .anchor = anchor,
+                      .lo = lo - base,
+                      .hi = hi - base,
+                      .room = hi - lo,
+                      .down = y ? uint8_t{ 1 } : uint8_t{ 0 } } };
+      int32_t const least{ imax(box_clearance(p), clear.dst) };
+      REQUIRE((hi - lo) > least);
+
+      reclaim_lanes(l.c, l.o, s, p, l.z, l.r);
+      CHECK((along(l.r.points[route.off + 1]) - along(l.r.points[route.off])) == least);
+    }
+  }
+}
+
 TEST_CASE("reclaim: an owner its header holds wide keeps the room") {
   // Box's header asks for more width than its contents with the room: nothing moves.
   Phases l;

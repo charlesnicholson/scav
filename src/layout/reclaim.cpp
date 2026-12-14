@@ -327,7 +327,7 @@ struct Reclaim {
   }
 
   // False where a route segment with one end moving does not run along the axis; else
-  // bounds `most` so each end leg the slab shortens keeps its clear.
+  // bounds `most` so each end leg the slab shortens keeps `box_clearance` and its clear.
   bool routes_allow(uint32_t owner, bool y, int32_t a, int32_t b, Wide &most) const {
     scav_rect const box{ owner_box(owner) };
     bool const chart{ owner == INVALID };
@@ -353,9 +353,10 @@ struct Reclaim {
         scav_point const still{ moves(u) ? v : u };
         scav_point const moved{ moves(u) ? u : v };
         if (along_of(still, y) > a) { continue; }  // the leg lengthens
-        Wide clear{ 0 };
+        Wide clear{ box_clearance(p) };            // the router's least end leg
         if ((s.path_clear != nullptr) && (t < s.n_path_clear)) {
-          clear = (end == 0) ? s.path_clear[t].src : s.path_clear[t].dst;
+          clear =
+              imax(clear, Wide{ (end == 0) ? s.path_clear[t].src : s.path_clear[t].dst });
         }
         most = imin(most, (Wide{ along_of(moved, y) } - along_of(still, y)) - clear);
       }
