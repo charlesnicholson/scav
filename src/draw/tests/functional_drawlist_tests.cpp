@@ -36,6 +36,7 @@ void layout_test_candidate_memo(bool on, bool verify);
 uint64_t layout_test_candidate_memo_drawn();
 uint64_t layout_test_candidate_memo_mismatches();
 void layout_test_search_memo(bool on);
+void layout_test_unlisted_rows(bool on);
 
 }  // namespace scav
 
@@ -151,8 +152,12 @@ TEST_CASE(
     Restore() = default;
     Restore(Restore const &) = delete;
     Restore &operator=(Restore const &) = delete;
-    ~Restore() { layout_test_label_bound(true, false); }
+    ~Restore() {
+      layout_test_label_bound(true, false);
+      layout_test_unlisted_rows(true);
+    }
   } const restore;
+  layout_test_unlisted_rows(false);  // each row searched with its candidate list alone
   Metrics const m{ bundled() };
   for (char const *name :
        { "brew.scav", "dock.scav", "ota.scav", "vac.scav", "tcp.scav" }) {

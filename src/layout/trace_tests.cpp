@@ -20,6 +20,7 @@
 namespace scav {
 void layout_test_skip_noop_faces(bool on);
 uint64_t layout_test_noop_faces();
+void layout_test_unlisted_rows(bool on);
 }  // namespace scav
 
 namespace {
@@ -32,6 +33,14 @@ struct Attached {
   ~Attached() { trace_sink_set(nullptr); }
   Attached(Attached const &) = delete;
   Attached &operator=(Attached const &) = delete;
+};
+
+// Searches each row with its candidate list only while in scope.
+struct ListedOnly {
+  ListedOnly() { layout_test_unlisted_rows(false); }
+  ListedOnly(ListedOnly const &) = delete;
+  ListedOnly &operator=(ListedOnly const &) = delete;
+  ~ListedOnly() { layout_test_unlisted_rows(true); }
 };
 
 std::string json_of(TraceRecord &t) {
@@ -590,6 +599,7 @@ TEST_CASE("trace: the search re-orders per move, and every move states its verdi
 
 TEST_CASE("trace: a candidate list's deferred moves are scored for the trace alone") {
   // Six states on a cycle with two chords: more rank moves than a list of 16 holds.
+  ListedOnly const listed;
   Chart traced;
   Chart plain;
   for (Chart *c : { &traced, &plain }) {

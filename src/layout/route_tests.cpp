@@ -35,6 +35,7 @@ void ortho_test_slide_verify(bool on);
 uint64_t ortho_test_slide_checked();
 uint64_t ortho_test_slide_stopped();
 uint64_t ortho_test_slide_mismatches();
+void layout_test_unlisted_rows(bool on);
 
 }  // namespace scav
 
@@ -2003,8 +2004,12 @@ TEST_CASE("route: an outer loop's face is traced with its segment and transition
 TEST_CASE("route: a bounded slide search takes what the unbounded one takes") {
   // Each slide search also runs unbounded: readable, and compact with arrowhead clears.
   struct VerifyGuard {
-    ~VerifyGuard() { ortho_test_slide_verify(false); }
+    ~VerifyGuard() {
+      ortho_test_slide_verify(false);
+      layout_test_unlisted_rows(true);
+    }
   } const guard;
+  layout_test_unlisted_rows(false);  // each row searched with its candidate list alone
   std::vector<std::string> names{ "brew.scav",
                                   "dock.scav",
                                   "estop.scav",
