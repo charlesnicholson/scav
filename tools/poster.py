@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One self-contained HTML page of every corpus chart drawn three ways, SVGs inlined
 as data URIs, each panel labelled with its extent and, from baseline.py's timings.json,
-the seconds its engine took.
+the seconds its engine took. Clicking a drawing opens it full size, with zoom and pan.
 
   tools/poster.py                      out/baseline -> out/baseline/poster.html
   tools/poster.py --in DIR --out F
@@ -131,7 +131,18 @@ h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 6px; }
    drawing overflows and the panel clips it. Sizing the image to the stage and
    letting object-fit letterbox is what actually fits all three. */
 .stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.stage img { cursor: zoom-in; }
 .miss { color: var(--text-muted); font-size: 13px; }
+#view { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column;
+  background: rgba(24, 24, 22, 0.94); }
+#view.open { display: flex; }
+#view .top { display: flex; gap: 8px; align-items: center; padding: 8px 14px; color: #eee; }
+#view .top .title { font-weight: 650; margin-right: auto; }
+#view button { font: inherit; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid #55554f; background: #2e2e2b; color: #eee; }
+#view .pane { flex: 1; overflow: auto; cursor: grab; }
+#view .pane.drag { cursor: grabbing; }
+#view .pane img { display: block; margin: 0 auto; background: #fff; max-width: none; }
 .flag {
   margin: 8px 10px 10px; padding: 7px 9px; border-radius: 6px;
   background: #fdf1ea; border: 1px solid #f3cdb6;
@@ -159,6 +170,68 @@ table.summary thead th { background: var(--surface-1); }
   body { background: #fff; padding: 12mm; }
   .card { break-inside: avoid; }
 }
+"""
+
+
+# Full-size viewer: click a drawing; fit, 1:1, +/- or the keys, drag to pan, Esc to close.
+VIEWER = """
+const view = document.getElementById("view");
+const pane = view.querySelector(".pane");
+const big = pane.querySelector("img");
+let w = 1, h = 1, zoom = 1;
+function apply() {
+  big.style.width = w * zoom + "px";
+  big.style.height = h * zoom + "px";
+  view.querySelector(".z").textContent = Math.round(zoom * 100) + "%";
+}
+function fit() { zoom = Math.min(pane.clientWidth / w, pane.clientHeight / h, 1); apply(); }
+function by(f) {
+  const cx = (pane.scrollLeft + pane.clientWidth / 2) / (w * zoom);
+  const cy = (pane.scrollTop + pane.clientHeight / 2) / (h * zoom);
+  zoom = Math.max(0.05, Math.min(8, zoom * f));
+  apply();
+  pane.scrollLeft = cx * w * zoom - pane.clientWidth / 2;
+  pane.scrollTop = cy * h * zoom - pane.clientHeight / 2;
+}
+function close() { view.classList.remove("open"); big.removeAttribute("src"); }
+document.querySelectorAll(".stage img").forEach((img) => img.addEventListener("click", () => {
+  w = +img.dataset.w || img.naturalWidth || 1000;
+  h = +img.dataset.h || img.naturalHeight || 1000;
+  big.src = img.src;
+  view.querySelector(".title").textContent = img.alt;
+  view.classList.add("open");
+  zoom = 1;
+  apply();
+}));
+view.querySelector(".top").addEventListener("click", (e) => {
+  const z = e.target.dataset && e.target.dataset.z;
+  if (z === "fit") fit();
+  else if (z === "1") { zoom = 1; apply(); }
+  else if (z === "in") by(1.25);
+  else if (z === "out") by(0.8);
+  else if (z === "close") close();
+});
+document.addEventListener("keydown", (e) => {
+  if (!view.classList.contains("open")) return;
+  if (e.key === "Escape") close();
+  else if (e.key === "+" || e.key === "=") by(1.25);
+  else if (e.key === "-") by(0.8);
+  else if (e.key === "0") fit();
+  else if (e.key === "1") { zoom = 1; apply(); }
+});
+let drag = null;
+pane.addEventListener("mousedown", (e) => {
+  drag = { x: e.clientX, y: e.clientY };
+  pane.classList.add("drag");
+  e.preventDefault();
+});
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return;
+  pane.scrollLeft -= e.clientX - drag.x;
+  pane.scrollTop -= e.clientY - drag.y;
+  drag = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener("mouseup", () => { drag = null; pane.classList.remove("drag"); });
 """
 
 
@@ -226,6 +299,7 @@ def main() -> int:
                 f'<span class="who"><span class="swatch" style="background:{color}"></span>'
                 f'{label}</span><span class="dim">{dim}</span></div>'
                 f'<div class="stage"><img alt="{chart.stem} through {label}" '
+                f'data-w="{size[0] if size else 0}" data-h="{size[1] if size else 0}" '
                 f'src="{data_uri(svg)}"></div>'
                 + (f'<div class="flag">degraded: {note}</div>' if note else "")
                 + "</div>")
@@ -316,6 +390,11 @@ scav's search runs on every core, so its CPU exceeds its wall.</li>
 <th>median aspect</th><th>smallest of three</th><th>wall</th><th>CPU</th></tr></thead>
 <tbody>{rows}</tbody></table>
 </footer>
+<div id="view"><div class="top"><span class="title"></span><span class="z"></span>
+<button data-z="fit">fit</button><button data-z="1">1:1</button>
+<button data-z="out">&minus;</button><button data-z="in">+</button>
+<button data-z="close">close</button></div><div class="pane"><img alt=""></div></div>
+<script>{VIEWER}</script>
 </body></html>"""
 
     out.parent.mkdir(parents=True, exist_ok=True)
