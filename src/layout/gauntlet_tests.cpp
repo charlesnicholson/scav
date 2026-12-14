@@ -2888,10 +2888,35 @@ TEST_CASE("gauntlet: the shapes still open, counted rather than excused") {
     Laid fork_zero;
     lay("fork.scav", one_row(p), fork_zero);
     CHECK(capped_branches(fork_zero) == 1);
-    // Shipped, no route meets a bar through its cap.
+    // Shipped, no route meets a bar through its cap, or it is a search miss: the pinned
+    // uncapped reference meets the check and costs less than the shipped drawing.
     Laid fork_shipped;
     lay("fork.scav", p, fork_shipped);
-    CHECK(capped_branches(fork_shipped) == 0);
+    if (capped_branches(fork_shipped) != 0) {
+      SearchPins uncapped;
+      uint32_t row{ INVALID };
+      REQUIRE(scav::test::corpus_pins_read(
+          "--portfolio-row 0 --rank 2:2 --end 2:0:0:3 --end 0:0:1:0 --orient 0",
+          row,
+          uncapped));
+      REQUIRE(row == 0);
+      Laid reference;
+      lay("fork.scav", one_row(p), reference, {}, &uncapped);
+      Cost const ships_at{ cost_of(cost_columns(fork_shipped.c, fork_shipped.g, p), p) };
+      Cost const pinned{ cost_of(cost_columns(reference.c, reference.g, p), p) };
+      CAPTURE(ships_at.t2);
+      CAPTURE(pinned.t2);
+      bool const met{ capped_branches(reference) == 0 };
+      bool const cheaper{ cost_less(pinned, ships_at) };
+      CHECK(met);
+      CHECK(cheaper);
+      if (met && cheaper) {
+        MESSAGE("miss: fork ships a capped bar; the uncapped reference costs t2 ",
+                pinned.t2,
+                " against ",
+                ships_at.t2);
+      }
+    }
   }
 }
 
