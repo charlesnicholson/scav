@@ -238,6 +238,13 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.slide.far_lo);
       f(e.slide.far_hi);
       break;
+    case TraceKind::LanesRouted:
+      f(e.lanes.boundary);
+      f(e.lanes.lanes);
+      f(e.lanes.room);
+      f(e.lanes.lo);
+      f(e.lanes.hi);
+      break;
   }
 }
 

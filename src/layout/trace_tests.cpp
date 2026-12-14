@@ -462,6 +462,65 @@ TEST_CASE("trace: a label's charge names its frame, its boundary and its segment
   CHECK(labels >= 1);
 }
 
+TEST_CASE("trace: a lane room names its gap, its room and the lanes routed through it") {
+  // Held's two routes leave Box's leading face to Outside: Box's frame reserves two lanes
+  // before Held that the straight routes leave empty. The root reserves two between
+  // Outside and Box, and the route that bends uses one.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const start{ build_state(c, root, {}, StateKind::Initial, {}) };
+  StateId const outside{ build_state(c, root, "Outside", StateKind::Normal, {}) };
+  StateId const box{ build_state(c, root, "Box", StateKind::Normal, {}) };
+  SubmachineId const inner{ build_submachine(c, box, {}, {}) };
+  StateId const held{ build_state(c, inner, "Held", StateKind::Normal, {}) };
+  build_trans(c, start, outside, TransKind::Default, {});
+  build_trans(c, outside, held, TransKind::Default, {});
+  build_trans(c, held, outside, TransKind::Default, {});
+
+  TraceRecord t{ c };
+  scav_layout_opts opts{};
+  REQUIRE(profile_named("readable", opts.profile));
+  opts.threads = 1;
+  opts.profile.portfolio_k = 0;
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  {
+    Attached const held_sink{ t };
+    REQUIRE(layout_run(c, {}, opts, placed, diags, nullptr, nullptr, 0));
+  }
+  ColumnId const states{ column_find(c, "scav.geom.state") };
+  ColumnId const subs{ column_find(c, "scav.geom.sub") };
+  REQUIRE(states.v != INVALID);
+  REQUIRE(subs.v != INVALID);
+  auto const rect = [&c](ColumnId id, uint32_t i) {
+    scav_rect r{};
+    std::memcpy(&r, column_data(c, id) + (size_t{ i } * sizeof(scav_rect)), sizeof r);
+    return r;
+  };
+  int32_t const room{ 2 * label_line_height(opts.profile) };
+  uint32_t seen{ 0 };
+  for (TraceEvent const &e : t.events()) {
+    if (e.kind != TraceKind::LanesRouted) { continue; }
+    ++seen;
+    CHECK(e.lanes.room == room);
+    if (e.frame == inner.v) {
+      CHECK(e.lanes.boundary == 0);
+      CHECK(e.lanes.lanes == 0);
+      CHECK(e.lanes.lo == rect(subs, inner.v).x);
+      CHECK(e.lanes.hi == rect(states, held.v).x);
+    } else {
+      CHECK(e.frame == root.v);
+      CHECK(e.lanes.lanes == 1);
+      CHECK(e.lanes.lo == (rect(states, outside.v).x + rect(states, outside.v).w));
+      CHECK(e.lanes.hi == rect(states, box.v).x);
+    }
+  }
+  CHECK(seen == 2);
+  CHECK(json_of(t).find(
+            "\"kind\":\"lanes_routed\",\"frame\":1,\"boundary\":0,\"room\":538,") !=
+        std::string::npos);
+}
+
 TEST_CASE("trace: the search re-orders per move, and every move states its verdict") {
   // The same chart with Level 1 on: each scored move runs a fresh phase 1.
   Chart c;

@@ -7,6 +7,7 @@
 #include "layout/geom.h"
 #include "layout/memo.h"
 #include "layout/order.h"
+#include "layout/reclaim.h"
 #include "layout/route.h"
 #include "layout/router.h"
 #include "layout/shard.h"
@@ -810,6 +811,7 @@ void lay_routes(Candidate &out,
     }
   }
 
+  trace_lane_rooms(c, laid, out.sized, out.routes);
   cover_chart(out);
   out.viable = true;
 }

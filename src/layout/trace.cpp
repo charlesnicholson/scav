@@ -190,6 +190,7 @@ char const *trace_kind_name(TraceKind k) {
     case TraceKind::FaceSpread: return "face_spread";
     case TraceKind::ComponentPacked: return "component_packed";
     case TraceKind::ComponentSlid: return "component_slid";
+    case TraceKind::LanesRouted: return "lanes_routed";
     case TraceKind::None: break;
   }
   return "none";
@@ -404,6 +405,12 @@ void trace_event_json(TraceEvent const &e,
       j.kv("to", e.slide.to);
       j.kxy("run", e.slide.lo, e.slide.hi);
       j.kxy("far", e.slide.far_lo, e.slide.far_hi);
+      break;
+    case TraceKind::LanesRouted:
+      j.kv("boundary", e.lanes.boundary);
+      j.kv("room", e.lanes.room);
+      j.kxy("gap", e.lanes.lo, e.lanes.hi);
+      j.kv("lanes", e.lanes.lanes);
       break;
     case TraceKind::GapCharged:
       switch (static_cast<GapCause>(e.pass)) {

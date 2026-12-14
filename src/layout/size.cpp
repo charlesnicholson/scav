@@ -168,6 +168,7 @@ struct Shape {
   PodVector<TracePiece> packed;
   PodVector<TraceGap> lanes;
   PodVector<TraceCarry> carried;
+  PodVector<LaneRoom> rooms;  // `anchor` indexes the component's nodes
   // Some piece sits off the first piece's row, or not right of the one before.
   bool wraps{ false };
   // Every edge between stacked pieces joins two states without submachines.
@@ -187,6 +188,7 @@ struct Shape {
     packed.clear();
     lanes.clear();
     carried.clear();
+    rooms.clear();
     wraps = false;
     drawable = true;
   }
@@ -279,7 +281,7 @@ struct SizeScratch {
   PodVector<int32_t> seat_at, enter_at, centre;
   PodVector<uint8_t> apart, open, left;
   PodVector<uint32_t> mate, turning, turned_by, seat_to, fan;
-  PodVector<Wide> layer_x, kept_w;
+  PodVector<Wide> layer_x, kept_w, lane_room;
 };
 
 SizeScratch &size_scratch() {
@@ -439,6 +441,7 @@ struct Sizer {
   [[nodiscard]] uint32_t connected_components(Span span, Span espan);
   void count_turns(ChunkView const &v);
   void step_layers(ChunkView const &v, PodVector<TraceGap> &lanes);
+  void record_lane_rooms(ChunkView const &v, Shape &shape) const;
   void glue_layers(Span span,
                    Span espan,
                    PodVector<uint32_t> const &local_rank,
@@ -876,10 +879,13 @@ void Sizer::step_layers(ChunkView const &v, PodVector<TraceGap> &lanes) {
   };
   PodVector<Wide> &layer_x{ sc.layer_x };
   layer_x.assign(v.last - v.first, 0);
+  PodVector<Wide> &lane_room{ sc.lane_room };
+  lane_room.assign(v.last - v.first, 0);
   for (uint32_t r = v.first + 1; r < v.last; ++r) {
     Wide const before{ layer_x[r - v.first - 1] };
-    Wide x{ before + kept_w[r - v.first - 1] + sep_in(r - 1) +
-            imax(label_gap(r - 1), lanes_at(r - 1)) };
+    Wide const base{ before + kept_w[r - v.first - 1] + sep_in(r - 1) };
+    Wide x{ base + imax(label_gap(r - 1), lanes_at(r - 1)) };
+    Wide bare{ base + label_gap(r - 1) };  // the step without lanes
     for (uint32_t const i : v.cg.layers[r - v.first - 1]) {
       if ((seat_to[i] == INVALID) || (left[i] != 0) ||
           (v.local_rank[v.nodes[v.chunk_nodes[seat_to[i]]]] != r)) {
@@ -888,7 +894,9 @@ void Sizer::step_layers(ChunkView const &v, PodVector<TraceGap> &lanes) {
       Wide const past{ Wide{ p.rank_sep } + w_of(i) + (p.node_sep / 2) -
                        inset_of(v.chunk_nodes[seat_to[i]]) };
       for (uint32_t const q : v.cg.layers[r - v.first - 1]) {
-        if (in_way(i, q)) { x = imax(x, before + x_in_layer(q) + w_of(q) + past); }
+        if (!in_way(i, q)) { continue; }
+        x = imax(x, before + x_in_layer(q) + w_of(q) + past);
+        bare = imax(bare, before + x_in_layer(q) + w_of(q) + past);
       }
     }
     for (uint32_t const i : v.cg.layers[r - v.first]) {
@@ -900,10 +908,63 @@ void Sizer::step_layers(ChunkView const &v, PodVector<TraceGap> &lanes) {
       Wide const end{ before + inset_of(v.chunk_nodes[src]) + w_of(src) + p.rank_sep +
                       w_of(i) + (p.node_sep / 2) };
       for (uint32_t const q : v.cg.layers[r - v.first]) {
-        if (in_way(i, q)) { x = imax(x, end - x_in_layer(q)); }
+        if (!in_way(i, q)) { continue; }
+        x = imax(x, end - x_in_layer(q));
+        bare = imax(bare, end - x_in_layer(q));
       }
     }
     layer_x[r - v.first] = x;
+    lane_room[r - v.first - 1] = x - bare;
+  }
+}
+
+// Records each boundary of the chunk where lanes widened the step: the gap between the
+// layers' nodes along the ranks, from a node beside it that moves with the chunk.
+void Sizer::record_lane_rooms(ChunkView const &v, Shape &shape) const {
+  auto const along = [&](uint32_t st) {
+    return v.down ? out.state[st].h : out.state[st].w;
+  };
+  for (uint32_t r = v.first; (r + 1) < v.last; ++r) {
+    Wide const room{ sc.lane_room[r - v.first] };
+    if (room <= 0) { continue; }
+    // The trailing edge of layer `r` and the leading edge of layer `r + 1`, over nodes
+    // other than boundary nodes, which the frame places at its edges.
+    Wide lo{ -Wide{ COORD_MAX } };
+    Wide hi{ Wide{ COORD_MAX } };
+    uint32_t lo_at{ INVALID };
+    uint32_t hi_at{ INVALID };
+    for (uint32_t const q : v.cg.layers[r - v.first]) {
+      uint32_t const i{ v.chunk_nodes[q] };
+      OrderNode const &nd{ o.nodes[v.span.off + v.nodes[i]] };
+      if (nd.kind == OrderKind::Boundary) { continue; }
+      Wide const end{ Wide{ shape.at[i].x } +
+                      ((nd.kind == OrderKind::State) ? along(nd.subject) : 0) };
+      if (end > lo) {
+        lo = end;
+        lo_at = i;
+      }
+    }
+    for (uint32_t const q : v.cg.layers[r + 1 - v.first]) {
+      uint32_t const i{ v.chunk_nodes[q] };
+      if (o.nodes[v.span.off + v.nodes[i]].kind == OrderKind::Boundary) { continue; }
+      if (shape.at[i].x < hi) {
+        hi = shape.at[i].x;
+        hi_at = i;
+      }
+    }
+    Wide const step{ sc.layer_x[r + 1 - v.first] -
+                     (sc.layer_x[r - v.first] + sc.kept_w[r - v.first]) };
+    if ((lo_at == INVALID) && (hi_at == INVALID)) { continue; }
+    if (lo_at == INVALID) { lo = hi - step; }
+    if (hi_at == INVALID) { hi = lo + step; }
+    uint32_t const anchor{ (hi_at != INVALID) ? hi_at : lo_at };
+    Wide const from{ shape.at[anchor].x };
+    shape.rooms.push_back({ .frame = INVALID,
+                            .boundary = v.global_rank[r],
+                            .anchor = anchor,
+                            .lo = static_cast<int32_t>(lo - from),
+                            .hi = static_cast<int32_t>(hi - from),
+                            .room = static_cast<int32_t>(room) });
   }
 }
 
@@ -1708,6 +1769,7 @@ void Sizer::lay_out_sub(uint32_t m) {
         seat_riders(view, shape, chunk, chunk_w);
         chunk_w = column_label_room(view, shape, chunk, chunk_w);
         chunk_h = leg_label_room(view, shape, chunk_h);
+        record_lane_rooms(view, shape);
         pieces_fit = pieces_fit && (chunk_w <= COORD_MAX) && (chunk_h <= COORD_MAX);
         if (!pieces_fit) { break; }
         pieces[chunk] = { .x = 0,
@@ -2056,6 +2118,11 @@ void Sizer::lay_out_sub(uint32_t m) {
     for (uint32_t i = 0; i < nodes.size(); ++i) {
       local[nodes[i]] = { .x = static_cast<int32_t>(best.at[i].x + lead),
                           .y = static_cast<int32_t>(best.at[i].y + top) };
+    }
+    for (LaneRoom room : best.rooms) {
+      room.frame = m;
+      room.anchor = span.off + nodes[room.anchor];
+      out.lanes.push_back(room);
     }
     for (uint32_t k = 0; k < espan.len; ++k) {
       uint32_t const seg{ o.edges[espan.off + k].segment };
@@ -2634,7 +2701,7 @@ void Sizer::size_sub(uint32_t m) {
   }
 
   // The memo value: the frame's extent, whether it folded, each node's and state's place,
-  // and each edge's lean.
+  // each edge's lean, each node's held face, then five words per lane room.
   Memo &memo{ frame_memo() };
   int32_t const *hit{ nullptr };
   uint32_t len{ 0 };
@@ -2660,9 +2727,19 @@ void Sizer::size_sub(uint32_t m) {
     for (uint32_t k = 0; k < span.len; ++k) {
       sc.node_held[span.off + k] = static_cast<uint8_t>(hit[at + k]);
     }
+    at += span.len;
+    for (; (at + 5) <= len; at += 5) {
+      out.lanes.push_back({ .frame = m,
+                            .boundary = static_cast<uint32_t>(hit[at]),
+                            .anchor = span.off + static_cast<uint32_t>(hit[at + 1]),
+                            .lo = hit[at + 2],
+                            .hi = hit[at + 3],
+                            .room = hit[at + 4] });
+    }
     return;
   }
   bool const was{ ok };
+  size_t const rooms{ out.lanes.size() };
   lay_out_sub(m);
   if (!was || !ok) { return; }
   value.clear();
@@ -2681,6 +2758,14 @@ void Sizer::size_sub(uint32_t m) {
     value.push_back((seg_of(k) < out.lean.size()) ? out.lean[seg_of(k)] : 0);
   }
   for (uint32_t k = 0; k < span.len; ++k) { value.push_back(sc.node_held[span.off + k]); }
+  for (size_t k = rooms; k < out.lanes.size(); ++k) {
+    LaneRoom const &room{ out.lanes[k] };
+    value.push_back(static_cast<int32_t>(room.boundary));
+    value.push_back(static_cast<int32_t>(room.anchor - span.off));
+    value.push_back(room.lo);
+    value.push_back(room.hi);
+    value.push_back(room.room);
+  }
   memo.insert(key, value);
 }
 
@@ -2839,6 +2924,7 @@ bool size_pass(Chart const &c,
   x.sc.placed_order.clear();
   out.lean.assign(g.segments.size(), 0);
   out.folded.assign(c.submachines.size(), 0);
+  out.lanes.clear();
   out.chart = {};
   PodVector<scav_point> &sub_local{ x.sub_local };
   sub_local.assign(c.submachines.size(), scav_point{});

@@ -167,6 +167,13 @@ void each_field(Event &e, F &&f) {
       f("far_lo", e.slide.far_lo);
       f("far_hi", e.slide.far_hi);
       break;
+    case TraceKind::LanesRouted:
+      f("boundary", e.lanes.boundary);
+      f("lanes", e.lanes.lanes);
+      f("room", e.lanes.room);
+      f("lo", e.lanes.lo);
+      f("hi", e.lanes.hi);
+      break;
     case TraceKind::GapCharged:
       f("boundary", e.gap.boundary);
       f("seg", e.gap.seg);

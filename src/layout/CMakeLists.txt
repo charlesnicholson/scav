@@ -39,6 +39,7 @@ scav_static_library(scavlayout
   pack.cpp
   size.cpp
   route.cpp
+  reclaim.cpp
   trace.cpp
   trace_stream.cpp
   nudge.cpp

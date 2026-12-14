@@ -55,9 +55,10 @@ enum class TraceKind : uint16_t {
   ComponentPacked,  // where a frame's packing put one component, and the face it is held
                     // to
   ComponentSlid,    // a held component moved along its face toward its route's far end
+  LanesRouted,      // a lane room after routing: its gap and the lanes routes put in it
 };
 
-inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::ComponentSlid) +
+inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::LanesRouted) +
                                        1U };
 
 // The kind's name in the JSON and the stream header; "none" for any other value.
@@ -169,6 +170,12 @@ struct TraceSlide {
 struct TraceGap {
   uint32_t boundary, seg;
   int32_t width;
+};
+// A lane room at the frame's rank boundary after rank `boundary`: `room` reserved in the
+// gap from `lo` to `hi` along the ranks, root-absolute, and the `lanes` routes run there.
+struct TraceLanes {
+  uint32_t boundary, lanes;
+  int32_t room, lo, hi;
 };
 // `by` is the port's offset across the ranks from the state's centre (`PortAttached`), or
 // the state's move along its column (`ColumnCentred`, whose `seg` is INVALID).
@@ -290,6 +297,7 @@ struct TraceEvent {
     TraceComponent component;
     TraceSlide slide;
     TraceGap gap;
+    TraceLanes lanes;
     TraceCarry carry;
     TraceGrow grow;
     TraceSpread spread;
