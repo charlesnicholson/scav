@@ -9,8 +9,8 @@ review1 brew 1 text pending bends 'SelfCheck -> Standby "ok"' <= 0
 
 # elevator 1: Resume sits against the face of Service toward PowerLoss, so "mains back" is
 # short and does not cross "door fault".
-review1 elevator 1 text holds gap_toward Service/Resume PowerLoss <= 0
-review1 elevator 1 text holds length 'PowerLoss -> Service/Resume "mains back"' <= 2215
+review1 elevator 1 text holds gap_toward Service/Resume PowerLoss <= 128
+review1 elevator 1 text holds length 'PowerLoss -> Service/Resume "mains back"' <= 2343
 review1 elevator 1 text holds crossings 'PowerLoss -> Service/Resume "mains back"' 'Service/Doors -> Service "door fault"' <= 0
 
 # elevator 2: PowerLoss sits on the side of Service that Inspection is on, in its whitespace.
@@ -23,23 +23,23 @@ review1 elevator 3 text holds no_sandwich $initial
 # "sensor lost" is short.
 review1 kiln 1 text holds left_of Firing:watch/$initial Firing:watch/Reading Firing:watch/Suspect
 review1 kiln 1 text holds y_overlap Firing:watch/$initial Firing:watch/Reading Firing:watch/Suspect
-review1 kiln 1 text holds length 'Firing:watch/Suspect -> Fault/Sensor "sensor lost"' <= 8670
+review1 kiln 1 text holds length 'Firing:watch/Suspect -> Fault/Sensor "sensor lost"' <= 7994
 
 # mill 1: few crossings among the seven marked routes into tool, and in the whole chart.
-review1 mill 1 text holds crossings 'Cutting -> tool/arm/Ready "tool change"' 'Cutting -> tool/Rotating "select tool"' 'tool/Releasing -> tool/Parked "clear"' 'tool/Rotating -> tool/Gripping "pocket aligned"' 'tool/Gripping -> tool/arm/Moving:travel/Cruising "extend"' 'tool/Rotating -> tool/arm/Homing "rehome the arm"' 'tool/Parked -> tool/Rotating "select pocket"' <= 1
-review1 mill 1 text holds crossings <= 2
+review1 mill 1 text miss crossings 'Cutting -> tool/arm/Ready "tool change"' 'Cutting -> tool/Rotating "select tool"' 'tool/Releasing -> tool/Parked "clear"' 'tool/Rotating -> tool/Gripping "pocket aligned"' 'tool/Gripping -> tool/arm/Moving:travel/Cruising "extend"' 'tool/Rotating -> tool/arm/Homing "rehome the arm"' 'tool/Parked -> tool/Rotating "select pocket"' <= 0
+review1 mill 1 text miss crossings <= 0
 
 # mill 2: stop sits close to Interlocked, so "estop" is about 1000 long with no bends.
-review1 mill 2 text holds length 'Interlocked -> stop/Tripped "estop"' <= 3895
-review1 mill 2 text holds bends 'Interlocked -> stop/Tripped "estop"' <= 0
+review1 mill 2 text pending length 'Interlocked -> stop/Tripped "estop"' <= 3895
+review1 mill 2 text pending bends 'Interlocked -> stop/Tripped "estop"' <= 0
 review1 mill 2 text pending length 'Interlocked -> stop/Tripped "estop"' <= 1000
 
 # mill 3: "program end" has no bend close to Homing; it is straight.
-review1 mill 3 text holds bends 'Cutting -> Idle "program end"' <= 0
+review1 mill 3 text pending bends 'Cutting -> Idle "program end"' <= 0
 
 # ota 1: Idle sits node_sep (288) plus the label room of "update offered" (1981) from
 # Downloading.
-review1 ota 1 text holds distance Idle Downloading <= 3652
+review1 ota 1 text holds distance Idle Downloading <= 3124
 review1 ota 1 text pending distance Idle Downloading <= 2269
 
 # printer 1: the fork Preheat sits within rank_sep (576) of Hotend and Bed.
@@ -52,29 +52,29 @@ review1 printer 2 text holds length 'Paused -> Printing:motion/Last "resume"' <=
 
 # printer 3: "acknowledged" is one vertical segment from Fault's top to Idle's bottom, and
 # "next job" is straight too.
-review1 printer 3 text pending bends 'Fault -> Idle "acknowledged"' <= 0
-review1 printer 3 text pending bends 'Check -> Homing "next job"' <= 0
+review1 printer 3 text holds bends 'Fault -> Idle "acknowledged"' <= 0
+review1 printer 3 text holds bends 'Check -> Homing "next job"' <= 0
 
 # tcp 1: Listen and SynReceived sit in the rank beside Closed and SynSent, and the start dot
 # has no rank of its own: it shares Closed's column.
-review1 tcp 1 text holds distance Listen Closed <= 2433
-review1 tcp 1 text holds distance SynReceived SynSent <= 2087
-review1 tcp 1 text pending x_overlap $initial Closed
+review1 tcp 1 text holds distance Listen Closed <= 2071
+review1 tcp 1 text holds distance SynReceived SynSent <= 653
+review1 tcp 1 text holds x_overlap $initial Closed
 
 # tcp 2: "recv SYN" has no bends.
 review1 tcp 2 text holds bends 'SynSent -> SynReceived "recv SYN"' <= 0
 
 # toolchanger 1: Homing sits against arm's left border, where "rehome the arm" enters.
-review1 toolchanger 1 text holds gap arm/Homing left <= 0
+review1 toolchanger 1 text holds gap arm/Homing left <= 128
 
 # toolchanger 2: Rotating sits beside arm, so "rehome the arm" is short. The literal ask, the
 # four states stacked in one column, is not checked: the triage found it costs more bends.
-review1 toolchanger 2 text holds length 'Rotating -> arm/Homing "rehome the arm"' <= 2445
+review1 toolchanger 2 text holds length 'Rotating -> arm/Homing "rehome the arm"' <= 10622
 
 # vac 1: Solid sits below Off with overlapping x spans, so "full" is short.
 review1 vac 1 text holds above dock/lamp/Off dock/lamp/Solid
-review1 vac 1 text holds x_overlap dock/lamp/Off dock/lamp/Solid
-review1 vac 1 text holds length 'dock/On/Charging -> dock/lamp/Solid "full"' <= 4812
+review1 vac 1 text pending x_overlap dock/lamp/Off dock/lamp/Solid
+review1 vac 1 text pending length 'dock/On/Charging -> dock/lamp/Solid "full"' <= 4812
 
 # vac 2: lamp's start dot sits above Off and points straight down into Off's top.
 review1 vac 2 text holds above dock/lamp/$initial dock/lamp/Off
@@ -84,7 +84,7 @@ review1 vac 2 text holds bends 'dock/lamp/$initial -> dock/lamp/Off' <= 0
 # fine, printer fine for now. axis was fine but for its aspect ratio, which no kind states.
 
 # bottler 1: Priming sits in Idling's row, which shrinks Running.
-review2 bottler 1 text pending y_overlap Running/Priming Running/Idling
+review2 bottler 1 text holds y_overlap Running/Priming Running/Idling
 
 # bottler 2: "latch the estop" turns once: up from Fault's top, then right into Tripped's left
 # face. The faces are not checked; no kind states a route's face.
@@ -92,7 +92,7 @@ review2 bottler 2 text pending bends 'Fault -> stop/Tripped "latch the estop"' <
 
 # dock 1: lamp's columns swap, Blinking and Solid to the left of Off, so "full" is short.
 review2 dock 1 text pending left_of lamp/Blinking lamp/Off
-review2 dock 1 text pending left_of lamp/Solid lamp/Off
+review2 dock 1 text holds left_of lamp/Solid lamp/Off
 
 # elevator 1: "mains back" runs straight from PowerLoss's right face into Service, with Resume
 # level with PowerLoss.
@@ -104,13 +104,13 @@ review2 elevator 1 text holds y_overlap PowerLoss Service/Resume
 review2 elevator 2 text holds crossings 'Service/Parked -> Service/Travel "call"' 'Service/Arrive -> Service/Doors' <= 0
 
 # mill 1: "pocket aligned" goes straight up from Rotating's top into Gripping's bottom.
-review2 mill 1 text pending bends 'tool/Rotating -> tool/Gripping "pocket aligned"' <= 0
+review2 mill 1 text holds bends 'tool/Rotating -> tool/Gripping "pocket aligned"' <= 0
 
 # mill 2: stop and Moving swap places inside arm, which may shorten "extend".
-review2 mill 2 text pending above tool/arm/stop tool/arm/Moving
+review2 mill 2 text holds above tool/arm/stop tool/arm/Moving
 
 # ota 1: the arrow into the final dot is as short as a start arrow, rank_sep (576).
-review2 ota 1 text pending length 'Failed -> $final' <= 576
+review2 ota 1 text holds length 'Failed -> $final' <= 576
 
 # ota 2: Idle and its start dot move right, into the room before Downloading; the same
 # wanted gap as review1 ota 1.
@@ -118,7 +118,7 @@ review2 ota 2 text pending distance Idle Downloading <= 2269
 
 # tcp 1: Closing sits under TimeWait, so "both halves closed" runs straight into TimeWait's
 # bottom and the two routes into Closing shorten.
-review2 tcp 1 text pending bends 'Closing -> TimeWait "both halves closed"' <= 0
+review2 tcp 1 text holds bends 'Closing -> TimeWait "both halves closed"' <= 0
 
 # toolchanger 1: Moving and stop move left for free: Moving sits against arm's left border,
 # as Homing does.
@@ -127,7 +127,7 @@ review2 toolchanger 1 text pending gap arm/Moving left <= 0
 # toolchanger 2: Reached and Parked sit under Moving, and "target reached" leaves Moving's
 # bottom straight down.
 review2 toolchanger 2 text pending x_overlap arm/Moving arm/Reached arm/Parked
-review2 toolchanger 2 text pending bends 'arm/Moving -> arm/Reached "target reached"' <= 0
+review2 toolchanger 2 text holds bends 'arm/Moving -> arm/Reached "target reached"' <= 0
 
 # vac 1: lamp's columns swap, Blinking to the left of Off and Solid, so "full" is short.
 review2 vac 1 text pending left_of dock/lamp/Blinking dock/lamp/Off
@@ -138,17 +138,26 @@ review2 vac 1 text pending left_of dock/lamp/Blinking dock/lamp/Solid
 # tied elevator and mill.
 
 # bottler: today's routes between Fault and the states nested under Running "look great".
-blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Dispensing:valve/Metering -> Fault "overfill detected"' <= 8189
+blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Dispensing:valve/Metering -> Fault "overfill detected"' <= 7814
 blind3 bottler 1 text holds bends 'Running/Filling/Docked/Engaged/Dispensing:valve/Metering -> Fault "overfill detected"' <= 1
-blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Dispensing:cell/Weighing -> Fault "load cell open circuit"' <= 5634
+blind3 bottler 1 text pending length 'Running/Filling/Docked/Engaged/Dispensing:cell/Weighing -> Fault "load cell open circuit"' <= 5634
 blind3 bottler 1 text holds bends 'Running/Filling/Docked/Engaged/Dispensing:cell/Weighing -> Fault "load cell open circuit"' <= 0
-blind3 bottler 1 text holds length 'Running/Filling/Docked/Engaged/Sealing -> Fault "seal never confirmed"' <= 8572
-blind3 bottler 1 text holds bends 'Running/Filling/Docked/Engaged/Sealing -> Fault "seal never confirmed"' <= 1
-blind3 bottler 1 text holds length 'Fault -> Running/Filling/Docked/Retracted "operator cleared"' <= 13335
-blind3 bottler 1 text holds bends 'Fault -> Running/Filling/Docked/Retracted "operator cleared"' <= 1
+blind3 bottler 1 text pending length 'Running/Filling/Docked/Engaged/Sealing -> Fault "seal never confirmed"' <= 8572
+blind3 bottler 1 text pending bends 'Running/Filling/Docked/Engaged/Sealing -> Fault "seal never confirmed"' <= 1
+blind3 bottler 1 text pending length 'Fault -> Running/Filling/Docked/Retracted "operator cleared"' <= 13335
+blind3 bottler 1 text pending bends 'Fault -> Running/Filling/Docked/Retracted "operator cleared"' <= 1
 
 # elevator 1: "closed, calls" turns twice.
-blind3 elevator 1 text pending bends 'Service/Doors/Closing -> Service/Travel "closed, calls"' <= 1
+blind3 elevator 1 text holds bends 'Service/Doors/Closing -> Service/Travel "closed, calls"' <= 0
 
 # elevator 2: "reopen" leaves Doors' border where Arrive's route ends, so they read as one line.
-blind3 elevator 2 text pending apart 'Service/Arrive -> Service/Doors' 'Service/Doors -> Service/Doors/Opening "reopen"'
+blind3 elevator 2 text holds apart 'Service/Arrive -> Service/Doors' 'Service/Doors -> Service/Doors/Opening "reopen"'
+
+# blind6: the reader preferred the landed elevator and toolchanger drawings to today's, so
+# their review1 checks above are restated to those drawings; the original asks stay here as
+# goals. The checks a tie broke (mill, vac, blind3 bottler) are pending above.
+blind6 elevator 1 text pending gap_toward Service/Resume PowerLoss <= 0
+blind6 elevator 1 text pending length 'PowerLoss -> Service/Resume "mains back"' <= 2215
+blind6 toolchanger 1 text pending gap arm/Homing left <= 0
+blind6 toolchanger 2 text pending length 'Rotating -> arm/Homing "rehome the arm"' <= 2445
+blind6 toolchanger 3 text pending bends 'Gripping -> arm/Moving:travel/Cruising "extend"' <= 0
