@@ -148,7 +148,8 @@ class TestDump(unittest.TestCase):
     def test_every_chart_lays_out_again_from_the_flags_it_rests_on(self) -> None:
         # `--no-search` plus the `rests on` flags dumps every line but the profile's again,
         # at both scales and under `--search fast`; corpus charts lay out from committed
-        # pins at both scales, and gauntlet charts are searched.
+        # pins at both scales, and under fast the gauntlet and the corpus less its heavy charts
+        # are searched.
         corpus = sorted((self.cfg.repo_root / "test_data/charts").glob("*.scav"))
         charts = corpus + sorted((self.cfg.repo_root / GAUNTLET).glob("*.scav"))
         self.assertTrue(corpus)
@@ -160,6 +161,8 @@ class TestDump(unittest.TestCase):
         for given in ([], ["--no-text"], fast):
             for chart in charts:
                 flags = given
+                if (given == fast) and (chart in corpus) and scavtest.cli_skipped(chart.name):
+                    continue
                 if (given != fast) and (chart in corpus):
                     flags = scavtest.pinned(self.cfg.repo_root, chart.name, text=not given)
                 with self.subTest(given=given, chart=chart.name):

@@ -125,6 +125,7 @@ class TestPage(Context, unittest.TestCase):
         idle = named(chart["states"], "On:aux/Idle")
         self.assertEqual(("test_data/charts/vac.scav", 29), (idle["file"], idle["line"]))
 
+    @scavtest.full_only
     def test_a_drawing_the_search_would_improve_from_its_pins_still_replays(self) -> None:
         # Under the fast search, printer's pins searched again find a cheaper drawing.
         _, data = self.page("printer.html", PRINTER)

@@ -136,12 +136,13 @@ inline bool corpus_exhaustive() {
   return (tier != nullptr) && (std::string_view{ tier } == "exhaustive");
 }
 
-// Whether a search-reaches-pins case searches `chart`: never mill; bakery, bottler, dairy,
-// ferry and foundry only in the exhaustive tier.
+// Whether a search-reaches-pins case searches `chart`: never mill; bakery, bottler, crane,
+// dairy, ferry, foundry, printer and sawmill only in the exhaustive tier.
 inline bool corpus_searched(std::string_view chart) {
   bool const heavy{ (chart == "bakery.scav") || (chart == "bottler.scav") ||
-                    (chart == "dairy.scav") || (chart == "ferry.scav") ||
-                    (chart == "foundry.scav") };
+                    (chart == "crane.scav") || (chart == "dairy.scav") ||
+                    (chart == "ferry.scav") || (chart == "foundry.scav") ||
+                    (chart == "printer.scav") || (chart == "sawmill.scav") };
   return !corpus_skipped(chart) && (chart != "mill.scav") &&
          (corpus_exhaustive() || !heavy);
 }
