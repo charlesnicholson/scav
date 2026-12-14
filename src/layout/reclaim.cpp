@@ -7,6 +7,7 @@
 #include "scav/scav_layout.h"
 #include "scav_int.h"
 #include "scav_pod_vector.h"
+#include "scav_stable_sort.h"
 
 #include <algorithm>
 #include <array>
@@ -83,8 +84,12 @@ uint32_t lanes_in(Chart const &c,
       if (!deeper) { at.push_back(pa); }
     }
   }
-  std::ranges::sort(at);
-  return static_cast<uint32_t>(std::ranges::unique(at).begin() - at.begin());
+  scav_stable_sort(at, [](int32_t a, int32_t b) { return a < b; });
+  uint32_t distinct{ 0 };
+  for (uint32_t i = 0; i < at.size(); ++i) {
+    distinct += ((i == 0) || (at[i] != at[i - 1])) ? 1U : 0U;
+  }
+  return distinct;
 }
 
 // What a slab keeps its spacing from: a child state of the frame it cuts (`Box`), of
@@ -109,7 +114,7 @@ struct Pivot {
 
 // Per thread, the buffers the reclaim reuses.
 struct Scratch {
-  PodVector<Extent> blocked, free, comp_along, comp_cross;
+  PodVector<Extent> blocked, free, comp_along, comp_cross, sorted;
   PodVector<Item> items;
   PodVector<uint32_t> comp, near_before, near_after;
   PodVector<uint8_t> sides, rank_sides;
@@ -303,7 +308,7 @@ struct Reclaim {
         sc.blocked.push_back({ .lo = along_of(at, y), .hi = along_of(at, y) });
       }
     }
-    std::ranges::sort(sc.blocked, [](Extent const &a, Extent const &b) {
+    scav_stable_sort(sc.blocked, sc.sorted, [](Extent const &a, Extent const &b) {
       return (a.lo != b.lo) ? (a.lo < b.lo) : (a.hi < b.hi);
     });
   }
