@@ -234,6 +234,15 @@ scav_add_functional_test(ratchet
           "$<TARGET_FILE:scav>"
   TARGETS scav
 )
+# tools/pairs.py's blind verdicts on their pinned drawings, and the tool on tiny inputs.
+scav_add_functional_test(pairs
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/pairs.py"
+          "${PROJECT_SOURCE_DIR}/test_data/review/pairs.txt"
+          ${scav_review_pins}
+          ${scav_corpus_charts}
+          "$<TARGET_FILE:scav>"
+  TARGETS scav
+)
 scav_add_functional_test(ci_anchor
   DEPENDS "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml"
 )
