@@ -199,6 +199,8 @@ TEST_CASE("cost: a start arrow running up is a quarter bend, running left a whol
   CHECK((int64_t{ p.w_backward_starts } * 4) == p.w_bends);
 }
 
+namespace {
+
 // The chart's start into `A`; `B` holds a start of its own into `X`.
 struct Starts {
   Chart c;
@@ -229,6 +231,8 @@ Starts starts_chart() {
   k.z.state[k.start.v] = { .x = 800, .y = 400, .w = 224, .h = 224 };
   return k;
 }
+
+}  // namespace
 
 TEST_CASE("cost: the chart's start dot costs its distance from the drawing's top-left") {
   Starts k{ starts_chart() };
@@ -3323,7 +3327,12 @@ CostTerms terms(Chart const &c,
     Wide const h{ y1 - y0 };
     t.area = w * h;
     // As if square when taller than wide, as if 2:1 when wider than that.
-    t.canvas = (h > w) ? (h * h) : (w > (2 * h)) ? ((w * w) / 2) : (w * h);
+    t.canvas = w * h;
+    if (h > w) {
+      t.canvas = h * h;
+    } else if (w > (2 * h)) {
+      t.canvas = (w * w) / 2;
+    }
     // The chart's first start dot from the box's top-left.
     for (uint32_t st = 0; st < c.states.size(); ++st) {
       State const &dot{ c.states[st] };
