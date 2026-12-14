@@ -23,8 +23,9 @@ namespace scav {
 struct LaneRoom {
   uint32_t frame, boundary, anchor;
   int32_t lo, hi, room;
+  uint8_t down;  // 1 where the frame's ranks run down, so the gap is along y
 };
-static_assert(sizeof(LaneRoom) == 24);
+static_assert(sizeof(LaneRoom) == 28);
 
 // Everything the geometry columns need except the routes, all root-absolute.
 // Tombstones stay all-zero.

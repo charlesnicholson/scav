@@ -173,6 +173,7 @@ void each_field(Event &e, F &&f) {
       f("room", e.lanes.room);
       f("lo", e.lanes.lo);
       f("hi", e.lanes.hi);
+      f("closed", e.lanes.closed);
       break;
     case TraceKind::GapCharged:
       f("boundary", e.gap.boundary);

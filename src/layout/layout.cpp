@@ -725,7 +725,8 @@ void degrade_for_test(Candidate &out) {
 #endif
 
 // Phase 3 for `out` over `laid` and `out.sized`: routes, retries at wider spacing while a
-// route is unreachable, and covers the chart.
+// route is unreachable, closes the lane room routes left empty, labels where `labels`, and
+// covers the chart.
 void lay_routes(Candidate &out,
                 Chart const &c,
                 SplitGraph const &g,
@@ -751,7 +752,7 @@ void lay_routes(Candidate &out,
                     with.reuse,
                     with.fill,
                     pins,
-                    labels,
+                    false,
                     with.stop);
 #ifdef SCAV_TESTING
   degrade_for_test(out);
@@ -764,6 +765,7 @@ void lay_routes(Candidate &out,
 
   // Spacing retry: `out` holds the best attempt so far, `fewest` its degraded count.
   scav_profile wider{ knobs };
+  scav_profile kept{ knobs };  // the profile `out` was sized and routed at
   uint32_t fewest{ out.routes.degraded() };
   bool done{ out.routes.unreachable == 0 };
   // A zero increment disables the retry.
@@ -797,7 +799,7 @@ void lay_routes(Candidate &out,
                                    nullptr,
                                    nullptr,
                                    nullptr,
-                                   labels) };
+                                   false) };
     bool keep{ false };
     done = inflation_done(fewest, next.degraded(), next.unreachable, keep);
     if (keep) {
@@ -805,13 +807,15 @@ void lay_routes(Candidate &out,
       out.sized = std::move(next_sized);
       out.routes = std::move(next);
       out.inflations = static_cast<uint32_t>(k) + 1;
+      kept = wider;
       trace_emit(
           { .kind = TraceKind::SpacingInflated,
             .inflate = { .node_sep = wider.node_sep, .rank_sep = wider.rank_sep } });
     }
   }
 
-  trace_lane_rooms(c, laid, out.sized, out.routes);
+  reclaim_lanes(c, laid, s, kept, out.sized, out.routes);
+  if (labels) { label_routes(out.routes, c, g, out.sized, s, kept); }
   cover_chart(out);
   out.viable = true;
 }

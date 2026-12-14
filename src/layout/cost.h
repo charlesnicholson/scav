@@ -97,8 +97,9 @@ CostTerms cost_terms(Chart const &c,
                      scav_spaces const &s,
                      scav_profile const &p);
 
-// Per term, the least any routing of `z` by `router` with Tier 0 zero and no degraded net
-// scores, box ends on their seats' faces where `seated`; `faces` per `box_faces`.
+// Per term, the least any routing of `z` by `router` then lane reclaim with Tier 0 zero
+// and no degraded net scores, box ends on their seats' faces where `seated`; `faces` per
+// `box_faces`.
 CostTerms cost_bound(Chart const &c,
                      SplitGraph const &g,
                      std::vector<PodVector<uint32_t>> const &bends,  // `segment_bends`

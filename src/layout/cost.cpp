@@ -734,6 +734,19 @@ Wide start_offset_of(Chart const &c,
   return 0;
 }
 
+// The most the lane reclaim can close of `[lo, hi]` on axis `y`: per lane room of `z` on
+// that axis, the smaller of its room and the part of `[lo, hi]` from its gap's start on.
+Wide closable(SizedLayout const &z, bool y, Wide lo, Wide hi) {
+  Wide out{ 0 };
+  for (LaneRoom const &room : z.lanes) {
+    if ((room.down != 0) != y) { continue; }
+    scav_point const at{ z.node[room.anchor] };
+    Wide const from{ imax(lo, Wide{ y ? at.y : at.x } + room.lo) };
+    out += imin(Wide{ room.room }, imax(Wide{ 0 }, hi - from));
+  }
+  return out;
+}
+
 // The area of the smallest box, from square to twice as wide as tall, holding `box`.
 Wide canvas_of(std::array<Wide, 2> const &box) {
   return imax(imax(box[0] * box[1], (box[0] * box[0]) / 2), box[1] * box[1]);
@@ -1906,11 +1919,29 @@ CostTerms cost_bound(Chart const &c,
                      PodVector<int32_t> *per_trans) {
   CostTerms t;
   if (per_trans != nullptr) { per_trans->assign(c.transitions.size(), 0); }
+  // The lane reclaim may close each lane room off the drawing, the gaps across it and the
+  // start dot's offset.
   std::array<Wide, 4> const drawn{ drawn_box(c, z, nullptr) };
-  t.area = drawn[2] * drawn[3];
-  t.canvas = canvas_of({ drawn[2], drawn[3] });
+  constexpr Wide FAR{ Wide{ 1 } << 40 };
+  std::array<Wide, 2> const extent{
+    imax(drawn[2] - closable(z, false, -FAR, FAR), Wide{ 0 }),
+    imax(drawn[3] - closable(z, true, -FAR, FAR), Wide{ 0 })
+  };
+  t.area = extent[0] * extent[1];
+  t.canvas = canvas_of(extent);
   t.start_offset = start_offset_of(c, z, drawn);  // routes only widen the box
-  t.whitespace = (p.w_whitespace != 0) ? whitespace_of(c, z) : 0;
+  for (uint32_t st = 0; (st < c.states.size()) && !z.lanes.empty(); ++st) {
+    State const &dot{ c.states[st] };
+    if ((dot.live == 0) || (dot.kind != StateKind::Initial) ||
+        (dot.parent.v != c.root_submachine.v)) {
+      continue;
+    }
+    t.start_offset = imax(t.start_offset - closable(z, false, -FAR, z.state[st].x) -
+                              closable(z, true, -FAR, z.state[st].y),
+                          Wide{ 0 });
+    break;
+  }
+  t.whitespace = ((p.w_whitespace != 0) && z.lanes.empty()) ? whitespace_of(c, z) : 0;
   t.leaf_aspect = leaf_aspect_of(c, z);
   t.adjacency = adjacency_of(c, g, z, p);
   bool const rectilinear{ router.rectilinear() };
@@ -1936,8 +1967,25 @@ CostTerms cost_bound(Chart const &c,
                              imax(box[1].x0 - box[0].x1, box[0].x0 - box[1].x1)) };
       Wide const gap_y{ imax(Wide{ 0 },
                              imax(box[1].y0 - box[0].y1, box[0].y0 - box[1].y1)) };
-      t.length +=
-          (rectilinear ? (gap_x + gap_y) : imax(gap_x, gap_y)) * (1 + borders_of(g, tr));
+      // Each gap less what the lane reclaim may close between the two boxes.
+      Wide short_x{ gap_x };
+      Wide short_y{ gap_y };
+      if (!z.lanes.empty() && (gap_x > 0)) {
+        bool const left{ box[0].x1 <= box[1].x0 };
+        short_x -=
+            closable(z, false, left ? box[0].x1 : box[1].x1, left ? box[1].x0 : box[0].x0);
+      }
+      if (!z.lanes.empty() && (gap_y > 0)) {
+        bool const above{ box[0].y1 <= box[1].y0 };
+        short_y -= closable(z,
+                            true,
+                            above ? box[0].y1 : box[1].y1,
+                            above ? box[1].y0 : box[0].y0);
+      }
+      short_x = imax(short_x, Wide{ 0 });
+      short_y = imax(short_y, Wide{ 0 });
+      t.length += (rectilinear ? (short_x + short_y) : imax(short_x, short_y)) *
+                  (1 + borders_of(g, tr));
       Span const segs{ g.trans_segments[tr] };
       SplitSegment const &seg{ g.segments[segs.off] };
       bool const direct{ (segs.len == 1) && (trans.kind != TransKind::External) &&

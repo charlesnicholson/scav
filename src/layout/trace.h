@@ -55,7 +55,7 @@ enum class TraceKind : uint16_t {
   ComponentPacked,  // where a frame's packing put one component, and the face it is held
                     // to
   ComponentSlid,    // a held component moved along its face toward its route's far end
-  LanesRouted,      // a lane room after routing: its gap and the lanes routes put in it
+  LanesRouted,      // a lane room after routing: its gap, its lanes and what closed
 };
 
 inline constexpr uint32_t TRACE_KINDS{ static_cast<uint32_t>(TraceKind::LanesRouted) +
@@ -67,6 +67,12 @@ char const *trace_kind_name(TraceKind k);
 // What a rank boundary's charge is for; `GapCharged.pass`. `Held` adds nothing: the
 // boundary's charge already covers the label.
 enum class GapCause : uint16_t { Label, Lanes, Held };
+
+// What stopped a lane room closing; `LanesRouted.pass`. `Room`: all of it closed. `Full`:
+// lanes and boxes fill the rest of its gap. `Spacing`: a lane, end or box would come too
+// near. `Border`: a route crosses the owner's side beyond it. `Floor`: the owner is at its
+// least size. `Folded`: its frame's run wraps.
+enum class LaneLimit : uint16_t { Room, Full, Spacing, Border, Floor, Folded };
 
 // What seating an initial or final pseudostate did; `PseudostateSeated.pass`.
 enum class SeatHow : uint16_t { Moved, Levelled, Declined };
@@ -172,10 +178,11 @@ struct TraceGap {
   int32_t width;
 };
 // A lane room at the frame's rank boundary after rank `boundary`: `room` reserved in the
-// gap from `lo` to `hi` along the ranks, root-absolute, and the `lanes` routes run there.
+// gap from `lo` to `hi` along the ranks, root-absolute, the `lanes` routes run there, and
+// the `closed` part of the room the reclaim removed.
 struct TraceLanes {
   uint32_t boundary, lanes;
-  int32_t room, lo, hi;
+  int32_t room, lo, hi, closed;
 };
 // `by` is the port's offset across the ranks from the state's centre (`PortAttached`), or
 // the state's move along its column (`ColumnCentred`, whose `seg` is INVALID).
@@ -272,7 +279,7 @@ struct TraceSpread {
 
 struct TraceEvent {
   TraceKind kind{ TraceKind::None };
-  uint16_t pass{ 0 };         // SeatPass / SeatHow / MoveVerdict / GapCause / Fold, else 0
+  uint16_t pass{ 0 };  // SeatPass / SeatHow / MoveVerdict / GapCause / Fold / LaneLimit
   uint32_t frame{ INVALID };  // stamped by the sink unless the site sets one
   union {
     TraceRank rank;

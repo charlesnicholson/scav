@@ -964,7 +964,8 @@ void Sizer::record_lane_rooms(ChunkView const &v, Shape &shape) const {
                             .anchor = anchor,
                             .lo = static_cast<int32_t>(lo - from),
                             .hi = static_cast<int32_t>(hi - from),
-                            .room = static_cast<int32_t>(room) });
+                            .room = static_cast<int32_t>(room),
+                            .down = 0 });
   }
 }
 
@@ -2121,6 +2122,7 @@ void Sizer::lay_out_sub(uint32_t m) {
     }
     for (LaneRoom room : best.rooms) {
       room.frame = m;
+      room.down = static_cast<uint8_t>(runs_down(m) ? 1 : 0);
       room.anchor = span.off + nodes[room.anchor];
       out.lanes.push_back(room);
     }
@@ -2734,7 +2736,8 @@ void Sizer::size_sub(uint32_t m) {
                             .anchor = span.off + static_cast<uint32_t>(hit[at + 1]),
                             .lo = hit[at + 2],
                             .hi = hit[at + 3],
-                            .room = hit[at + 4] });
+                            .room = hit[at + 4],
+                            .down = static_cast<uint8_t>(runs_down(m) ? 1 : 0) });
     }
     return;
   }

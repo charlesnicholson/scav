@@ -244,6 +244,7 @@ void each_field(TraceEvent &e, F &&f) {
       f(e.lanes.room);
       f(e.lanes.lo);
       f(e.lanes.hi);
+      f(e.lanes.closed);
       break;
   }
 }

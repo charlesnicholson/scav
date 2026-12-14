@@ -411,6 +411,15 @@ void trace_event_json(TraceEvent const &e,
       j.kv("room", e.lanes.room);
       j.kxy("gap", e.lanes.lo, e.lanes.hi);
       j.kv("lanes", e.lanes.lanes);
+      j.kv("closed", e.lanes.closed);
+      switch (static_cast<LaneLimit>(e.pass)) {
+        case LaneLimit::Room: j.ks("limit", "room"); break;
+        case LaneLimit::Full: j.ks("limit", "full"); break;
+        case LaneLimit::Spacing: j.ks("limit", "spacing"); break;
+        case LaneLimit::Border: j.ks("limit", "border"); break;
+        case LaneLimit::Floor: j.ks("limit", "floor"); break;
+        case LaneLimit::Folded: j.ks("limit", "folded"); break;
+      }
       break;
     case TraceKind::GapCharged:
       switch (static_cast<GapCause>(e.pass)) {

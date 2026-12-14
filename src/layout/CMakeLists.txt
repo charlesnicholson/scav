@@ -101,6 +101,7 @@ if(SCAV_BUILD_TESTS)
     trace_tests.cpp
     trace_stream_tests.cpp
     route_tests.cpp
+    reclaim_tests.cpp
     nudge_tests.cpp
     label_tests.cpp
     cost_tests.cpp

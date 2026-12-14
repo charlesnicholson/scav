@@ -5,6 +5,7 @@
 #include "layout/decompose.h"
 #include "layout/geom.h"
 #include "layout/order.h"
+#include "layout/reclaim.h"
 #include "layout/route.h"
 #include "layout/router.h"
 #include "layout/shard.h"
@@ -1568,8 +1569,9 @@ TEST_CASE("layout: the portfolio reduces in index order and a tie keeps the lowe
 }
 
 TEST_CASE("layout: the pick is the row exact Cost ranks first over the whole table") {
-  // Re-derives each of the four rows by order, size and route, scored as the
-  // driver scores; the argmin and the written geometry must match the run's pick.
+  // Re-derives each of the four rows by order, size, route, lane reclaim and labels,
+  // scored as the driver scores; the argmin and the written geometry must match the run's
+  // pick.
   scav_profile const p{ readable() };
   Chart searched;
   load_corpus("axis.scav", searched);
@@ -1593,7 +1595,20 @@ TEST_CASE("layout: the pick is the row exact Cost ranks first over the whole tab
     SizedLayout z;
     std::vector<Diagnostic> spilled;
     REQUIRE(size_layout(searched, g, o, {}, knobs, z, spilled, dar, pack, fold));
-    Routes const r{ route_transitions(searched, g, o, z, {}, knobs, *router_at(0)) };
+    Routes r{ route_transitions(searched,
+                                g,
+                                o,
+                                z,
+                                {},
+                                knobs,
+                                *router_at(0),
+                                0,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                false) };
+    reclaim_lanes(searched, o, {}, knobs, z, r);
+    label_routes(r, searched, g, z, {}, knobs);
     // Every row is scored on the caller's profile `p`.
     cost.push_back(cost_of(cost_terms(searched, g, z, r, {}, p), p));
     if (row == picked) { shipped = z.state; }
@@ -1628,19 +1643,26 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
     SearchPins taken;
     REQUIRE(
         layout_run(c, {}, opts(p), placed, diags, nullptr, &got, pin, nullptr, &taken));
-    // The phases at the row's tuple from the run's reported pins, with the facing pass.
+    // The phases at the row's tuple from the run's reported pins, with the facing pass,
+    // routes and lane reclaim.
+    Row const row{ search_row(p, pin) };
     SubmachineOrders o;
     SizedLayout z;
     SearchPins turned;
-    REQUIRE(layout_test_laid_ordering(reference,
-                                      g,
-                                      {},
-                                      p,
-                                      search_row(p, pin),
-                                      taken,
-                                      o,
-                                      z,
-                                      turned));
+    REQUIRE(layout_test_laid_ordering(reference, g, {}, p, row, taken, o, z, turned));
+    Routes r{ route_transitions(reference,
+                                g,
+                                o,
+                                z,
+                                {},
+                                row.knobs,
+                                *router_at(0),
+                                0,
+                                nullptr,
+                                nullptr,
+                                &taken,
+                                false) };
+    reclaim_lanes(reference, o, {}, row.knobs, z, r);
     // The run reports the pinned row as its tuple.
     CHECK(got == pin);
     for (uint32_t i = 0; i < z.state.size(); ++i) {

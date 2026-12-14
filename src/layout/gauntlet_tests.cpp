@@ -5,6 +5,7 @@
 #include "layout/decompose.h"
 #include "layout/geom.h"
 #include "layout/order.h"
+#include "layout/reclaim.h"
 #include "layout/route.h"
 #include "layout/router.h"
 #include "layout/size.h"
@@ -152,7 +153,7 @@ void lay(char const *name,
   scav_profile const &knobs{ row.knobs };
   out.g = decompose(out.c);
   // Re-derives the kept drawing from its row and pins: phases 1 and 2 with the facing
-  // pass, then routing, which reads the pins too.
+  // pass, then routing, which reads the pins too, the lane reclaim and the labels.
   REQUIRE(
       layout_test_laid_ordering(out.c, out.g, s, p, row, pins, out.o, out.z, out.turned));
   TraceRecord routed;
@@ -167,14 +168,15 @@ void lay(char const *name,
                             0,
                             nullptr,
                             nullptr,
-                            &pins);
+                            &pins,
+                            false);
+  reclaim_lanes(out.c, out.o, s, knobs, out.z, out.r);
   trace_sink_set(nullptr);
   out.lane_moves = static_cast<uint32_t>(std::ranges::count_if(
       routed.events(),
       [](TraceEvent const &e) { return e.kind == TraceKind::LaneAssigned; }));
-  PodVector<scav_rect> boxes;
   out.unplaced =
-      place_labels(out.c, out.g, out.z, s, out.r.route, out.r.points, knobs, boxes);
+      place_labels(out.c, out.g, out.z, s, out.r.route, out.r.points, knobs, out.r.placed);
   column_holds(out.c, "scav.geom.state", out.z.state);
   column_holds(out.c, "scav.geom.sub", out.z.sub);
   column_holds(out.c, "scav.geom.point", out.r.points);
@@ -3261,6 +3263,28 @@ TEST_CASE(
       }
     }
     CHECK(open == 1U);
+  }
+}
+
+TEST_CASE("gauntlet: a held state with a route its frame reverses sits against its face") {
+  // `Box` reverses `Held`'s route out, so both routes start on its leading face; `Held`
+  // sits `box_clearance` from that face.
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Laid l;
+    lay("reversed.scav", p, l);
+    uint32_t const held{ state_named(l.c, "Held") };
+    REQUIRE(held != INVALID);
+    Span const espan{ l.o.sub_edges[l.c.states[held].parent.v] };
+    uint32_t reversed{ 0 };
+    for (uint32_t k = 0; k < espan.len; ++k) {
+      reversed += l.o.edges[espan.off + k].reversed;
+    }
+    CHECK(reversed == 1U);
+    FaceGap g{};
+    REQUIRE(faced(l, held, g));
+    CHECK(g.rank);
+    CHECK(g.gap == box_clearance(p));
   }
 }
 

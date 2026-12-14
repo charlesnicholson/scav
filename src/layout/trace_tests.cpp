@@ -462,10 +462,10 @@ TEST_CASE("trace: a label's charge names its frame, its boundary and its segment
   CHECK(labels >= 1);
 }
 
-TEST_CASE("trace: a lane room names its gap, its room and the lanes routed through it") {
+TEST_CASE("trace: a lane room names its gap, its room, its lanes and what closed") {
   // Held's two routes leave Box's leading face to Outside: Box's frame reserves two lanes
-  // before Held that the straight routes leave empty. The root reserves two between
-  // Outside and Box, and the route that bends uses one.
+  // before Held that the straight routes leave empty, and all of it closes. The root
+  // reserves two between Outside and Box, and the route that bends uses one.
   Chart c;
   SubmachineId const root{ build_chart(c, "t", {}) };
   StateId const start{ build_state(c, root, {}, StateKind::Initial, {}) };
@@ -506,13 +506,16 @@ TEST_CASE("trace: a lane room names its gap, its room and the lanes routed throu
     if (e.frame == inner.v) {
       CHECK(e.lanes.boundary == 0);
       CHECK(e.lanes.lanes == 0);
-      CHECK(e.lanes.lo == rect(subs, inner.v).x);
-      CHECK(e.lanes.hi == rect(states, held.v).x);
+      CHECK(e.lanes.closed == room);
+      CHECK(static_cast<LaneLimit>(e.pass) == LaneLimit::Room);
+      CHECK((e.lanes.hi - e.lanes.closed - e.lanes.lo) ==
+            (rect(states, held.v).x - rect(subs, inner.v).x));
     } else {
       CHECK(e.frame == root.v);
       CHECK(e.lanes.lanes == 1);
+      CHECK(e.lanes.closed > 0);
       CHECK(e.lanes.lo == (rect(states, outside.v).x + rect(states, outside.v).w));
-      CHECK(e.lanes.hi == rect(states, box.v).x);
+      CHECK((e.lanes.hi - e.lanes.closed) == rect(states, box.v).x);
     }
   }
   CHECK(seen == 2);
