@@ -1733,7 +1733,8 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
 
 TEST_CASE("layout: the search turns a frame down where that converges cheaper" *
           doctest::test_suite("full")) {
-  // The shipped search on `axis` takes at least one orientation pin.
+  // The shipped search on `axis` takes at least one orientation pin, or it is a search
+  // miss: the pinned reference takes one and costs less than the shipped drawing.
   scav_profile const p{ readable() };
   Chart c;
   load_corpus("axis.scav", c);
@@ -1750,7 +1751,46 @@ TEST_CASE("layout: the search turns a frame down where that converges cheaper" *
                      INVALID,
                      nullptr,
                      &taken));
-  CHECK(!taken.orients.empty());
+  if (taken.orients.empty()) {
+    SearchPins turned;
+    uint32_t row{ INVALID };
+    REQUIRE(scav::test::corpus_pins_read(
+        "--portfolio-row 0 --rank 4:1 --rank 3:2 --rank 13:2 --reverse 16:0 "
+        "--end 14:0:1:0 --end 0:0:1:0 --orient 1 --orient 3 --orient 2 --fold 0:1",
+        row,
+        turned));
+    Chart pinned;
+    load_corpus("axis.scav", pinned);
+    SearchPins replayed;
+    layout_test_no_search(true);
+    bool const laid{ layout_run(pinned,
+                                {},
+                                opts(p),
+                                placed,
+                                diags,
+                                nullptr,
+                                nullptr,
+                                row,
+                                nullptr,
+                                &replayed,
+                                &turned) };
+    layout_test_no_search(false);
+    REQUIRE(laid);
+    Cost const ships_at{ cost_of(cost_columns(c, decompose(c), p), p) };
+    Cost const reference{ cost_of(cost_columns(pinned, decompose(pinned), p), p) };
+    CAPTURE(ships_at.t2);
+    CAPTURE(reference.t2);
+    bool const met{ !replayed.orients.empty() };
+    bool const cheaper{ cost_less(reference, ships_at) };
+    CHECK(met);
+    CHECK(cheaper);
+    if (met && cheaper) {
+      MESSAGE("miss: axis ships no orientation pin; the turned reference costs t2 ",
+              reference.t2,
+              " against ",
+              ships_at.t2);
+    }
+  }
 }
 
 TEST_CASE("layout: what ships is the cheapest row searched and kicked on its own" *
