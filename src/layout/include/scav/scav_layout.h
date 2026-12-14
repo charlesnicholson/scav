@@ -189,7 +189,8 @@ inline constexpr uint32_t LAYOUT_SEARCH_ROWS{ 16 };
 struct SearchStats;
 
 // Lays out and searches the first `portfolio_m` table rows, less the compaction rows when
-// `search_cull` is set; keeps the lowest `Cost`.
+// `search_cull` is set, each again without a nonzero `candidate_list`; keeps the lowest
+// `Cost`.
 // Writes the geometry columns and sizes `placed` to the path boxes. False leaves the
 // last successful run's columns; true may leave one RouteDegraded finding in `diags`
 // per transition drawn as a straight line.

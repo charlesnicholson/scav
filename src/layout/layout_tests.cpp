@@ -1459,6 +1459,7 @@ uint32_t search_tuple_count(scav_profile const &p);
 uint32_t search_move_budget(scav_profile const &p);
 Row search_row(scav_profile const &p, uint32_t index);
 uint32_t search_argmin(PodVector<Cost> const &cost, PodVector<uint8_t> const &viable);
+void layout_test_unlisted_rows(bool on);
 // Phase 1, sizing and the facing pass from `pins`; a `layout.cpp` test hook.
 bool layout_test_laid_ordering(Chart const &c,
                                SplitGraph const &g,
@@ -1774,6 +1775,37 @@ TEST_CASE("layout: what ships is the cheapest row searched and kicked on its own
     if (cost_less(one, least)) { least = one; }
   }
   CHECK(least.t2 == shipped.t2);
+}
+
+TEST_CASE(
+    "layout: a search with a candidate list ships the cheaper of its run with and "
+    "without the list") {
+  // conveyor converges cheaper without the fast schedule's list, brew with it.
+  scav_profile const p{ readable() };
+  REQUIRE(p.candidate_list != 0);
+  scav_profile unlisted{ p };
+  unlisted.candidate_list = 0;
+  for (char const *name : { "conveyor.scav", "brew.scav" }) {
+    CAPTURE(name);
+    auto const shipped = [name](scav_profile const &q, bool twinned) {
+      layout_test_unlisted_rows(twinned);
+      Chart c;
+      load_corpus(name, c);
+      std::vector<scav_placed> placed;
+      std::vector<Diagnostic> diags;
+      bool const ran{ layout_run(c, {}, opts(q), placed, diags) };
+      layout_test_unlisted_rows(true);
+      REQUIRE(ran);
+      return cost_of(cost_columns(c, decompose(c), q), q);
+    };
+    Cost const with{ shipped(p, false) };
+    Cost const without{ shipped(unlisted, true) };
+    Cost const both{ shipped(p, true) };
+    CHECK(cost_less(with, without) == (std::string_view{ name } == "brew.scav"));
+    Cost const least{ cost_less(without, with) ? without : with };
+    CHECK(!cost_less(both, least));
+    CHECK(!cost_less(least, both));
+  }
 }
 
 TEST_CASE("layout: no budget is the run it was, and a budget only improves") {

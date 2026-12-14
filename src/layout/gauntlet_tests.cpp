@@ -2531,7 +2531,7 @@ std::vector<TraceEvent> searched(char const *name,
 TEST_CASE(
     "gauntlet: a scored move carries its charge and whether a candidate list held it") {
   // `corner`'s rounds offer more moves than the fast schedule's list holds; culled runs no
-  // list. A trace prices every move either way.
+  // list, and fast searches each row again without one. A trace prices every move.
   for (char const *search : { "fast", "culled" }) {
     CAPTURE(search);
     scav_profile p{ readable() };
@@ -2554,7 +2554,7 @@ TEST_CASE(
       charged += (e.score.charge > 0) ? 1U : 0U;
     }
     CHECK(charged > 0);
-    CHECK((by[static_cast<uint32_t>(MoveListed::Unlisted)] == 0) == listed);
+    CHECK(by[static_cast<uint32_t>(MoveListed::Unlisted)] > 0);
     CHECK((by[static_cast<uint32_t>(MoveListed::Held)] > 0) == listed);
     CHECK((by[static_cast<uint32_t>(MoveListed::Waited)] > 0) == listed);
     CHECK((deferred > 0) == listed);

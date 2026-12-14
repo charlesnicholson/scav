@@ -73,6 +73,7 @@ uint64_t layout_test_route_bound_pruned();
 uint64_t layout_test_route_bound_checked();
 uint64_t layout_test_route_bound_mismatches();
 void layout_test_row_alias(bool on);
+void layout_test_unlisted_rows(bool on);
 PodVector<Cost> const &layout_test_schedule_first();
 PodVector<Cost> const &layout_test_schedule_second();
 PodVector<Cost> const &layout_test_schedule_kept();
@@ -2099,7 +2100,7 @@ Improved run_search(Chart const &c,
   }
   CostContext const scoring{ cost_context(c, g) };
   PodVector<uint8_t> party;  // set where the incumbent's route bends or is charged
-  bool const listed{ objective.candidate_list != 0 };
+  bool const listed{ row.knobs.candidate_list != 0 };
   // A list or a trace reads charges.
   bool const charged{ listed || (trace_sink() != nullptr) };
   PodVector<Wide> charge;        // where charged, per transition: its charge
@@ -2554,7 +2555,7 @@ Improved run_search(Chart const &c,
           listed_charge[i] = charge_of(round[i]);
         }
         uint32_t const keep{ candidate_list_size(static_cast<uint32_t>(round.size()),
-                                                 objective.candidate_list) };
+                                                 row.knobs.candidate_list) };
         most_charged(listed_charge, keep, listed_top);
         deferred_from = static_cast<uint32_t>(skipped.size());
         uint32_t listed_n{ 0 };
@@ -3021,8 +3022,9 @@ struct SearchMemo {
 // search; the counters tally hits and mismatches.
 bool test_search_memo{ true };
 bool test_search_memo_verify{ false };
-bool test_no_search{ false };  // forces a zero move budget
-bool test_row_alias{ true };   // rows whose canonical rows match search once
+bool test_no_search{ false };     // forces a zero move budget
+bool test_row_alias{ true };      // rows whose canonical rows match search once
+bool test_unlisted_rows{ true };  // a candidate list's rows are also searched without it
 std::atomic<uint32_t> test_search_memo_hits{ 0 };
 std::atomic<uint32_t> test_search_memo_mismatches{ 0 };
 // Per row of this thread's last searched layout: each schedule's cost, and the one kept.
@@ -3382,6 +3384,23 @@ bool layout_run(Chart &c,
   } else {
     search_table(p, table);
   }
+  uint32_t budget{ search_move_budget(p) };
+#ifdef SCAV_TESTING
+  if (test_no_search) { budget = 0; }
+#endif
+  // Under a candidate list each row is also searched without one; `unlisted` flags those.
+  bool twinned{ (p.candidate_list != 0) && (budget != 0) };
+#ifdef SCAV_TESTING
+  twinned = twinned && test_unlisted_rows;
+#endif
+  PodVector<uint8_t> unlisted(table.size(), 0);
+  if (twinned) {
+    auto const n{ static_cast<uint32_t>(table.size()) };
+    for (uint32_t i = 0; i < n; ++i) {
+      table.push_back(table[i]);
+      unlisted.push_back(1);
+    }
+  }
   auto const rows{ static_cast<uint32_t>(table.size()) };
   // A row's canonical form takes row 0's values for knobs no sizing reads; a row whose
   // form matches an earlier row's lays out and searches as that row, its `alias`.
@@ -3396,6 +3415,7 @@ bool layout_run(Chart &c,
   SearchStats aliased;
   for (uint32_t i = 0; i < rows; ++i) {
     canonical[i] = size_row_canonical(search_row(p, table[i]), reads, p);
+    if (unlisted[i] != 0) { canonical[i].knobs.candidate_list = 0; }
     alias[i] = i;
     for (uint32_t j = 0; (j < i) && (alias[i] == i); ++j) {
       if (same_row(canonical[j], canonical[i])) { alias[i] = j; }
@@ -3442,10 +3462,6 @@ bool layout_run(Chart &c,
   // A row leaving the coordinate domain is unviable; an unviable row 0 fails the run.
   if (!candidates[0].viable) { return false; }
 
-  uint32_t budget{ search_move_budget(p) };
-#ifdef SCAV_TESTING
-  if (test_no_search) { budget = 0; }
-#endif
   std::vector<SearchPins> held(rows, seed);
   SearchMemo memo;
   SearchMemo *memo_at{ &memo };
@@ -3887,7 +3903,7 @@ bool layout_run(Chart &c,
     }
   };
   // Rows kick in parallel, each writing only its own slots; a row whose converged drawing
-  // matches an earlier row's is skipped.
+  // matches an earlier row's under the same list is skipped.
   auto const same_drawing = [&](uint32_t a, uint32_t b) {
     return (cost[a].t0_violations == cost[b].t0_violations) &&
            (cost[a].t2 == cost[b].t2) && same_geometry(candidates[a], candidates[b]);
@@ -3897,7 +3913,8 @@ bool layout_run(Chart &c,
     PodVector<uint8_t> repeat(rows, 0);
     for (uint32_t i = 0; i < rows; ++i) {
       for (uint32_t j = 0; (j < i) && (viable[i] != 0) && (repeat[i] == 0); ++j) {
-        if ((viable[j] != 0) && (repeat[j] == 0) && same_drawing(i, j)) {
+        if ((viable[j] != 0) && (repeat[j] == 0) && (unlisted[j] == unlisted[i]) &&
+            same_drawing(i, j)) {
           repeat[i] = 1;
           TraceEvent e{ search_event(TraceKind::RowRepeated, 0, table[i], cost[i]) };
           e.search.of = table[j];
@@ -4304,6 +4321,7 @@ uint64_t layout_test_cost_stopped() {
 void layout_test_search_memo_verify(bool on) { test_search_memo_verify = on; }
 void layout_test_no_search(bool on) { test_no_search = on; }
 void layout_test_row_alias(bool on) { test_row_alias = on; }
+void layout_test_unlisted_rows(bool on) { test_unlisted_rows = on; }
 uint32_t layout_test_search_memo_hits() { return test_search_memo_hits; }
 uint32_t layout_test_search_memo_mismatches() { return test_search_memo_mismatches; }
 PodVector<Cost> const &layout_test_schedule_first() { return test_schedule_first; }
