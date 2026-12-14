@@ -7,15 +7,15 @@
   <p>A <b>schedule</b> is a named set of the profile's search fields. A caller picks one with <code>--search NAME</code> or <code>scav_profile_search</code>, and both shipped profiles carry <code>fast</code>. Budgets are counts of moves, kicks and rounds, never a clock, so a schedule gives the same drawing on every machine. The thread count, <code>-j N</code>, changes the wall-clock time and nothing else.</p>
   <table class="sx-table">
     <tr><th>schedule</th><th><a href="#search">rows</a></th><th>Level 1</th><th>kicks</th><th>refold</th></tr>
-    <tr><td><code>fast</code> (default)</td><td>row 0 alone</td><td>each round's most charged tenth of its moves, at least 16, less don't-look skips</td><td>at most 8 rounds of the 16 most charged, each kept inside its frame</td><td>none</td></tr>
+    <tr><td><code>fast</code> (default)</td><td>row 0 alone</td><td>each round's most charged tenth of its moves, at least 16, less don't-look skips; then again without the list, the cheaper kept</td><td>at most 8 rounds of the 16 most charged, each kept inside its frame</td><td>none</td></tr>
     <tr><td><code>culled</code></td><td>8, no compaction rows; every one searched</td><td>every move, less don't-look skips</td><td>the 4 cheapest rows, each kick also searching outward</td><td>rows that repeat no other</td></tr>
     <tr><td><code>full</code></td><td>16, every one searched</td><td>every move</td><td>every row, searching outward</td><td>every row</td></tr>
     <tr><td><code>--no-search</code></td><td>the schedule's rows, unsearched; the cheapest ships</td><td>none</td><td>none</td><td>none</td></tr>
   </table>
-  <p><code>fast</code> runs the same stages and cost as the deeper schedules and stops sooner: one row, candidate lists, capped kicks and no refold. <code>full</code> is the reference that <code>culled</code> is checked against.</p>
+  <p><code>fast</code> runs the same stages and cost as the deeper schedules and stops sooner: one row, searched with candidate lists and without, capped kicks and no refold. <code>full</code> is the reference that <code>culled</code> is checked against.</p>
 
   <h3>Candidate lists</h3>
-  <p>A move's <b>charge</b> is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is every transition ending at its state or a descendant. For a fold, it is its frame's segments. A <b>candidate list</b> holds a round's most charged tenth of its moves, at least 16, ties to enumeration order. The rest wait: a round that takes nothing is followed by a round of just the moves it left, so the search still stops only where nothing it enumerates improves.</p>
+  <p>A move's <b>charge</b> is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is every transition ending at its state or a descendant. For a fold, it is its frame's segments. A <b>candidate list</b> holds a round's most charged tenth of its moves, at least 16, ties to enumeration order. The rest wait: a round that takes nothing is followed by a round of just the moves it left, so the search still stops only where nothing it enumerates improves. Because a list makes where a search ends depend on its exact path, <code>fast</code> also searches each row without lists and keeps the cheaper result (see <a href="#search">the search</a>).</p>
   <div data-fig="fast-list"></div>
 
   <h3>Don't-look bits</h3>
@@ -30,7 +30,7 @@
     <li>Over the 14 corpus charts, <code>fast</code> and <code>culled</code> ranked alike: a mean rank of 1.29 each, and each first on 10 of the 14.</li>
     <li>Over the 11 charts where they draw differently, <code>fast</code> ranked 1.64 and <code>culled</code> 1.82. A third entry, a <code>fast</code> that searched the cheapest-starting of 8 rows and scored every rank move, ranked last at 2.18. It held the straight runs and one-turn exits below by search, at 1.6 times <code>fast</code>'s CPU time, and was set aside.</li>
   </ul>
-  <p><code>culled</code> drew clearly better only on <code>bottler</code>, <code>kiln</code> and <code>tcp</code>, where its drawings cost much less. Over the corpus, <code>fast</code> takes about a twelfth of <code>culled</code>'s wall time and a sixteenth of its CPU time, and draws most charts dearer by Tier 2. Depth also exposes what the objective fails to price, and the fix for that is a <a href="#cost">cost</a> term, not more search.</p>
+  <p><code>culled</code> drew clearly better only on <code>bottler</code>, <code>kiln</code> and <code>tcp</code>, where its drawings cost much less. Over the 14 hand-written charts, <code>fast</code> now takes about a fifth of <code>culled</code>'s wall and CPU time, and draws 6 of them dearer by Tier 2 and 4 cheaper. Depth also exposes what the objective fails to price, and the fix for that is a <a href="#cost">cost</a> term, not more search.</p>
   <p>Some search is needed for correctness, not just polish. With no search, row 0 as the stages draw it breaks Tier 0 on 8 of the 14 corpus charts with real text.</p>
   <p><code>culled</code> still reaches some drawings <code>fast</code> does not. On the gauntlet chart <code>unfolded</code> it lays a run of three states on one line, where <code>fast</code> turns the run at its middle state. Building straight runs into the stages is the next step. Until then, a test holds <code>unfolded</code> to the property under <code>culled</code>.</p>
   <div data-fig="fast-schedules"></div>
@@ -44,7 +44,7 @@
   <div data-fig="fast-reuse"></div>
   <ul>
     <li><b>The face shortcut.</b> Ordering, sizing and the facing pass never read an end pin at a box end. So a face candidate shares them with the incumbent and only routes and scores, and it keeps every label whose inputs did not change.</li>
-    <li><b>Bounds.</b> After sizing, a lower bound on Tier 2 counts what any routing must pay: area, canvas, whitespace and adjacency as sized, and per transition the L1 distance between its end boxes and the fewest turns from seat to seat. It holds because weights are non-negative, routing only grows the drawn box, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring term by term, once the count reaches the incumbent's.</li>
+    <li><b>Bounds.</b> After sizing, a lower bound on Tier 2 counts what any routing must pay: area, canvas, whitespace and adjacency as sized, and per transition the L1 distance between its end boxes and the fewest turns from seat to seat. Area, canvas and the distances first take off every lane room the <a href="#route">reclaim</a> could close, and whitespace counts only where there is none. It holds because weights are non-negative, routing only grows the drawn box, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring term by term, once the count reaches the incumbent's.</li>
   </ul>
   <p>A labelled round uses the same idea on labels, which are placed last and read only the routes:</p>
   <ol>

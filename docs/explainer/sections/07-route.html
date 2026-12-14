@@ -3,7 +3,7 @@
   <h2>Routing: ports, faces, A*, seats and lanes</h2>
   <p class="lede">Phase 3 draws every segment as an axis-aligned polyline; states are obstacles, so a route through a box cannot be represented at all.</p>
 
-  <p>Each segment becomes a <b>net</b>. Every net's ends are seated, then frames are routed in parallel (a frame that has not changed reuses its previous answer), nets are joined into transitions, parallel lanes are nudged apart, and <a href="#labels">labels</a> are placed last.</p>
+  <p>Each segment becomes a <b>net</b>. Every net's ends are seated, then frames are routed in parallel (a frame that has not changed reuses its previous answer), nets are joined into transitions, parallel lanes are nudged apart, the lane room routes left empty is closed, and <a href="#labels">labels</a> are placed last.</p>
 
   <h3>Ports and the facing pass</h3>
   <p>A <b>port slot</b> is where a route crosses a composite's border. In a frame running left to right, ports on the left are sources and on the right sinks; ports may also sit on the top or bottom. Sides are numbered 0 left, 1 right, 2 top, 3 bottom.</p>
@@ -61,6 +61,10 @@
     <li>A move is kept only if it creates no collapsed leg, no new overlap with a box or its bumper, no new run along a border and no new shared run; otherwise the bundle stays put. A drawing that overlaps a box is worse than any score.</li>
   </ul>
   <div data-fig="route-nudge"></div>
+
+  <h3>Closing empty lane room</h3>
+  <p><a href="#size">Sizing</a> reserves a line of text per turning edge at each rank gap where two or more edges turn, before any route exists. After routing, the <b>reclaim</b> closes the part of each such room the routes left empty. It removes a slab across the frame's owner and moves everything beyond it in, states, routes and port slots alike, so the owner shrinks; each owner up the chain then closes what the one inside it gave up.</p>
+  <p>A slab is cut only where nothing loses its spacing. The frame's states keep their order and <code>node_sep</code>; lanes keep the box clearance from boxes and the lane pitch from each other; an end leg the slab shortens keeps the box clearance and its <code>PathClear</code>; a route that spans the slab crosses it straight, so it only gets shorter; and no owner shrinks below its least size. The reclaim runs in every candidate, so the search scores the drawing that ships. The trace records each room as <code>lanes_routed</code>: its gap, the lanes routes put in it and how much closed.</p>
 
   <h3>End legs and failures</h3>
   <p>Every route ends on its border. <code>PathClear</code> is the least length a route's first and last legs keep, for the application's end glyph: the router's approach to a box runs out at least that far, and both nudging passes keep those legs at least that long. A net fails if an end lies outside its region, if the frame's grid is too large, or if it is <b>unreachable</b> even with zero clearance. A net only the walls seal off does not fail: it is <a href="#decorations">walled</a> and crosses a band. A failed net is drawn as a straight line with a <code>RouteDegraded</code> diagnostic.</p>

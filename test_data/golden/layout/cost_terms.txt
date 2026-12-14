@@ -106,6 +106,7 @@ readable orthogonal gauntlet/reentry.scav 0 2 0 0 755 0 0 0 5068800 8921088 96 8
 readable orthogonal gauntlet/regions.scav 0 3 0 2 2528 0 0 0 17448704 17448704 0 13728 0 6636928
 readable orthogonal gauntlet/restored.scav 0 14 0 4 8511 0 0 0 48063888 103047368 83 75411 0 26599688
 readable orthogonal gauntlet/resumed.scav 0 4 0 0 2400 0 0 0 10806272 15323648 0 13984 0 2946048
+readable orthogonal gauntlet/reversed.scav 0 4 0 0 1685 0 0 0 4450304 9443858 0 11240 0 163840
 readable orthogonal gauntlet/ring.scav 0 12 0 0 2756 0 0 0 13252056 24738578 26 21096 0 4988504
 readable orthogonal gauntlet/room.scav 0 2 0 0 512 0 0 0 1216032 1438208 0 1357 0 0
 readable orthogonal gauntlet/rooms.scav 0 6 0 0 1536 0 0 0 2779744 2779744 0 2919 0 0
@@ -173,6 +174,7 @@ readable straight gauntlet/reentry.scav 2 2 0 0 3467 0 0 0 5068800 8921088 236 1
 readable straight gauntlet/regions.scav 1 3 0 6 4824 0 0 0 17448704 17448704 0 21759 0 6636928
 readable straight gauntlet/restored.scav 19 6 0 23 10291 0 0 0 46226320 103047368 1933 109511 0 26599688
 readable straight gauntlet/resumed.scav 1 1 0 3 2814 0 0 0 10097664 15323648 0 17034 0 2946048
+readable straight gauntlet/reversed.scav 0 1 2266 0 1408 0 0 0 3779328 8895762 0 13016 0 163840
 readable straight gauntlet/ring.scav 5 2 0 6 4533 0 0 0 12351704 24738578 0 27770 0 4988504
 readable straight gauntlet/room.scav 0 2 0 0 512 0 0 0 1216032 1438208 0 1917 0 0
 readable straight gauntlet/rooms.scav 0 6 0 0 1536 0 0 0 2779744 2779744 0 3479 0 0
@@ -240,6 +242,7 @@ compact orthogonal gauntlet/reentry.scav 0 2 0 0 379 0 0 0 2096128 4055552 33 50
 compact orthogonal gauntlet/regions.scav 0 3 0 2 1634 0 0 0 7464448 7620608 0 8804 0 2857472
 compact orthogonal gauntlet/restored.scav 0 16 0 4 4379 0 0 0 20054528 45773312 303 47879 0 11423232
 compact orthogonal gauntlet/resumed.scav 0 4 0 0 1348 0 0 0 4473600 6948992 4 8760 0 1244928
+compact orthogonal gauntlet/reversed.scav 0 4 0 0 899 0 0 0 1751040 4147200 4 6900 0 53248
 compact orthogonal gauntlet/ring.scav 0 12 0 0 1599 0 0 0 5607424 11214848 36 13538 0 2211840
 compact orthogonal gauntlet/room.scav 0 2 0 0 256 0 0 0 516224 700928 0 800 0 0
 compact orthogonal gauntlet/rooms.scav 0 6 0 0 768 0 0 0 1245568 1245568 70 1696 0 0
@@ -307,6 +310,7 @@ compact straight gauntlet/reentry.scav 2 2 0 0 2332 0 0 0 2096128 4055552 307 95
 compact straight gauntlet/regions.scav 1 3 0 6 3357 0 0 0 7464448 7620608 0 14487 0 2857472
 compact straight gauntlet/restored.scav 19 6 0 21 6386 0 0 0 19442176 45773312 2670 72715 0 11423232
 compact straight gauntlet/resumed.scav 1 1 0 3 1790 0 0 0 4235008 6948992 28 11302 0 1244928
+compact straight gauntlet/reversed.scav 0 1 1504 0 896 0 0 0 1531904 3964928 0 8576 0 53248
 compact straight gauntlet/ring.scav 6 2 0 4 2816 0 0 0 5304320 11214848 0 18595 0 2211840
 compact straight gauntlet/room.scav 0 2 0 0 256 0 0 0 516224 700928 0 1216 0 0
 compact straight gauntlet/rooms.scav 0 6 0 0 768 0 0 0 1245568 1245568 70 2112 0 0

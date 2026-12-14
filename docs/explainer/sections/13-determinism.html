@@ -33,7 +33,7 @@
   <h3>How scav is tested</h3>
   <ul>
     <li><b>Unit tests</b> type inputs in as plain structs: no disk, no parsing, no earlier stage, so a defect fails one test, not a hash three stages away.</li>
-    <li><b>The gauntlet</b>: 67 one-element charts, small enough to name every route, held to reader-visible properties (no route through a box, every route axis-aligned and reaching its ends) on what the shipped search draws. A property that does not hold yet is carved out with a pinned count.</li>
+    <li><b>The gauntlet</b>: 68 one-element charts, small enough to name every route, held to reader-visible properties (no route through a box, every route axis-aligned and reaching its ends) on what the shipped search draws. A property that does not hold yet is carved out with a pinned count.</li>
     <li>Every rule gets an isolated test on a trivial layout, every fixed bug leaves a test, and every exact cut has a <a href="#fast">test mode</a>.</li>
     <li>Also golden, property, sanitizer, fuzz, Python binding and baseline tests. Performance tests assert floors, never times.</li>
     <li>Tests are tiered by cost: a fast tier on every build in seconds, a full tier under five minutes in CI, and the heaviest searches opt-in.</li>

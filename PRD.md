@@ -501,6 +501,12 @@ Members whose nets coincide to an end form a bundle and move as one. Nothing pul
 
 A move is taken only when known good: everything it drags stays in the region and off boxes and bumpers, keeps its direction, and gains no new shared run. A bundle moves whole or not at all. A lane with no room stays stacked, because a drawing that overlaps a box is worth less than one that scores badly.
 
+#### Closing empty lane room
+
+Sizing reserves lane room before any route exists (§8.7), so it reserves for every edge that may turn. After routing, the reclaim closes the part of each lane room the routes left empty. It removes a slab across the frame's owner and moves everything beyond it in: states, route points and port slots. The owner shrinks, and each owner up the chain closes what the one inside it gave up, so a state pushed off its frame's face by unused lanes ends up against it.
+
+A slab is cut only where nothing loses its spacing. The frame's states keep their order and `node_sep`. Lanes keep `box_clearance` from boxes and walls and the lane pitch from each other. An end leg the slab shortens keeps `box_clearance` and its `path_clear`. A route segment that spans the slab runs across it, so it only shortens, and no owner shrinks below its least size. The reclaim runs in every candidate, so the cost (§8.10) scores the drawing that ships, and the search's lower bound counts the room as closable (§8.11).
+
 #### The router interface
 
 Routers are swappable inside the library. A router is pure in its input, reentrant, keeps no global state, runs concurrently and does not throw. Its name and version are hashed inputs (§12). It is an abstract base class, since the C ABI names routers by string (§11). Two exist: the orthogonal router and `straight`, the reference for the endpoint contract.
@@ -541,7 +547,7 @@ A transition's label is a path box, a space request (§7.1) that rides the route
 - **Owner.** A label belongs to its transition's lowest common ancestor, the lowest submachine holding both ends. Its width is charged to that frame's rank boundary, and placement uses only the legs (straight pieces of the route) drawn in that frame. Between two regions of one state no such submachine exists, so the middle segment takes the charge and placement may use any leg.
 - **Reservations.** The router has only the space sizing leaves it, so the size stage reserves `lanes × line height` at each rank boundary where routes turn, so lanes can sit a line of text apart, and `leader + box height` beside each end of a labelled leg, for the anchored label. When the fold (§8.5) cuts a rank run and packs the pieces, a label's width charge rides the new piece's leading edge so the packing cannot drop it.
 
-These reservations cost canvas on purpose; the search (§8.11) looks for arrangements that need less.
+These reservations cost canvas on purpose; the search (§8.11) looks for arrangements that need less, and after routing the lane room routes left empty is closed (§8.6).
 
 #### Anchored placement
 
@@ -733,6 +739,8 @@ Rows are ranked by the cost they end at, not the cost they start at. On one corp
 
 A kick drops the rank, cut, end, fold and loop pins of its frame. It searches that frame, then the enclosing frames, then that frame again, until nothing improves. The surrounding frames had converged on the old extent and port sides, which is why the search moves outward. A round tries every kick in parallel and combines each frame's best improving kick. The combination is taken if it beats the best single kick. Otherwise the best single kick is taken, and each other frame's best is stacked on it where it still improves. Rounds repeat until no kick improves. One whole-chart search then settles the result. A row whose converged drawing repeats an earlier row's is not kicked.
 
+Under a candidate list (Schedules, below), each row is searched twice from its Level 2 drawing: once with the list and once without, each through its own kicks. The row keeps the cheaper result, ties to the listed search. A list makes where a search ends depend on its exact path, so without the second search a small layout change moved which charts drew well.
+
 The **refold pass** is a second Level 1 search from each row's pins, with moves that shift where a folded frame cuts. Each row keeps the cheaper of its two results. The layout's result is the cheapest row, ties to the lower index.
 
 #### The runner-up on a kick's first round
@@ -747,14 +755,14 @@ A schedule is a named set of the profile's search fields (§8.12). Callers choos
 |---|---|---|---|---|
 | `culled` | 8; no compaction rows | every move, less don't-look skips | the 4 cheapest rows | rows repeating no other |
 | `full` | 16 | every move | every row | every row |
-| `fast` (shipped default) | row 0 | each round's most charged tenth, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
+| `fast` (shipped default) | row 0 | each round's most charged tenth, at least 16; then again without the list, the cheaper kept | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
 | `--no-search` | the schedule's | none | none | none |
 
 **Don't-look bits** (culled and fast). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
 
-**Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do.
+**Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do. Each row is also searched without lists (Levels, above).
 
-`fast` is the default. It takes about a twelfth of `culled`'s wall time and a sixteenth of its CPU, and draws most charts dearer. In a blind comparison over the corpus, readers ranked the two alike: a mean rank of 1.29 each, and each first on 10 of the 14 charts. A second comparison, over the 11 charts where they differ, ranked `fast` 1.64 and `culled` 1.82. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). `full` is the reference the culled schedule is checked against.
+`fast` is the default. Over the 14 hand-written charts it takes about a fifth of `culled`'s wall and CPU time, and draws 6 of them dearer by Tier 2 and 4 cheaper. In a blind comparison over the corpus, readers ranked the two alike: a mean rank of 1.29 each, and each first on 10 of the 14 charts. A second comparison, over the 11 charts where they differ, ranked `fast` 1.64 and `culled` 1.82. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). `full` is the reference the culled schedule is checked against.
 
 The search is chaotic: a different pick between near-equal moves leads elsewhere. A nonzero `jitter_seed` adds a hash of the seed, under 2‰ of Tier 2, to how a round ranks its improving moves and kicks. A move is still taken only on a strict improvement in true cost. Runs under a few seeds measure the noise that search changes are judged against (§8.14).
 
@@ -783,7 +791,7 @@ An exact cut must draw byte-identical results whether it is on or off. Each one 
 
 - **Parallelism.** Rows, moves, kicks and the rows' kick loops all run on the process's one pool. Each candidate's stages run on one thread. Results reduce in enumeration order, so the thread count never reaches the output (§12). A round keeps a cost per candidate, not a layout. It re-lays only its winner, reusing the routes of frames the move left alone or only shifted.
 - **Moves not offered.** These are a rank move to the rank its state's last pin names, a loop move that leaves the room in place, and a face at a box end the router would seat the same way. Faces are also not offered at ends whose route neither bends nor pays a charged term while Tier 0 is zero, except a start arrow's arrival at its frame's leading cross face, which seats the dot across (§8.5) and so is scored through ordering and sizing. A drawing another thread is routing waits for the memo's answer.
-- **Bounds.** After sizing, a lower bound on Tier 2 counts what any routing must pay. That is area, canvas, whitespace and adjacency as sized, plus, per transition, the L1 distance between its end boxes and the fewest turns from seat to seat. Each term holds because weights are non-negative, routing only grows the drawn box, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring stops term by term, once the count reaches the incumbent. A labelled round routes first and places labels only where the bound can still win.
+- **Bounds.** After sizing, a lower bound on Tier 2 counts what any routing must pay. That is area, canvas, whitespace and adjacency as sized, plus, per transition, the L1 distance between its end boxes and the fewest turns from seat to seat. Area, canvas, the start dot's offset and the distances first take off every lane room the reclaim could close (§8.6), and whitespace counts only where there is none. Each term holds because weights are non-negative, routing only grows the drawn box, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring stops term by term, once the count reaches the incumbent. A labelled round routes first and places labels only where the bound can still win.
 - **Lean candidates.** A candidate makes almost no heap allocations in steady state, keeps its scratch per thread, and uses compact records.
 
 A chart's size does not shrink its search. Budgets are counts per kind, never a clock or a function of size. The answer to an expensive candidate is a cheaper candidate.
@@ -1045,7 +1053,7 @@ The code is the record of what exists. This section is a short map of it, by are
 
 - **Model** (§5): the columnar chart, with ids as ordinals and tombstones, a source span on every row, extension columns registered from C++, an append-only C++ builder, and structural validation. Multi-document networks load through an iterative loader that resolves includes, aliases and paths the same way on every transport.
 - **Format** (§6): the `.scav` parser, with NFC normalization and a nesting-depth limit, and the comment-preserving canonical printer.
-- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`: in a blind comparison readers ranked its drawings with the deeper `culled` schedule's, at a twelfth of the time. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
+- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`: in a blind comparison readers ranked its drawings with the deeper `culled` schedule's, and it takes about a fifth of the time. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
 - **Drawing** (§9): `DrawList`, the font metrics helper with its bundled font, the reference builder, and the SVG backend.
 - **Highlighting** (§10): only the groundwork. Every draw primitive names the element it came from, and SVG output gives each element its own class.
 - **ABI and bindings** (§11): five handles; the loader, a read-only column accessor, layout, text measurement, `DrawList` and SVG from C; the ABI JSON, extracted and checked against a golden; and a Python binding generated from it over the shared library.

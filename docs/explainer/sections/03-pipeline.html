@@ -19,7 +19,7 @@
     <tr><td><a href="#order">1 · order</a></td><td>per frame: each node's rank and position within it; long edges chained; label room charged to the gaps</td></tr>
     <tr><td><a href="#size">2 · size</a></td><td>every state and submachine rectangle, folded and packed bottom-up; a state with more route ends than its faces seat grows</td></tr>
     <tr><td><a href="#route">facing pass</a></td><td>ports turned toward their route's far end; if any turned, phases 1 and 2 run again</td></tr>
-    <tr><td><a href="#route">3 · route</a></td><td>orthogonal polylines and port positions, each route end on its own spot on a face, then <a href="#labels">placed labels</a></td></tr>
+    <tr><td><a href="#route">3 · route</a></td><td>orthogonal polylines and port positions, each route end on its own spot on a face; the lane room routes left empty closed; then <a href="#labels">placed labels</a></td></tr>
     <tr><td><a href="#cost">cover and cost</a></td><td>the chart rectangle grown over every route and label, then the <code>Cost</code></td></tr>
   </table>
   <p>One pass from ordering through cost, for one setting of the search's choices, is a <b>candidate</b>. Phase 1 reads nothing that a Level 2 row or the inflation retry (below) changes, so its first run happens once per layout and is shared by every row and every retry. A candidate with a new <a href="#search">pin</a> (a choice the search fixes, such as a state's rank) runs the phases again, and per-frame <a href="#fast">memos</a> return the frames the pin did not reach.</p>
@@ -31,11 +31,11 @@
     <li>Validate the profile, space tables and router name; reject on failure.</li>
     <li>Decompose and order once.</li>
     <li><b>Level 2</b>: lay out the schedule's rows in parallel, each a whole-chart setting of four sizing knobs. The default schedule, <code>fast</code>, lays out row 0 alone; the deeper schedules lay out 8 or 16.</li>
-    <li><b>Level 1</b>: steepest descent over pins from each row, one move per round, until nothing improves.</li>
+    <li><b>Level 1</b>: steepest descent over pins from each row, one move per round, until nothing improves. Under <code>fast</code>, each row is searched twice, with its <a href="#fast">candidate list</a> and without, and keeps the cheaper result.</li>
     <li><b>Kicks</b>: structural changes, each searched to convergence and kept only if the result is cheaper. The deeper schedules then search their rows again with fold moves.</li>
     <li>Ship the cheapest result (ties to the lower row) with its geometry, labels and diagnostics.</li>
   </ol>
-  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 149 searches that offer about 35,000 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
+  <p>On <code>mill</code>, the largest corpus chart, one layout under <code>fast</code> runs 299 searches that offer about 89,000 moves. <a href="#search">The search</a> and <a href="#fast">schedules and speed</a> explain how.</p>
 
   <h3>When routing fails</h3>
   <p>If a net is unreachable, the <a href="#route">inflation retry</a> widens spacing and reruns phases 2 and 3, up to 8 times. Anything still unroutable is drawn as a straight line with a <code>RouteDegraded</code> diagnostic; the run still succeeds.</p>
