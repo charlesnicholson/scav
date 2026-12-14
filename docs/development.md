@@ -365,8 +365,10 @@ change, and `-j 1` gives stable instruction counts for size and speed comparison
   crossings, candidates evaluated and search CPU; `--prefix` names the PNGs.
 - `tools/blind.py --runs DIR --configs A,B,C --out FILE.html` puts each corpus chart's
   drawings from those runs on one page, shuffled and labelled per chart with no names or
-  numbers, for a reader to rank; the key goes to `FILE.key.json`, and
-  `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each configuration's ranks.
+  numbers, each chart's drawings at one scale. The reader grades each pair from "much
+  better" to "same" and can mark any drawing unacceptable. The key goes to `FILE.key.json`,
+  `--labels OLD.key.json` keeps an earlier page's labels, and
+  `tools/blind.py --score RESULTS.json --key FILE.key.json` reports each pair's verdicts.
 - `tools/annotate.py page [CHART...] [-- LAYOUT FLAGS]` puts each chart, the corpus by
   default, on one page for marking defects: click an element, shift-click to add one, drag
   a region, alt-drag a state to where it should be; each mark takes category chips and a
