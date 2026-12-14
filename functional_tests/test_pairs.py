@@ -84,6 +84,15 @@ class TestTool(unittest.TestCase):
         self.assertNotIn("WORSE", result.stdout)
         self.assertEqual(0, result.returncode)
 
+    def test_a_drawing_pinned_before_the_lane_reclaim_replays_without_it(self) -> None:
+        # blind3's kiln.term was recorded before the reclaim: --no-reclaim draws the reader's SVG.
+        flags, digest = pairs.read_pins("blind3/kiln.term")
+        bare = [f for f in flags if f != "--no-reclaim"]
+        _, skipped = pairs.draw(self.exe, "kiln", "text", [*bare, "--no-reclaim"])
+        _, reclaimed = pairs.draw(self.exe, "kiln", "text", bare)
+        self.assertEqual(digest, skipped)
+        self.assertNotEqual(digest, reclaimed)
+
 
 if __name__ == "__main__":
     unittest.main()

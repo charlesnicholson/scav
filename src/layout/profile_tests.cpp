@@ -29,7 +29,8 @@ TEST_CASE("profile: both shipped profiles load and pass their own validation") {
     CAPTURE(name);
     scav_profile const p{ named(name) };
     CHECK(profile_validate(p));
-    CHECK(p.profile_version == 27);
+    CHECK(p.profile_version == 28);
+    CHECK(p.lane_reclaim == 1);
     // Both run the fast search: row 0, a candidate list and capped kicks.
     CHECK(p.portfolio_m == 1);
     CHECK(p.search_cull == 1);
@@ -257,6 +258,10 @@ TEST_CASE("profile: every bound rejects out of range") {
           .field = &scav_profile::spacing_inflation_increment,
           .bad_low = -1,
           .bad_high = SPACE_MAX + 1 },
+    Poke{ .what = "lane_reclaim",
+          .field = &scav_profile::lane_reclaim,
+          .bad_low = -1,
+          .bad_high = 2 },
   };
   for (Poke const &poke : pokes) {
     CAPTURE(poke.what);

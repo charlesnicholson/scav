@@ -860,7 +860,7 @@ table.sx-table tr.hl td { background: color-mix(in srgb, var(--series-2) 12%, tr
   <h3>Three hashes</h3>
   <p>Every laid-out chart carries three 32-bit xxHash32 digests, computed byte by byte so every machine agrees:</p>
   <ul>
-    <li><b>Inputs digest</b>: everything that is not geometry. That is the profile's 63 fields, the router's name and version, and a digest of the space requests, which stands in for the font. The packer choice, the <a href="#fast">schedule</a> and the jitter seed are profile fields, so choosing them moves this digest. The thread count is not an input and never moves it. A golden is reproducible only against a stated measurement policy, and this digest names it.</li>
+    <li><b>Inputs digest</b>: everything that is not geometry. That is the profile's 64 fields, the router's name and version, and a digest of the space requests, which stands in for the font. The packer choice, the <a href="#fast">schedule</a> and the jitter seed are profile fields, so choosing them moves this digest. The thread count is not an input and never moves it. A golden is reproducible only against a stated measurement policy, and this digest names it.</li>
     <li><b>Structural hash</b>: each route's point count and the direction of each step, then each port's side and border depth. It is seeded with the model's own digest, so two models that lay out alike still hash differently.</li>
     <li><b>Coordinate hash</b>: every rectangle, route point and port position.</li>
   </ul>
@@ -10242,10 +10242,10 @@ window.SXdet = (function () {
 window.SXdetHashes = function (sec) {
   var D = SXdet, estop = SX.data('charts').charts.estop.notext, led = window.SXdetLed;
   var models = { estop: SX.data('charts').charts.estop.model, led: SX.data('charts').charts.led.model };
-  var GOLD = { estop: ['317738fc', 'dd9a117b', 'a46485cb'], led: ['317738fc', '30dcbf16', 'a46485cb'] };   // corpus_hashes.txt
+  var GOLD = { estop: ['fdc15a11', 'dd9a117b', 'a46485cb'], led: ['fdc15a11', '30dcbf16', 'a46485cb'] };   // corpus_hashes.txt
   var DIGEST = { estop: 0x3bb958ea, led: 0xfd1a03f5 };   // each model's own digest, from `scav dump --hash`
   var f = SX.figure(sec.querySelector('[data-fig="det-hashes"]'), { caption: '<b>Hover</b> a hash for what it covers: estop and led share all but the structural hash. Below, the page computes the structural and coordinate hashes from estop\'s drawing as scav does; <b>slide</b> the drawing or <b>switch</b> the model digest to see which one moves.' });
-  var WHAT = ['<b>inputs digest</b>: the profile\'s 63 fields (packer choice, schedule and jitter seed among them), the router\'s name and version, a digest of the space requests', '<b>structural hash</b>: each route\'s point count and step directions, then each port\'s side and border depth; seeded with the model\'s own digest', '<b>coordinate hash</b>: every rectangle, route point and port position'];
+  var WHAT = ['<b>inputs digest</b>: the profile\'s 64 fields (packer choice, schedule and jitter seed among them), the router\'s name and version, a digest of the space requests', '<b>structural hash</b>: each route\'s point count and step directions, then each port\'s side and border depth; seeded with the model\'s own digest', '<b>coordinate hash</b>: every rectangle, route point and port position'];
   var NAMES = ['inputs', 'structural', 'coordinate'];
   var top = SX.el('div', { class: 'fig-row' });
   ['estop', 'led'].forEach(function (n) {

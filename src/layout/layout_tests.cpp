@@ -1624,6 +1624,65 @@ TEST_CASE("layout: the pick is the row exact Cost ranks first over the whole tab
   CHECK(cost_less(cost[picked], cost[0]) == (picked != 0));
 }
 
+TEST_CASE("layout: lane_reclaim 0 skips the lane reclaim and nothing else") {
+  // Row 0 unsearched, against its stages re-derived from the run's pins with the reclaim
+  // where `lane_reclaim` is 1 and without it where 0; the reclaim moves the drawing.
+  Chart reference;
+  load_corpus("axis.scav", reference);
+  SplitGraph const g{ decompose(reference) };
+  std::array<std::vector<scav_rect>, 2> drawn;
+  for (int32_t const reclaim : { 0, 1 }) {
+    CAPTURE(reclaim);
+    scav_profile p{ readable() };
+    p.portfolio_k = 0;
+    p.lane_reclaim = reclaim;
+    Chart c;
+    load_corpus("axis.scav", c);
+    std::vector<scav_placed> placed;
+    std::vector<Diagnostic> diags;
+    SearchPins taken;
+    REQUIRE(
+        layout_run(c, {}, opts(p), placed, diags, nullptr, nullptr, 0, nullptr, &taken));
+
+    Row const row{ search_row(p, 0) };
+    SubmachineOrders o;
+    SizedLayout z;
+    SearchPins turned;
+    REQUIRE(layout_test_laid_ordering(reference, g, {}, p, row, taken, o, z, turned));
+    Routes r{ route_transitions(reference,
+                                g,
+                                o,
+                                z,
+                                {},
+                                row.knobs,
+                                *router_at(0),
+                                0,
+                                nullptr,
+                                nullptr,
+                                &taken,
+                                false) };
+    scav_profile on{ row.knobs };
+    on.lane_reclaim = 1;
+    if (reclaim != 0) { reclaim_lanes(reference, o, {}, on, z, r); }
+    label_routes(r, reference, g, z, {}, row.knobs);
+    for (uint32_t i = 0; i < z.state.size(); ++i) {
+      CAPTURE(i);
+      CHECK((state_rect(c, StateId{ i }) == z.state[i]));
+      drawn[static_cast<uint32_t>(reclaim)].push_back(state_rect(c, StateId{ i }));
+    }
+    for (uint32_t i = 0; i < z.sub.size(); ++i) {
+      CAPTURE(i);
+      CHECK((sub_rect(c, SubmachineId{ i }) == z.sub[i]));
+    }
+    REQUIRE(column_count(c, column_find(c, "scav.geom.point")) == r.points.size());
+    for (uint32_t i = 0; i < r.points.size(); ++i) {
+      CAPTURE(i);
+      CHECK((row_of<scav_point>(c, "scav.geom.point", i) == r.points[i]));
+    }
+  }
+  CHECK_FALSE(same_rows(drawn[0], drawn[1]));
+}
+
 TEST_CASE("layout: a pinned row runs that row, and searches from it" *
           doctest::test_suite("full")) {
   // With moves off, each pinned row writes the geometry its own tuple lays out;

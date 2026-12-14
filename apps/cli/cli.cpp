@@ -168,10 +168,17 @@ bool read_value(std::string_view flag, std::string_view value, LayoutArgs &out) 
 
 ArgRead read_layout_arg(int argc, char **argv, int &i, LayoutArgs &out) {
   std::string_view const arg{ argv[i] };
-  if ((arg == "--no-search") || (arg == "--no-text")) {
-    bool &flag{ (arg == "--no-search") ? out.no_search : out.no_text };
-    if (flag) { return ArgRead::Malformed; }
-    flag = true;
+  bool *flag{ nullptr };
+  if (arg == "--no-search") {
+    flag = &out.no_search;
+  } else if (arg == "--no-text") {
+    flag = &out.no_text;
+  } else if (arg == "--no-reclaim") {
+    flag = &out.no_reclaim;
+  }
+  if (flag != nullptr) {
+    if (*flag) { return ArgRead::Malformed; }
+    *flag = true;
     out.given = true;
     return ArgRead::Taken;
   }
@@ -202,6 +209,7 @@ void apply_layout_args(LayoutArgs const &args, scav_layout_opts &o) {
   if (args.search != nullptr) { (void)profile_search(args.search, o.profile); }
   if (args.jitter_seed >= 0) { o.profile.jitter_seed = args.jitter_seed; }
   if (args.threads >= 0) { o.threads = static_cast<uint32_t>(args.threads); }
+  if (args.no_reclaim) { o.profile.lane_reclaim = 0; }
 }
 
 void append_layout_args(std::string &out,
@@ -265,6 +273,7 @@ void append_layout_args(std::string &out,
     out += ':';
     string_append_u32(out, k.h);
   }
+  if (args.no_reclaim) { out += " --no-reclaim"; }
 }
 
 void load_and_report(char const *path, bool validate, Loaded &out) {

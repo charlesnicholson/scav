@@ -1792,9 +1792,19 @@
               },
               "offset": 248,
               "size": 4
+            },
+            {
+              "name": "lane_reclaim",
+              "type": {
+                "name": "int32_t",
+                "pointer": 0,
+                "const": false
+              },
+              "offset": 252,
+              "size": 4
             }
           ],
-          "size": 252,
+          "size": 256,
           "align": 4,
           "padding": 0
         },
@@ -1857,7 +1867,7 @@
                 "const": false
               },
               "offset": 0,
-              "size": 252
+              "size": 256
             },
             {
               "name": "router",
@@ -1866,7 +1876,7 @@
                 "pointer": 0,
                 "const": false
               },
-              "offset": 252,
+              "offset": 256,
               "size": 4
             },
             {
@@ -1876,11 +1886,11 @@
                 "pointer": 0,
                 "const": false
               },
-              "offset": 256,
+              "offset": 260,
               "size": 4
             }
           ],
-          "size": 260,
+          "size": 264,
           "align": 4,
           "padding": 0
         }

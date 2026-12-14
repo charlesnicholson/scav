@@ -226,6 +226,23 @@ class TestDump(unittest.TestCase):
         self.assertNotEqual(geometry, [ln for ln in other.stdout.splitlines()
                                        if ln.startswith("geometry ")])
 
+    def test_skipping_the_lane_reclaim_is_part_of_what_a_layout_rests_on(self) -> None:
+        # `--no-reclaim` is reported last, and lays out again from it; the reclaim moves tcp.
+        chart = "test_data/charts/tcp.scav"
+        shipped = self.run_dump("--layout", "--no-search", "--no-reclaim", chart)
+        self.assertEqual(0, shipped.returncode)
+        rests = [ln for ln in shipped.stdout.splitlines() if ln.startswith("  rests on ")]
+        self.assertEqual(1, len(rests))
+        self.assertTrue(rests[0].endswith(" --no-reclaim"))
+        again = self.run_dump("--layout", "--no-search", *rests[0].split()[2:], chart)
+        self.assertEqual(0, again.returncode)
+        self.assertEqual(shipped.stdout, again.stdout)
+        other = self.run_dump("--layout", "--no-search", chart)
+        self.assertEqual(0, other.returncode)
+        geometry = [ln for ln in shipped.stdout.splitlines() if ln.startswith("geometry ")]
+        self.assertNotEqual(geometry, [ln for ln in other.stdout.splitlines()
+                                       if ln.startswith("geometry ")])
+
     def test_toolchanger_draws_each_route_inside_travel_straight(self) -> None:
         # At real text every route inside `travel` is one straight line.
         chart = Path("test_data/charts/toolchanger.scav")
@@ -284,7 +301,8 @@ class TestDump(unittest.TestCase):
     def test_a_malformed_pin_is_a_usage_error(self) -> None:
         for bad in (["--rank", "1"], ["--cut", "a:b"], ["--end", "1:0:2:0"],
                     ["--portfolio-row", "99"], ["--no-search", "--no-search"],
-                    ["--no-text", "--no-text"], ["--profile"], ["--orient", "x"],
+                    ["--no-text", "--no-text"], ["--no-reclaim", "--no-reclaim"],
+                    ["--profile"], ["--orient", "x"],
                     ["--search"], ["--search", "slow"],
                     ["--fold", "0:3"], ["--fold", "0"], ["--fold", "0:3:1"],
                     ["--fold", "0:1:x"], ["--fold", "0:1:"], ["--end"],

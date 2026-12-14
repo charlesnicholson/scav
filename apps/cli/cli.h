@@ -50,6 +50,7 @@ struct LayoutArgs {
   int64_t threads{ -1 };          // `scav_layout_opts.threads`; -1 leaves the host's
   bool no_search{ false };
   bool no_text{ false };
+  bool no_reclaim{ false };
   bool given{ false };  // any of the flags below appeared
 };
 
@@ -77,14 +78,15 @@ enum class ArgRead : uint32_t { NotOurs, Taken, Malformed };
 //   --no-search          lay out the row and pins given, and move nothing
 //   --no-text            lay out with no space requests, the scale the layout
 //                        goldens are stated at
+//   --no-reclaim         keep the lane room routes leave empty
 ArgRead read_layout_arg(int argc, char **argv, int &i, LayoutArgs &out);
 
 // Writes `args`' search flags and thread count into `o`: no search, the search schedule,
-// the jitter seed, `-j`.
+// the jitter seed, `-j`, no reclaim.
 void apply_layout_args(LayoutArgs const &args, scav_layout_opts &o);
 
 // Appends the flags that reproduce a run: the non-default profile, search and seed, and
-// `--no-text` from `args`, then `row` and every pin.
+// `--no-text` from `args`, then `row`, every pin and `--no-reclaim`.
 void append_layout_args(std::string &out,
                         LayoutArgs const &args,
                         uint32_t row,

@@ -505,7 +505,7 @@ A move is taken only when known good: everything it drags stays in the region an
 
 Sizing reserves lane room before any route exists (§8.7), so it reserves for every edge that may turn. After routing, the reclaim closes the part of each lane room the routes left empty. It removes a slab across the frame's owner and moves everything beyond it in: states, route points and port slots. The owner shrinks, and each owner up the chain closes what the one inside it gave up, so a state pushed off its frame's face by unused lanes ends up against it.
 
-A slab is cut only where nothing loses its spacing. The frame's states keep their order and `node_sep`. Lanes keep `box_clearance` from boxes and walls and the lane pitch from each other. An end leg the slab shortens keeps `box_clearance` and its `path_clear`. A route segment that spans the slab runs across it, so it only shortens, and no owner shrinks below its least size. The reclaim runs in every candidate, so the cost (§8.10) scores the drawing that ships, and the search's lower bound counts the room as closable (§8.11).
+A slab is cut only where nothing loses its spacing. The frame's states keep their order and `node_sep`. Lanes keep `box_clearance` from boxes and walls and the lane pitch from each other. An end leg the slab shortens keeps `box_clearance` and its `path_clear`. A route segment that spans the slab runs across it, so it only shortens, and no owner shrinks below its least size. The reclaim runs in every candidate, so the cost (§8.10) scores the drawing that ships, and the search's lower bound counts the room as closable (§8.11). A profile's `lane_reclaim` of 0, `--no-reclaim` on the command line, skips it.
 
 #### The router interface
 
@@ -768,7 +768,7 @@ The search is chaotic: a different pick between near-equal moves leads elsewhere
 
 #### What a result rests on
 
-A result reproduces from its row and pins. `scav dump --layout` prints them after `rests on` as `--portfolio-row R` and the pin flags above. It leads with `--profile`, `--search`, `--jitter-seed` and `--no-text` where the run used them. The same flags with `--no-search` lay the drawing out again byte for byte. The printed pins are the ones the facing pass (§8.4) starts from, so a replay turns the same ports. `layout_run` takes pins as input and returns them. With the run's row and a zero budget it reproduces the run, and with a budget it searches on from those pins.
+A result reproduces from its row and pins. `scav dump --layout` prints them after `rests on` as `--portfolio-row R` and the pin flags above. It leads with `--profile`, `--search`, `--jitter-seed` and `--no-text` where the run used them, and ends with `--no-reclaim`. The same flags with `--no-search` lay the drawing out again byte for byte. The printed pins are the ones the facing pass (§8.4) starts from, so a replay turns the same ports. `layout_run` takes pins as input and returns them. With the run's row and a zero budget it reproduces the run, and with a budget it searches on from those pins.
 
 Replay has three uses:
 - **Counterfactuals.** Edit the pins toward the drawing a reader wants, then score it. A cheaper result means the search lacks a move. A dearer one means the objective is wrong.

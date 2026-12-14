@@ -304,7 +304,7 @@ std::array<int64_t, TIER2_TERMS> term_values(CostTerms const &t) {
 
 // The profile values layout reads and the spacing it derives from them, parallel to
 // `profile_values`.
-constexpr std::array<char const *, 49> PROFILE{ "em",
+constexpr std::array<char const *, 50> PROFILE{ "em",
                                                 "line_height",
                                                 "pad",
                                                 "rank_sep",
@@ -352,7 +352,8 @@ constexpr std::array<char const *, 49> PROFILE{ "em",
                                                 "jitter_seed",
                                                 "sweep_count",
                                                 "spacing_inflation_cap",
-                                                "spacing_inflation_increment" };
+                                                "spacing_inflation_increment",
+                                                "lane_reclaim" };
 
 int64_t imax64(int64_t a, int64_t b) { return (a > b) ? a : b; }
 
@@ -405,7 +406,8 @@ std::array<int64_t, PROFILE.size()> profile_values(scav_profile const &p) {
            p.jitter_seed,
            p.sweep_count,
            p.spacing_inflation_cap,
-           p.spacing_inflation_increment };
+           p.spacing_inflation_increment,
+           p.lane_reclaim };
 }
 
 // Appends ` name value` per state kind: `kind_min_w` and `kind_min_h`, the least interior.

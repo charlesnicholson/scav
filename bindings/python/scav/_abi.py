@@ -295,9 +295,10 @@ class scav_profile(ctypes.Structure):
         ("sweep_count", ctypes.c_int32),
         ("spacing_inflation_cap", ctypes.c_int32),
         ("spacing_inflation_increment", ctypes.c_int32),
+        ("lane_reclaim", ctypes.c_int32),
     ]
 
-assert ctypes.sizeof(scav_profile) == 252, "scav_profile is not 252 bytes"
+assert ctypes.sizeof(scav_profile) == 256, "scav_profile is not 256 bytes"
 assert ctypes.alignment(scav_profile) == 4
 assert getattr(scav_profile, "profile_id").offset == 0
 assert getattr(scav_profile, "profile_version").offset == 4
@@ -346,6 +347,7 @@ assert getattr(scav_profile, "jitter_seed").offset == 236
 assert getattr(scav_profile, "sweep_count").offset == 240
 assert getattr(scav_profile, "spacing_inflation_cap").offset == 244
 assert getattr(scav_profile, "spacing_inflation_increment").offset == 248
+assert getattr(scav_profile, "lane_reclaim").offset == 252
 
 class scav_port_slot(ctypes.Structure):
     _fields_ = [
@@ -369,11 +371,11 @@ class scav_layout_opts(ctypes.Structure):
         ("threads", ctypes.c_uint32),
     ]
 
-assert ctypes.sizeof(scav_layout_opts) == 260, "scav_layout_opts is not 260 bytes"
+assert ctypes.sizeof(scav_layout_opts) == 264, "scav_layout_opts is not 264 bytes"
 assert ctypes.alignment(scav_layout_opts) == 4
 assert getattr(scav_layout_opts, "profile").offset == 0
-assert getattr(scav_layout_opts, "router").offset == 252
-assert getattr(scav_layout_opts, "threads").offset == 256
+assert getattr(scav_layout_opts, "router").offset == 256
+assert getattr(scav_layout_opts, "threads").offset == 260
 
 class scav_style(ctypes.Structure):
     _fields_ = [

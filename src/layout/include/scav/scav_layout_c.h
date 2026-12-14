@@ -124,6 +124,7 @@ typedef struct {
   int32_t sweep_count;                 /* [0, 1024] */
   int32_t spacing_inflation_cap;       /* [0, 1024] */
   int32_t spacing_inflation_increment; /* [0, COORD_MAX/4] */
+  int32_t lane_reclaim;                /* 1 closes lane room routes leave empty; [0, 1] */
 } scav_profile;
 
 /* One row of the portslot geometry column. */

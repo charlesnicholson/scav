@@ -611,6 +611,7 @@ void reclaim_lanes(Chart const &c,
                    scav_profile const &p,
                    SizedLayout &z,
                    Routes &r) {
+  if (p.lane_reclaim == 0) { return; }
   Reclaim x{ .c = c, .o = o, .s = s, .p = p, .z = z, .r = r, .sc = scratch() };
   bool const traced{ trace_sink() != nullptr };
   for (LaneRoom const &room : z.lanes) {
