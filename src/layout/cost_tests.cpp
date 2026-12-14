@@ -2893,6 +2893,52 @@ TEST_CASE("cost: a transition whose route vanished is a Tier 0 violation") {
   CHECK(cost_terms(c, decompose(c), z, empty, {}, p).vanished == 1);
 }
 
+TEST_CASE("cost: a route whose points all coincide is a Tier 0 violation") {
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
+  build_trans(c, a, b, TransKind::Default, {});
+  build_trans(c, b, a, TransKind::Default, {});
+
+  SizedLayout z{ blank(c) };
+  z.state[a.v] = { .x = 0, .y = 0, .w = 100, .h = 40 };
+  z.state[b.v] = { .x = 300, .y = 0, .w = 100, .h = 40 };
+  z.chart = { .x = 0, .y = 0, .w = 400, .h = 40 };
+  scav_profile const p{ profile() };
+  PodVector<scav_point> const drawn{ { .x = 300, .y = 30 }, { .x = 100, .y = 30 } };
+
+  // Two points on A's border, then three.
+  for (uint32_t const n : { 2U, 3U }) {
+    CAPTURE(n);
+    PodVector<scav_point> const point(n, { .x = 100, .y = 10 });
+    CostTerms const t{
+      cost_terms(c, decompose(c), z, routes_of(c, { point, drawn }), {}, p)
+    };
+    CHECK(t.vanished == 1);
+    CHECK(cost_of(t, p).t0_violations == 1);
+  }
+}
+
+TEST_CASE("cost: a start dot whose arrow has zero length is a Tier 0 violation") {
+  // The dot flush against A, its arrow one point on the face they share.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const start{ build_state(c, root, {}, StateKind::Initial, {}) };
+  StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
+  build_trans(c, start, a, TransKind::Default, {});
+
+  SizedLayout z{ blank(c) };
+  z.state[start.v] = { .x = 0, .y = 100, .w = 224, .h = 224 };
+  z.state[a.v] = { .x = 224, .y = 0, .w = 896, .h = 640 };
+  z.chart = { .x = 0, .y = 0, .w = 1120, .h = 640 };
+  scav_profile const p{ profile() };
+  Routes const r{ routes_of(c, { { { .x = 224, .y = 212 }, { .x = 224, .y = 212 } } }) };
+  CostTerms const t{ cost_terms(c, decompose(c), z, r, {}, p) };
+  CHECK(t.vanished == 1);
+  CHECK(cost_of(t, p).t0_violations == 1);
+}
+
 namespace {
 
 // Every term by brute force over every pair, the oracle for the indexed scorer. Of
@@ -3419,8 +3465,13 @@ CostTerms terms(Chart const &c,
     }
   }
   for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
+    scav_span const route{ r.route[tr] };
+    Wide drawn{ 0 };  // the route's total length
+    for (uint32_t k = 0; (k + 1) < route.len; ++k) {
+      drawn += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
+    }
     if ((tr < g.trans_segments.size()) && (g.trans_segments[tr].len != 0) &&
-        (r.route[tr].len < 2)) {
+        (drawn == 0)) {
       ++t.vanished;
     }
   }

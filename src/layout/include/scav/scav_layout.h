@@ -342,7 +342,7 @@ struct CostTerms {
   // Route segments entering a band of a state whose interior they may occupy.
   int32_t through_band{ 0 };
   int32_t box_overlap{ 0 };
-  // Transitions with a segment to draw and a route of fewer than two points.
+  // Transitions with a segment to draw and a route of fewer than two points or no length.
   int32_t vanished{ 0 };
   // Route segments running along a state's border inside its `border_band`, either side.
   int32_t flush{ 0 };

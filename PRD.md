@@ -621,7 +621,7 @@ Tier 0 counts defects a reader cannot recover from, and a drawing with fewer alw
 | `through_box` | a leg entering a state box other than its transition's ends and the states enclosing them (§8.9) |
 | `through_band` | a leg entering a text band of a state it may cross, including the seam two bands share |
 | `box_overlap` | sibling state boxes sharing area |
-| `vanished` | a transition with something to draw and a route of fewer than two points |
+| `vanished` | a transition with something to draw and a route of fewer than two points or of zero length |
 | `flush` | a leg running along a state's border within one `pad`, where it cannot be told from the border |
 | `through_region` | a leg entering a region neither end lies in, or an external route entering both its ends' regions (§8.8) |
 | `retrace` | a route turning straight back along itself |

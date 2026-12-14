@@ -107,6 +107,14 @@ Wide length_of(scav_point a, scav_point b) {
   return static_cast<Wide>(isqrt(static_cast<uint64_t>((dx * dx) + (dy * dy))));
 }
 
+// True where `route` draws nothing: fewer than two points, or every point on its first.
+bool undrawn(Routes const &r, scav_span route) {
+  for (uint32_t k = 1; k < route.len; ++k) {
+    if (!same(r.points[route.off + k], r.points[route.off])) { return false; }
+  }
+  return true;
+}
+
 // The borders transition `tr`'s route crosses: one fewer than its segments.
 Wide borders_of(SplitGraph const &g, uint32_t tr) {
   return (tr < g.trans_segments.size())
@@ -1634,7 +1642,7 @@ CostTerms cost_terms(CostContext const &ctx,
   first[c.transitions.size()] = static_cast<uint32_t>(pieces.size());
   for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
     if ((tr < g.trans_segments.size()) && (g.trans_segments[tr].len != 0) &&
-        (r.route[tr].len < 2)) {
+        undrawn(r, r.route[tr])) {
       ++t.vanished;
     }
   }
