@@ -168,7 +168,7 @@ def main() -> int:
                       help="use the coverage preset and run the gate")
     parser.add_argument("--list", action="store_true", help="list this host's presets")
     parser.add_argument("--clean", action="store_true", help="delete the build tree first")
-    parser.add_argument("--no-sync", action="store_true", help="skip `envy sync`")
+    parser.add_argument("--no-sync", action="store_true", help="skip `envy install`")
     parser.add_argument("--no-test", action="store_true",
                         help="build without running the tests")
     parser.add_argument("cmake_args", nargs=argparse.REMAINDER,
@@ -185,7 +185,7 @@ def main() -> int:
                          + "\n  ".join(available_presets()))
 
     if not args.no_sync:
-        run(ENVY, "sync")
+        run(ENVY, "install")
 
     cache = envy_cache_root()
     hint = ("  (./bin/envy cache --shared to share one across worktrees)"

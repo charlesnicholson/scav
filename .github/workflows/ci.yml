@@ -218,10 +218,10 @@ jobs:
           SCCACHE_PREFIX: sccache-${{ matrix.triple }}-${{ matrix.config }}-
           SCCACHE_KEEP: ${{ steps.sccache-save.outcome == 'success' && steps.sccache.outputs.cache-primary-key || '' }}
         # bin/envy is a bash bootstrap that rejects MSYS's uname, so the Windows
-        # interpreter comes from the sibling .bat launcher instead.
+        # interpreter comes from envy's .exe shim, which runs envy.bat, instead.
         shell: powershell
         run: |
-          & "$env:GITHUB_WORKSPACE\bin\python3.bat" .github/scripts/purge_superseded_caches.py
+          & "$env:GITHUB_WORKSPACE\bin\python3.exe" .github/scripts/purge_superseded_caches.py
 
   # Sanitizers. Which one exists where is a toolchain fact, enumerated once by the
   # preset generator and checked by its test.
@@ -466,10 +466,10 @@ jobs:
           SCCACHE_PREFIX: sccache-${{ matrix.triple }}-${{ matrix.sanitizer }}-
           SCCACHE_KEEP: ${{ steps.sccache-save.outcome == 'success' && steps.sccache.outputs.cache-primary-key || '' }}
         # bin/envy is a bash bootstrap that rejects MSYS's uname, so the Windows
-        # interpreter comes from the sibling .bat launcher instead.
+        # interpreter comes from envy's .exe shim, which runs envy.bat, instead.
         shell: powershell
         run: |
-          & "$env:GITHUB_WORKSPACE\bin\python3.bat" .github/scripts/purge_superseded_caches.py
+          & "$env:GITHUB_WORKSPACE\bin\python3.exe" .github/scripts/purge_superseded_caches.py
 
   # Branch coverage, and the gate that an untested file fails the build.
 
@@ -661,7 +661,7 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           set -euo pipefail
-          ./bin/envy sync
+          ./bin/envy install
           printf '@startuml\nstate A\nstate B\nA --> B\n@enduml\n' > out/probe.puml
           "$(./bin/envy product plantuml)" -tsvg -Playout=smetana out/probe.puml
           grep -q '<svg' out/probe.svg
@@ -676,8 +676,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
-          & .\bin\envy.bat sync
-          if ($LASTEXITCODE -ne 0) { throw "envy sync failed" }
+          & .\bin\envy.bat install
+          if ($LASTEXITCODE -ne 0) { throw "envy install failed" }
           $puml = & .\bin\envy.bat product plantuml
           $node = & .\bin\envy.bat product node
           $elk = & .\bin\envy.bat product elk_bundle

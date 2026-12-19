@@ -20,17 +20,17 @@
 /.envy-cache-shared
 
 # envy deploys a launcher per product, and these exist only under SCAV_LINT or
-# SCAV_BASELINE. Tracking them would make an ordinary `envy sync` delete them.
+# SCAV_BASELINE. Tracking them would make an ordinary `envy install` delete them.
 /bin/clang-format
-/bin/clang-format.bat
+/bin/clang-format.exe
 /bin/clang-tidy
-/bin/clang-tidy.bat
+/bin/clang-tidy.exe
 /bin/elk_bundle
-/bin/elk_bundle.bat
+/bin/elk_bundle.exe
 /bin/node
-/bin/node.bat
+/bin/node.exe
 /bin/plantuml
-/bin/plantuml.bat
+/bin/plantuml.exe
 
 # The tests and tools import each other, so bytecode lands next to the sources.
 __pycache__/
