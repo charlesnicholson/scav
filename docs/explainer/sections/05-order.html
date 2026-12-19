@@ -31,6 +31,7 @@
     <li>A <b>rank pin</b> overwrites one state's rank afterwards, without rerunning longest path, so edges may go flat or backward. A rank pin on an initial is ignored.</li>
     <li>A <b>reverse pin</b> on an initial's transition takes no part in ranking; the edge is flipped after the rank pins.</li>
     <li>If either kind applied, each initial is then re-seated beside its state: one rank before it (shifting the others if that state is at rank 0), or one rank after it where its transition is reversed. Empty ranks are squeezed out.</li>
+    <li>An <b>end pin</b> that puts an initial's arrow on its state's leading cross face (the top, or the left in a frame turned down) takes the initial out of ranking: it sits in its state's rank, across from it.</li>
     <li>An <b>end pin</b> that puts a frame's port on its top or bottom border (left or right in a frame turned down) takes the port's edge out of ranking and sweeps. The port takes its mate's rank, first or last in it. An end pin on one of the other two borders orients the edge so the port is a source or a sink, and no reverse pin or walk turns it.</li>
   </ul>
   <div data-fig="order-pin"></div>
@@ -54,6 +55,7 @@
     <li>Adjacent nodes swap only while strictly out of order, so ties keep their order.</li>
     <li>Crossings are recounted after each sweep (by counting inversions); the best arrangement is kept, and sweeping stops at zero.</li>
     <li>A port that an end pin holds at a rank's end has no edges in the sweeps, so it keeps its slot. After the sweeps, its mate in that rank moves toward it one swap at a time while no crossing is added. A held port or an earlier mate stops it.</li>
+    <li>An initial that sits among the other neighbours its state has in the initial's rank moves to the nearer end of them, past nodes joined to nothing else in the state's rank, so its arrow lands outside theirs.</li>
   </ul>
   <div data-fig="order-median"></div>
   <p>The median is a 3-approximation; the barycenter heuristic has no constant-factor bound. A frame almost always ends with zero layered crossings. That count is a proxy: pairs sharing an endpoint count as uncrossable but may cross once seated on different faces, and pairs in different frames are not counted. The crossings a reader sees come from routing.</p>

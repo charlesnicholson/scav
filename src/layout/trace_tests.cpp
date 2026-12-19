@@ -9,8 +9,10 @@
 
 #include "doctest.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +20,7 @@
 namespace scav {
 void layout_test_skip_noop_faces(bool on);
 uint64_t layout_test_noop_faces();
+void layout_test_unlisted_rows(bool on);
 }  // namespace scav
 
 namespace {
@@ -30,6 +33,14 @@ struct Attached {
   ~Attached() { trace_sink_set(nullptr); }
   Attached(Attached const &) = delete;
   Attached &operator=(Attached const &) = delete;
+};
+
+// Searches each row with its candidate list only while in scope.
+struct ListedOnly {
+  ListedOnly() { layout_test_unlisted_rows(false); }
+  ListedOnly(ListedOnly const &) = delete;
+  ListedOnly &operator=(ListedOnly const &) = delete;
+  ~ListedOnly() { layout_test_unlisted_rows(true); }
 };
 
 std::string json_of(TraceRecord &t) {
@@ -461,6 +472,68 @@ TEST_CASE("trace: a label's charge names its frame, its boundary and its segment
   CHECK(labels >= 1);
 }
 
+TEST_CASE("trace: a lane room names its gap, its room, its lanes and what closed") {
+  // Held's two routes leave Box's leading face to Outside: Box's frame reserves two lanes
+  // before Held that the straight routes leave empty, and all of it closes. The root
+  // reserves two between Outside and Box, and the route that bends uses one.
+  Chart c;
+  SubmachineId const root{ build_chart(c, "t", {}) };
+  StateId const start{ build_state(c, root, {}, StateKind::Initial, {}) };
+  StateId const outside{ build_state(c, root, "Outside", StateKind::Normal, {}) };
+  StateId const box{ build_state(c, root, "Box", StateKind::Normal, {}) };
+  SubmachineId const inner{ build_submachine(c, box, {}, {}) };
+  StateId const held{ build_state(c, inner, "Held", StateKind::Normal, {}) };
+  build_trans(c, start, outside, TransKind::Default, {});
+  build_trans(c, outside, held, TransKind::Default, {});
+  build_trans(c, held, outside, TransKind::Default, {});
+
+  TraceRecord t{ c };
+  scav_layout_opts opts{};
+  REQUIRE(profile_named("readable", opts.profile));
+  opts.threads = 1;
+  opts.profile.portfolio_k = 0;
+  std::vector<scav_placed> placed;
+  std::vector<Diagnostic> diags;
+  {
+    Attached const held_sink{ t };
+    REQUIRE(layout_run(c, {}, opts, placed, diags, nullptr, nullptr, 0));
+  }
+  ColumnId const states{ column_find(c, "scav.geom.state") };
+  ColumnId const subs{ column_find(c, "scav.geom.sub") };
+  REQUIRE(states.v != INVALID);
+  REQUIRE(subs.v != INVALID);
+  auto const rect = [&c](ColumnId id, uint32_t i) {
+    scav_rect r{};
+    std::memcpy(&r, column_data(c, id) + (size_t{ i } * sizeof(scav_rect)), sizeof r);
+    return r;
+  };
+  int32_t const room{ 2 * label_line_height(opts.profile) };
+  uint32_t seen{ 0 };
+  for (TraceEvent const &e : t.events()) {
+    if (e.kind != TraceKind::LanesRouted) { continue; }
+    ++seen;
+    CHECK(e.lanes.room == room);
+    if (e.frame == inner.v) {
+      CHECK(e.lanes.boundary == 0);
+      CHECK(e.lanes.lanes == 0);
+      CHECK(e.lanes.closed == room);
+      CHECK(static_cast<LaneLimit>(e.pass) == LaneLimit::Room);
+      CHECK((e.lanes.hi - e.lanes.closed - e.lanes.lo) ==
+            (rect(states, held.v).x - rect(subs, inner.v).x));
+    } else {
+      CHECK(e.frame == root.v);
+      CHECK(e.lanes.lanes == 1);
+      CHECK(e.lanes.closed > 0);
+      CHECK(e.lanes.lo == (rect(states, outside.v).x + rect(states, outside.v).w));
+      CHECK((e.lanes.hi - e.lanes.closed) == rect(states, box.v).x);
+    }
+  }
+  CHECK(seen == 2);
+  CHECK(json_of(t).find(
+            "\"kind\":\"lanes_routed\",\"frame\":1,\"boundary\":0,\"room\":538,") !=
+        std::string::npos);
+}
+
 TEST_CASE("trace: the search re-orders per move, and every move states its verdict") {
   // The same chart with Level 1 on: each scored move runs a fresh phase 1.
   Chart c;
@@ -522,6 +595,66 @@ TEST_CASE("trace: the search re-orders per move, and every move states its verdi
   CHECK(planned > 0);
   CHECK(carrying > 0);
   CHECK(carrying * 3 <= planned);  // three nets an ordering, at most one bent
+}
+
+TEST_CASE("trace: a candidate list's deferred moves are scored for the trace alone") {
+  // Six states on a cycle with two chords: more rank moves than a list of 16 holds.
+  ListedOnly const listed;
+  Chart traced;
+  Chart plain;
+  for (Chart *c : { &traced, &plain }) {
+    SubmachineId const root{ build_chart(*c, "t", {}) };
+    std::array<StateId, 6> s{};
+    std::array<char const *, 6> const names{ "A", "B", "C", "D", "E", "F" };
+    for (uint32_t i = 0; i < s.size(); ++i) {
+      s[i] = build_state(*c, root, names[i], StateKind::Normal, {});
+    }
+    for (uint32_t i = 0; i < s.size(); ++i) {
+      build_trans(*c, s[i], s[(i + 1) % s.size()], TransKind::Default, {});
+    }
+    build_trans(*c, s[0], s[3], TransKind::Default, {});
+    build_trans(*c, s[4], s[1], TransKind::Default, {});
+  }
+
+  TraceRecord t;
+  scav_layout_opts opts{};
+  REQUIRE(profile_named("readable", opts.profile));
+  REQUIRE(opts.profile.candidate_list != 0);
+  opts.threads = 1;
+  std::vector<scav_placed> pa;
+  std::vector<scav_placed> pb;
+  std::vector<Diagnostic> da;
+  std::vector<Diagnostic> db;
+  {
+    Attached const held{ t };
+    REQUIRE(layout_run(traced, {}, opts, pa, da, nullptr, nullptr, 0));
+  }
+  REQUIRE(layout_run(plain, {}, opts, pb, db, nullptr, nullptr, 0));
+  CHECK(layout_coordinate_hash(traced) == layout_coordinate_hash(plain));
+
+  // In each round, a deferred move carries its score and no more charge than any move
+  // held.
+  std::vector<TraceEvent> const events{ t.events() };
+  uint32_t deferred{ 0 };
+  uint32_t priced{ 0 };
+  for (Round const &r : rounds_of(events)) {
+    int64_t held_least{ INT64_MAX };
+    int64_t deferred_most{ INT64_MIN };
+    for (uint32_t i = r.first; i < r.end; ++i) {
+      TraceEvent const &e{ events[i] };
+      if (e.kind != TraceKind::CandidateScored) { continue; }
+      if (e.pass == static_cast<uint16_t>(MoveVerdict::Deferred)) {
+        ++deferred;
+        priced += (e.score.t2 > 0) ? 1U : 0U;
+        deferred_most = std::max(deferred_most, e.score.charge);
+      } else if (e.score.listed == static_cast<uint16_t>(MoveListed::Held)) {
+        held_least = std::min(held_least, e.score.charge);
+      }
+    }
+    CHECK(deferred_most <= held_least);
+  }
+  CHECK(deferred > 0);
+  CHECK(priced > 0);
 }
 
 TEST_CASE("trace: a reversal is offered only on a segment that lies on a cycle") {

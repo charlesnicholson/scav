@@ -139,22 +139,52 @@ TEST_CASE("svg: the viewBox carries the extent and the frame is whole points") {
 }
 
 TEST_CASE("svg: bounds are the tight box, and a circle reaches its radius") {
+  Metrics const m{ bundled() };
   DrawList d;
   uint32_t const s{ drawlist_style(d, shape(0x000000FFU, 0)) };
-  CHECK(svg_bounds(d).w == 0);
+  CHECK(svg_bounds(d, m).w == 0);
 
   push_rect(d, 0, s, { .x = 10, .y = 10, .w = 10, .h = 10 }, NONE);
-  scav_rect const one{ svg_bounds(d) };
+  scav_rect const one{ svg_bounds(d, m) };
   CHECK(one.x == 10);
   CHECK(one.w == 10);
 
   // The circle's centre is inside the rect and its radius reaches past it; the
   // bounds cover the whole circle.
   push_circle(d, 0, s, { .x = 15, .y = 15 }, 40, NONE);
-  scav_rect const two{ svg_bounds(d) };
+  scav_rect const two{ svg_bounds(d, m) };
   CHECK(two.x == -25);
   CHECK(two.y == -25);
   CHECK(two.w == 80);
+}
+
+TEST_CASE(
+    "svg: bounds and the viewBox cover a text's advance and its size above the baseline") {
+  Metrics const m{ bundled() };
+  DrawList d;
+  push_rect(d,
+            0,
+            drawlist_style(d, shape(0x000000FFU, 0)),
+            { .x = 0, .y = 0, .w = 100, .h = 100 },
+            NONE);
+  push_text(d, 0, drawlist_style(d, glyphs(160)), { .x = 50, .y = 40 }, "Idle", NONE);
+  scav_extent ext{};
+  REQUIRE(measure_text(m, reinterpret_cast<scav_byte const *>("Idle"), 4, 160, ext) ==
+          MeasureStatus::Ok);
+  REQUIRE((50 + ext.w) > 100);  // the text runs past the rect
+
+  scav_rect const b{ svg_bounds(d, m) };
+  CHECK(b.x == 0);
+  CHECK(b.y == -120);
+  CHECK(b.w == (50 + ext.w));
+  CHECK(b.h == 220);
+
+  Written const w{ write(d) };
+  REQUIRE(w.status == SvgStatus::Ok);
+  std::string want{ "viewBox=\"0 -120 " };
+  want += std::to_string(50 + ext.w);
+  want += " 220\"";
+  CHECK(has(w.doc, want));
 }
 
 TEST_CASE("svg: each kind lands as the element a viewer expects") {
@@ -639,8 +669,16 @@ TEST_CASE("svg: the C surface queries then writes, and refuses nulls") {
         SCAV_E_INVALID_ARG);
 
   scav_rect bounds{};
-  REQUIRE(scav_svg_bounds(list, &bounds, RECT_SIZE) == SCAV_OK);
-  CHECK(bounds.w == 0);  // one text primitive is one point
+  REQUIRE(scav_svg_bounds(list, metrics, &bounds, RECT_SIZE) == SCAV_OK);
+  scav_extent idle{};
+  REQUIRE(measure_text(metrics->metrics,
+                       reinterpret_cast<scav_byte const *>("Idle"),
+                       4,
+                       160,
+                       idle) == MeasureStatus::Ok);
+  CHECK(bounds.w == idle.w);  // a text spans its advance
+  CHECK(bounds.y == -160);    // and its size above the baseline
+  CHECK(bounds.h == 160);
 
   CHECK(scav_svg_write(nullptr,
                        metrics,
@@ -664,7 +702,8 @@ TEST_CASE("svg: the C surface queries then writes, and refuses nulls") {
                        nullptr,
                        count,
                        &again) == SCAV_E_INVALID_ARG);
-  CHECK(scav_svg_bounds(nullptr, &bounds, RECT_SIZE) == SCAV_E_INVALID_ARG);
+  CHECK(scav_svg_bounds(nullptr, metrics, &bounds, RECT_SIZE) == SCAV_E_INVALID_ARG);
+  CHECK(scav_svg_bounds(list, nullptr, &bounds, RECT_SIZE) == SCAV_E_INVALID_ARG);
 
   // A wrong struct size is `SCAV_E_ABI`, checked before any null argument.
   uint32_t const unmoved{ again };
@@ -686,8 +725,8 @@ TEST_CASE("svg: the C surface queries then writes, and refuses nulls") {
                          nullptr,
                          0,
                          nullptr) == SCAV_E_ABI);
-    CHECK(scav_svg_bounds(list, &untouched, bad_rect) == SCAV_E_ABI);
-    CHECK(scav_svg_bounds(nullptr, nullptr, bad_rect) == SCAV_E_ABI);
+    CHECK(scav_svg_bounds(list, metrics, &untouched, bad_rect) == SCAV_E_ABI);
+    CHECK(scav_svg_bounds(nullptr, nullptr, nullptr, bad_rect) == SCAV_E_ABI);
     CHECK(untouched.x == 0x5CA5);  // refused before anything was written
   }
   CHECK(again == unmoved);  // and no refusal moved the byte count

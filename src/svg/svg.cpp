@@ -154,29 +154,36 @@ void put_style(std::string &out, scav_style const &s, bool stroke_only) {
 
 }  // namespace
 
-scav_rect svg_bounds(DrawList const &d) {
+scav_rect svg_bounds(DrawList const &d, Metrics const &m) {
   bool seen{ false };
   int32_t x0{ 0 };
   int32_t y0{ 0 };
   int32_t x1{ 0 };
   int32_t y1{ 0 };
+  auto const take = [&](int32_t lx, int32_t ly, int32_t hx, int32_t hy) {
+    x0 = seen ? imin(x0, lx) : lx;
+    y0 = seen ? imin(y0, ly) : ly;
+    x1 = seen ? imax(x1, hx) : hx;
+    y1 = seen ? imax(y1, hy) : hy;
+    seen = true;
+  };
   for (scav_prim const &p : d.prims) {
+    int32_t const reach{ (p.kind == SCAV_PRIM_CIRCLE) ? imax(0, p.a) : 0 };
     for (uint32_t i = 0; i < p.points.len; ++i) {
       scav_point const pt{ d.points[p.points.off + i] };
-      int32_t const reach{ (p.kind == SCAV_PRIM_CIRCLE) ? imax(0, p.a) : 0 };
-      if (!seen) {
-        x0 = pt.x - reach;
-        y0 = pt.y - reach;
-        x1 = pt.x + reach;
-        y1 = pt.y + reach;
-        seen = true;
-        continue;
-      }
-      x0 = imin(x0, pt.x - reach);
-      y0 = imin(y0, pt.y - reach);
-      x1 = imax(x1, pt.x + reach);
-      y1 = imax(y1, pt.y + reach);
+      take(pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach);
     }
+    if ((p.kind != SCAV_PRIM_TEXT) || (p.points.len == 0)) { continue; }
+    scav_extent ext{};
+    if (measure_text(m,
+                     d.text.bytes.data() + p.payload.off,
+                     p.payload.len,
+                     d.styles[p.style].font_size_grid,
+                     ext) != MeasureStatus::Ok) {
+      continue;
+    }
+    scav_point const at{ d.points[p.points.off] };  // left end of the baseline
+    take(at.x, at.y - ext.h, at.x + ext.w, at.y);
   }
   if (!seen) { return {}; }
   return { .x = x0, .y = y0, .w = x1 - x0, .h = y1 - y0 };
@@ -232,7 +239,7 @@ SvgStatus svg_write(DrawList const &d,
   }
   bad = INVALID;
 
-  scav_rect const tight{ svg_bounds(d) };
+  scav_rect const tight{ svg_bounds(d, m) };
   int32_t const margin{ imax(0, o.margin) };
   Wide const both_margins{ Wide{ 2 } * margin };
   Wide const view_w{ static_cast<Wide>(tight.w) + both_margins };

@@ -23,7 +23,7 @@ import scavtest  # noqa: E402
 
 BREW = Path("test_data/charts/brew.scav")
 VAC = Path("test_data/charts/vac.scav")
-PRINTER = Path("test_data/charts/printer.scav")
+TCP = Path("test_data/charts/tcp.scav")
 ESTOP = Path("test_data/charts/estop.scav")
 DATA = re.compile(r'<script type="application/json" id="data">(.*?)</script>', re.S)
 
@@ -125,11 +125,14 @@ class TestPage(Context, unittest.TestCase):
         idle = named(chart["states"], "On:aux/Idle")
         self.assertEqual(("test_data/charts/vac.scav", 29), (idle["file"], idle["line"]))
 
+    @scavtest.full_only
     def test_a_drawing_the_search_would_improve_from_its_pins_still_replays(self) -> None:
-        # Under the fast search, printer's pins searched again find a cheaper drawing.
-        _, data = self.page("printer.html", PRINTER)
-        geom = self.dump(PRINTER)["geometry"]
+        # Under the fast search, tcp's pins searched again find another drawing.
+        _, data = self.page("tcp.html", TCP)
+        geom = self.dump(TCP)["geometry"]
         self.assertEqual(f"{geom['coordinate_hash']:08x}", data["charts"][0]["coordinate"])
+        again = self.dump(*geom["rests_on"].split(), TCP)["geometry"]
+        self.assertNotEqual(geom["coordinate_hash"], again["coordinate_hash"])
 
     def test_layout_flags_pass_through(self) -> None:
         _, data = self.page("brew-notext.html", BREW, "--", "--no-text")

@@ -7,6 +7,8 @@ SCAV_BASELINE=1 provisions PlantUML and elkjs via envy; each skip is reported.
   tools/baseline.py --gauntlet           the element suite instead of the corpus
   tools/baseline.py --puml ~/charts      render real .puml where names match
   tools/baseline.py --out DIR            somewhere other than out/baseline
+
+Each engine's wall and CPU seconds per chart go to timings.json in the output directory.
 """
 
 import argparse
@@ -17,7 +19,13 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORPUS = REPO_ROOT / "test_data/charts"
@@ -44,6 +52,14 @@ def run(cmd: list[str], stdin: bytes | None = None) -> tuple[int, bytes, bytes]:
     p = subprocess.run(cmd, input=stdin, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, check=False)
     return p.returncode, p.stdout, p.stderr
+
+
+def child_cpu() -> float | None:
+    """User plus system seconds of every finished child process; None on Windows."""
+    if resource is None:
+        return None
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def envy_product(name: str) -> Path | None:
@@ -422,6 +438,9 @@ def main() -> int:
     node = envy_product("node")
     elk_bundle = envy_product("elk_bundle")
 
+    timings_path = args.out / "timings.json"
+    timings = (json.loads(timings_path.read_text(encoding="utf-8"))
+               if timings_path.is_file() else {})
     rows: list[str] = []
     skipped: list[tuple[str, str, str]] = []
     notes: list[tuple[str, str, str]] = []
@@ -449,8 +468,14 @@ def main() -> int:
                 ("elkjs", "elkjs", lambda o, m=model: render_elk(
                     node, elk_bundle, m, o, args.out))):
             target = args.out / f"{chart.stem}.{engine}.svg"
+            wall, cpu = time.perf_counter(), child_cpu()
             why = render(target)
+            spent = timings.setdefault(chart.stem, {})
+            spent.pop(engine, None)
             if why is None:
+                after = child_cpu()
+                spent[engine] = {"wall": round(time.perf_counter() - wall, 3),
+                                 "cpu": None if cpu is None else round(after - cpu, 3)}
                 drawn.append(engine)
                 cells.append(f'<td><div class="name">{label}</div>'
                              f'<img src="{target.name}"></td>')
@@ -461,6 +486,8 @@ def main() -> int:
         rows.append(f"<tr><th>{chart.name}</th>{''.join(cells)}</tr>")
         print(f"{chart.name}: {' '.join(drawn) if drawn else '(nothing rendered)'}")
 
+    timings_path.write_text(json.dumps(timings, indent=1, sort_keys=True) + "\n",
+                            encoding="utf-8")
     index = args.out / "index.html"
     index.write_text(
         "<!doctype html><meta charset=utf-8><title>scav baseline</title>"

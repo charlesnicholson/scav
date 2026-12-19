@@ -1,0 +1,38 @@
+// A steam autoclave: a program composite with every step able to fail into one
+// state, and an abort taken from inside it and from outside it.
+chart autoclave "steam autoclave" {
+  state Idle "The chamber is shut and cool, waiting for a load to start.",
+  state Program "Runs one sterilizing cycle, from the tag check to the seal test." {
+    state CheckLoadTag "Read the tag on the load.",
+    state StartHeating,
+    state Failed "A step went wrong; hold and report.",
+    state Pressurizing "Fill the chamber with steam to working pressure.",
+    state HoldBeforeVent "Hold the load at temperature and pressure for the set time.",
+    state Exhausting "Open the exhaust valve and let the steam out slowly\nuntil the chamber is back near room pressure and cooled.",
+    state TestIndicator "Check the indicator strip to see that it changed colour.",
+    state SealChamber,
+    state Complete "The cycle is done.",
+
+    trans * -> CheckLoadTag,
+    trans CheckLoadTag -> StartHeating "TAG_READ_OK",
+    trans CheckLoadTag -> Failed "STRAY_READING",
+    trans StartHeating -> Pressurizing "HEATING_STARTED",
+    trans StartHeating -> Failed "HEATING_START_FAILED, STRAY_READING",
+    trans Pressurizing -> HoldBeforeVent "PRESSURE_REACHED",
+    trans Pressurizing -> Failed "PRESSURE_SLUMP",
+    trans HoldBeforeVent -> Exhausting "TIMER",
+    trans Exhausting -> TestIndicator "EXHAUST_COMPLETE",
+    trans TestIndicator -> SealChamber "STRIP_DARKENED",
+    trans TestIndicator -> Failed "STRIP_UNCHANGED, STRAY_READING",
+    trans SealChamber -> Complete "SEAL_HELD",
+    trans SealChamber -> Failed "SEAL_LEAK_SEEN, STRAY_READING",
+  },
+  state DumpPressure "Open every vent and dump the steam out at once.",
+
+  trans * -> Idle,
+  trans Idle -> Program "START",
+  trans Idle -> DumpPressure "ABORT",
+  trans Program -> Idle "PROGRAM_DONE, PROGRAM_STUCK",
+  trans Program -> DumpPressure "ABORT",
+  trans DumpPressure -> Idle "VENTED_OUT",
+}

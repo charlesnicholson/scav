@@ -1,0 +1,18 @@
+// A stamping press: an off state and one composite, with a self-loop on the
+// stroke state inside it.
+chart press "stamping press" {
+  state Disarmed,
+  state Running {
+    state WaitBlank,
+    state Stroking,
+
+    trans * -> WaitBlank,
+    trans WaitBlank -> Stroking "feed",
+    trans Stroking -> Stroking "stroke_up",
+    trans Stroking -> WaitBlank "batch_done",
+  },
+
+  trans * -> Disarmed,
+  trans Disarmed -> Running "unlock",
+  trans Running -> Disarmed "lockout",
+}

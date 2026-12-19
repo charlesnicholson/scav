@@ -1,0 +1,38 @@
+// A jacquard loom threading sequence: a seven-step chain inside one composite,
+// two self-loops, and three parallel transitions into it from one state.
+chart loom "jacquard loom" {
+  state NotThreaded,
+  state Threading {
+    @hsm:no_handler,
+    state WaitingShedEmpty,
+    state ThreadingDesign,
+    state TensioningWarp,
+    state AfterDesignDwell,
+    state ThreadingSpareWarpYarns,
+    state ThreadingReserveWeftYarns,
+    state DressingBeam,
+
+    trans * -> WaitingShedEmpty,
+    trans WaitingShedEmpty -> ThreadingDesign { @hsm:name = "shed_slack_gone" },
+    trans ThreadingDesign -> TensioningWarp { @hsm:name = "design_drawn" },
+    trans ThreadingDesign -> ThreadingDesign "timer",
+    trans TensioningWarp -> AfterDesignDwell { @hsm:name = "tension_set" },
+    trans TensioningWarp -> TensioningWarp "timer",
+    trans AfterDesignDwell -> ThreadingSpareWarpYarns { @hsm:name = "pause_complete" },
+    trans ThreadingSpareWarpYarns -> ThreadingReserveWeftYarns {
+      @hsm:name = "spare_warp_threaded",
+    },
+    trans ThreadingReserveWeftYarns -> DressingBeam {
+      @hsm:name = "reserve_weft_threaded",
+    },
+    trans DressingBeam -> Weaving { @hsm:name = "beam_dressing_ended" },
+  },
+  state Weaving,
+
+  trans * -> NotThreaded,
+  trans NotThreaded -> Weaving { @hsm:name = "no_cut" },
+  trans NotThreaded -> Threading "cut",
+  trans Weaving -> Threading "cut",
+  trans NotThreaded -> Threading { @hsm:name = "design_altered" },
+  trans NotThreaded -> Threading { @hsm:name = "edition_altered" },
+}
