@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-call bin\envy.bat sync || exit /b 1
+call bin\envy.bat install || exit /b 1
 
 for /f "usebackq delims=" %%P in (`bin\envy.bat product python3`) do set "SCAV_PYTHON=%%P"
 if not defined SCAV_PYTHON (
