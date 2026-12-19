@@ -90,19 +90,25 @@ class TestSandbox(unittest.TestCase):
             self.assertIn(f"/{marker}", ignored.splitlines())
 
     def test_the_tracked_launchers_are_all_one_schema(self) -> None:
-        """The tracked envy launchers for every platform share one schema.
-        Regenerate with `./bin/envy deploy --platform all`."""
-        schemas: dict[str, set[str]] = {}
+        """The tracked envy launchers for every platform share one schema: the
+        posix scripts one, and the Windows .exe shims, which envy stamps with a
+        version of their own, another. Regenerate with
+        `./bin/envy install --sync-only`."""
+        schemas: dict[str, dict[str, set[str]]] = {"script": {}, "shim": {}}
         for script in sorted((self.cfg.repo_root / "bin").iterdir()):
             if not script.is_file():
                 continue
+            kind = "shim" if script.suffix == ".exe" else "script"
             for line in script.read_text(encoding="utf-8",
                                          errors="replace").splitlines()[:4]:
                 if "envy-managed schema" in line:
-                    schemas.setdefault(line.split('"')[1], set()).add(script.name)
+                    schemas[kind].setdefault(line.split('"')[1],
+                                             set()).add(script.name)
                     break
-        self.assertTrue(schemas, "no envy-managed launchers found under bin/")
-        self.assertEqual(1, len(schemas), f"mixed launcher schemas: {schemas}")
+        for kind, found in schemas.items():
+            with self.subTest(kind=kind):
+                self.assertTrue(found, f"no envy-managed {kind}s found under bin/")
+                self.assertEqual(1, len(found), f"mixed {kind} schemas: {found}")
 
     def test_a_new_conductor_workspace_shares_the_cache(self) -> None:
         """Conductor's setup runs `envy cache --shared`; no .worktreeinclude exists."""

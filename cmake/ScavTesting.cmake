@@ -26,7 +26,7 @@ function(scav_testing_init)
 
   if(NOT SCAV_DOCTEST_INCLUDE_DIR)
     message(FATAL_ERROR
-      "doctest.h not found. Either run `./bin/envy sync` and configure through "
+      "doctest.h not found. Either run `./bin/envy install` and configure through "
       "build.sh (which passes -DSCAV_DOCTEST_DIR from `envy product "
       "doctest_cpp_dir`), point -DSCAV_DOCTEST_DIR at your own copy, or "
       "configure with -DSCAV_BUILD_TESTS=OFF.")
