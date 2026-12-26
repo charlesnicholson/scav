@@ -1,0 +1,15 @@
+// A deep history state whose only transition enters its composite from outside, beside
+// a chain and a composite: it sits against the face of the frame the route crosses.
+chart history "a deep history entered from outside its composite" {
+  state Box {
+    state First,
+    state Second,
+    state Inner { state Deep, state Deeper, trans Deep -> Deeper },
+    state Resume deephistory,
+    trans First -> Second,
+  },
+  state Outside,
+
+  trans Box -> Outside "leave",
+  trans Outside -> Box/Resume "back",
+}

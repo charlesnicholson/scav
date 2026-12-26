@@ -1,0 +1,29 @@
+// A truck weighbridge: a composite with a nested composite inside, and two sibling
+// states the outer composite moves to, one of them by a three-trigger transition.
+chart weighbridge "truck weighbridge" {
+  state Running {
+    @hsm:no_handler,
+    state Detecting { @hsm:no_handler },
+    state OnDeck {
+      state Idle { @hsm:no_handler },
+      state RecalibratingDeck,
+      state TaringPlatform,
+
+      trans * -> Idle,
+      trans Idle -> RecalibratingDeck "TRUCK_TARE_ORDERED",
+      trans RecalibratingDeck -> TaringPlatform "DECK_RECALIBRATED",
+      trans TaringPlatform -> Idle "TRUCK_TARE_DONE",
+    },
+
+    trans * -> Detecting,
+    trans Detecting -> OnDeck "TRUCK_ON_DECK",
+    trans OnDeck -> Detecting "TRUCK_OFF_DECK",
+  },
+  state Rezeroing,
+  state Uncalibrated,
+
+  trans * -> Running,
+  trans Running -> Rezeroing "BEAM_SLIP, SENSOR_ERROR, REZERO_ORDERED",
+  trans Rezeroing -> Running "REZERO_COMPLETE",
+  trans Running -> Uncalibrated "NOT_RECOGNISED",
+}

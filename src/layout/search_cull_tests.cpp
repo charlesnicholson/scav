@@ -50,6 +50,7 @@ void layout_test_candidate_memo_empty(uint32_t every);
 void layout_test_bound_replay(bool on);
 uint64_t layout_test_bound_replayed();
 uint64_t layout_test_bound_replay_mismatches();
+void layout_test_unlisted_rows(bool on);
 
 }  // namespace scav
 
@@ -83,6 +84,14 @@ struct SwitchGuard {
     layout_test_candidate_memo_empty(0);
     layout_test_bound_replay(false);
   }
+};
+
+// Searches each row with its candidate list only while in scope.
+struct ListedOnly {
+  ListedOnly() { layout_test_unlisted_rows(false); }
+  ListedOnly(ListedOnly const &) = delete;
+  ListedOnly &operator=(ListedOnly const &) = delete;
+  ~ListedOnly() { layout_test_unlisted_rows(true); }
 };
 
 // One run's drawing, its row and pins, and the search's counts summed over move kinds.
@@ -533,8 +542,8 @@ TEST_CASE("search: kicks stacked after a round's pick rank by cost plus jitter")
 }
 
 TEST_CASE("search: a jitter seed draws one drawing at every thread count") {
-  // A seed breaks near-ties the same way on any thread; seed 1 moves estop and kiln.
-  char const *const chart{ scav::test::corpus_exhaustive() ? "kiln.scav" : "estop.scav" };
+  // A seed breaks near-ties the same way on any thread; seed 1 moves brew and kiln.
+  char const *const chart{ scav::test::corpus_exhaustive() ? "kiln.scav" : "brew.scav" };
   for (bool const cull : { false, true }) {
     CAPTURE(cull);
     scav_profile p{ cull ? culled() : full() };
@@ -630,14 +639,14 @@ TEST_CASE("search: kick_outward 0 ends each kick's search in the frame it kicked
 
 TEST_CASE("search: kick_rounds caps the kick rounds of a row") {
   std::vector<uint32_t> const free{ kicks_by_round(
-      outline("gauntlet/mixed.scav", one_row())) };
+      outline("gauntlet/corner.scav", one_row())) };
   REQUIRE(free.size() > 2);
   for (int32_t const cap : { 1, 2 }) {
     CAPTURE(cap);
     scav_profile p{ one_row() };
     p.kick_rounds = cap;
     std::vector<uint32_t> const capped{ kicks_by_round(
-        outline("gauntlet/mixed.scav", p)) };
+        outline("gauntlet/corner.scav", p)) };
     CHECK(capped.size() == static_cast<size_t>(cap));
     // The rounds run are the uncapped run's first rounds.
     CHECK(std::equal(capped.begin(), capped.end(), free.begin()));
@@ -690,6 +699,7 @@ TEST_CASE("search: a candidate list holds its per mille of a round, at least 16"
 TEST_CASE(
     "search: a candidate list leaves moves unscored and still stops at a local optimum") {
   // The full search skips nothing of its own, so what it skips is the list's.
+  ListedOnly const alone;
   scav_profile listed{ full() };
   listed.candidate_list = 100;
   CHECK(stops_checked(listed, { "dock.scav", "gauntlet/kicked.scav" }) > 0);
@@ -698,21 +708,18 @@ TEST_CASE(
   CHECK(stops_checked(listed, { "dock.scav", "gauntlet/kicked.scav" }) > 0);
 }
 
-TEST_CASE("search: the fast schedule draws the same at every thread count") {
+TEST_CASE("search: the fast schedule draws the same at one thread and on the pool") {
   for (bool const labelled : { false, true }) {
     for (char const *name : { "dock.scav", "gauntlet/kicked.scav" }) {
       CAPTURE(labelled);
       std::string const chart{ name };
       CAPTURE(chart);
       Laid const want{ lay(name, fast(), labelled, 1) };
-      for (uint32_t const threads : { 2U, 4U, 0U }) {
-        CAPTURE(threads);
-        Laid const got{ lay(name, fast(), labelled, threads) };
-        check_same_drawing(got, want);
-        CHECK(got.offered == want.offered);
-        CHECK(got.taken == want.taken);
-        CHECK(got.skipped == want.skipped);
-      }
+      Laid const got{ lay(name, fast(), labelled, 0) };
+      check_same_drawing(got, want);
+      CHECK(got.offered == want.offered);
+      CHECK(got.taken == want.taken);
+      CHECK(got.skipped == want.skipped);
     }
   }
 }

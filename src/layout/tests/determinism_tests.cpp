@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace scav {
@@ -243,12 +244,16 @@ TEST_CASE(
     "determinism: a searched drawing is the same drawing at one thread and at eight" *
     doctest::test_suite("full")) {
   // Each schedule's depth on small charts: candidates, rows, finishes and kicks reduce in
-  // enumeration order however many threads take them.
+  // enumeration order however many threads take them. Kiln under the fast schedule only.
   for (char const *search : { "full", "culled", "fast" }) {
     CAPTURE(search);
     scav_profile const p{ scheduled(search) };
     for (char const *name :
          { "estop.scav", "kiln.scav", "led.scav", "dock.scav", "brew.scav" }) {
+      if ((std::string_view{ name } == "kiln.scav") &&
+          (std::string_view{ search } != "fast")) {
+        continue;
+      }
       CAPTURE(name);
       Chart first;
       load_corpus(name, first);

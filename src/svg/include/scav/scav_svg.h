@@ -42,9 +42,10 @@ SvgStatus svg_write(DrawList const &d,
                     std::string &out,
                     uint32_t &bad);
 
-// Tight bounding box of every primitive's points, circles grown by their radius, in
-// grid units; empty for an empty list. Excludes stroke width.
-scav_rect svg_bounds(DrawList const &d);
+// Tight bounding box of every primitive's points, circles grown by their radius and texts
+// by their advance and size above the baseline, in grid units; empty for an empty list.
+// Excludes stroke width. `d` must be valid.
+scav_rect svg_bounds(DrawList const &d, Metrics const &m);
 
 // The class attribute value for a primitive's origin, e.g. `scav-state scav-id-1234`;
 // empty when it has no origin.

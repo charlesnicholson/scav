@@ -98,14 +98,18 @@ typedef struct {
   int32_t w_adjacency;
   int32_t w_label;
   int32_t w_label_near;
-  int32_t w_aspect;
   int32_t w_area;
+  int32_t w_canvas;
   int32_t w_crowding;
   int32_t w_length;
   int32_t w_transit_bends;
   int32_t w_whitespace;
   int32_t w_backward_starts;
   int32_t w_leaf_aspect;
+  int32_t w_inside_len;
+  int32_t w_jogs;
+  int32_t w_start_offset;
+  int32_t w_bar_caps;
 
   int32_t portfolio_k;                 /* bounded moves scored; [0, 2^20] */
   int32_t portfolio_m;                 /* chart-global phase-2 tuples; [1, 16] */
@@ -120,6 +124,7 @@ typedef struct {
   int32_t sweep_count;                 /* [0, 1024] */
   int32_t spacing_inflation_cap;       /* [0, 1024] */
   int32_t spacing_inflation_increment; /* [0, COORD_MAX/4] */
+  int32_t lane_reclaim;                /* 1 closes lane room routes leave empty; [0, 1] */
 } scav_profile;
 
 /* One row of the portslot geometry column. */

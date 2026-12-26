@@ -1,0 +1,11 @@
+// A start dot into the first state of a chain of three: the dot sits across the ranks
+// from its state rather than in a rank of its own.
+chart across "a start dot across the ranks from its state" {
+  state One,
+  state Two,
+  state Three,
+
+  trans * -> One,
+  trans One -> Two,
+  trans Two -> Three,
+}

@@ -1,0 +1,102 @@
+# Reader verdicts on pairs of whole drawings, as orderings Tier 2 must agree with.
+# Format, states and pins files: tools/pairs.py.
+
+# blind3: 2026-12-13, PR #41's head against the inside_len cost term, real text. The reader
+# tied elevator and mill, so they give no order.
+blind3 bottler text holds blind3/bottler.today beats blind3/bottler.term
+blind3 dock text holds blind3/dock.term beats blind3/dock.today
+blind3 kiln text holds blind3/kiln.term beats blind3/kiln.today
+blind3 toolchanger text holds blind3/toolchanger.term beats blind3/toolchanger.today
+blind3 vac text holds blind3/vac.term beats blind3/vac.today
+
+# blind4: 2026-12-13, PR #41's head under the fast and culled searches, and the culled search
+# with routes priced per frame they run through, real text. tcp tied and mill was not ranked.
+blind4 axis text holds blind4/axis.culled beats blind4/axis.fast
+blind4 bottler text holds blind4/bottler.culled beats blind4/bottler.fast
+blind4 bottler text holds blind4/bottler.culled beats blind4/bottler.frames
+blind4 brew text holds blind4/brew.fast beats blind4/brew.culled
+blind4 dock text holds blind4/dock.culled beats blind4/dock.fast
+blind4 elevator text holds blind4/elevator.culled beats blind4/elevator.fast
+blind4 elevator text holds blind4/elevator.frames beats blind4/elevator.fast
+blind4 kiln text holds blind4/kiln.frames beats blind4/kiln.culled
+blind4 kiln text holds blind4/kiln.frames beats blind4/kiln.fast
+blind4 kiln text holds blind4/kiln.culled beats blind4/kiln.fast
+blind4 ota text holds blind4/ota.fast beats blind4/ota.culled
+blind4 printer text holds blind4/printer.culled beats blind4/printer.fast
+blind4 printer text holds blind4/printer.culled beats blind4/printer.frames
+blind4 toolchanger text holds blind4/toolchanger.frames beats blind4/toolchanger.fast
+blind4 toolchanger text holds blind4/toolchanger.frames beats blind4/toolchanger.culled
+blind4 toolchanger text holds blind4/toolchanger.fast beats blind4/toolchanger.culled
+blind4 vac text holds blind4/vac.frames beats blind4/vac.fast
+blind4 vac text holds blind4/vac.frames beats blind4/vac.culled
+
+# blind5: 2026-12-13, PR #41's head (today) against the fast and culled searches under
+# price-gaps' pricing (gaps, gapsculled), real text. Pairs that repeat an earlier round's
+# drawings are left out. The reader marked bottler and kiln's top two a near tie. mill is left
+# out: the reader ranked it by how alike its three instances of one submachine look. led is
+# close: round 6 tied the same two drawings.
+blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.gaps
+blind5 axis text holds blind5/axis.gapsculled beats blind5/axis.today
+blind5 axis text holds blind5/axis.gaps beats blind5/axis.today
+blind5 bottler text close blind5/bottler.today beats blind5/bottler.gaps
+blind5 bottler text holds blind5/bottler.today beats blind5/bottler.gapsculled
+blind5 bottler text holds blind5/bottler.gaps beats blind5/bottler.gapsculled
+blind5 brew text holds blind5/brew.today beats blind5/brew.gaps
+blind5 brew text holds blind5/brew.today beats blind5/brew.gapsculled
+blind5 elevator text pending blind5/elevator.gaps beats blind5/elevator.today
+blind5 elevator text holds blind5/elevator.gapsculled beats blind5/elevator.today
+blind5 kiln text close blind5/kiln.gapsculled beats blind5/kiln.gaps
+blind5 kiln text holds blind5/kiln.gapsculled beats blind5/kiln.today
+blind5 kiln text holds blind5/kiln.gaps beats blind5/kiln.today
+blind5 led text close blind5/led.today beats blind5/led.gaps
+blind5 ota text holds blind5/ota.today beats blind5/ota.gaps
+blind5 ota text holds blind5/ota.today beats blind5/ota.gapsculled
+blind5 printer text holds blind5/printer.gapsculled beats blind5/printer.today
+blind5 tcp text holds blind5/tcp.today beats blind5/tcp.gaps
+blind5 tcp text pending blind5/tcp.today beats blind5/tcp.gapsculled
+blind5 toolchanger text holds blind5/toolchanger.gaps beats blind5/toolchanger.today
+blind5 toolchanger text pending blind5/toolchanger.gaps beats blind5/toolchanger.gapsculled
+blind5 vac text holds blind5/vac.gapsculled beats blind5/vac.gaps
+
+# blind6: 2026-12-13, PR #41's head (today) against the fast and culled searches under
+# price-fit3's pricing (pf3, pf3culled), real text. Pairs that repeat an earlier round's
+# drawings are left out, and so are mill and tcp, which the reader tied. brew is a close call,
+# and so is dock's pf3 over pf3culled, which round 5 tied.
+blind6 axis text holds blind6/axis.pf3 beats blind6/axis.today
+blind6 bottler text pending blind6/bottler.today beats blind6/bottler.pf3culled
+blind6 bottler text pending blind6/bottler.pf3 beats blind6/bottler.pf3culled
+blind6 brew text close blind6/brew.today beats blind6/brew.pf3
+blind6 dock text close blind6/dock.pf3 beats blind6/dock.pf3culled
+blind6 elevator text holds blind6/elevator.pf3 beats blind6/elevator.pf3culled
+blind6 elevator text pending blind6/elevator.pf3 beats blind6/elevator.today
+blind6 kiln text holds blind6/kiln.pf3culled beats blind6/kiln.today
+blind6 kiln text holds blind6/kiln.pf3culled beats blind6/kiln.pf3
+blind6 ota text holds blind6/ota.today beats blind6/ota.pf3
+blind6 ota text holds blind6/ota.pf3culled beats blind6/ota.pf3
+blind6 printer text holds blind6/printer.pf3culled beats blind6/printer.today
+blind6 printer text holds blind6/printer.pf3culled beats blind6/printer.pf3
+blind6 toolchanger text holds blind6/toolchanger.pf3culled beats blind6/toolchanger.pf3
+blind6 toolchanger text holds blind6/toolchanger.pf3culled beats blind6/toolchanger.today
+blind6 toolchanger text holds blind6/toolchanger.pf3 beats blind6/toolchanger.today
+blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.pf3
+blind6 vac text holds blind6/vac.pf3culled beats blind6/vac.today
+
+# blind7: 2026-12-14, PR #41's head (today) against steady, the lane reclaim after routing
+# and the twin search, real text. conveyor, led and tcp were tied and bakery, dairy, foundry,
+# sawmill and tollgate not judged. dock, loom and weighbridge are close: the reader would take
+# either. Today's pins for eleven charts were drawn without the reclaim and carry --no-reclaim.
+# autoclave and escalator are pending: the pricing still prefers steady's drawing there.
+blind7 autoclave text pending blind7/autoclave.today beats blind7/autoclave.steady
+blind7 bottler text holds blind7/bottler.steady beats blind7/bottler.today
+blind7 crane text holds blind7/crane.steady beats blind7/crane.today
+blind7 dock text close blind7/dock.steady beats blind7/dock.today
+blind7 escalator text pending blind7/escalator.today beats blind7/escalator.steady
+blind7 ferry text holds blind7/ferry.steady beats blind7/ferry.today
+blind7 loom text close blind7/loom.steady beats blind7/loom.today
+blind7 mill text holds blind7/mill.steady beats blind7/mill.today
+blind7 ota text holds blind7/ota.steady beats blind7/ota.today
+blind7 printer text holds blind7/printer.steady beats blind7/printer.today
+blind7 shunter text holds blind7/shunter.today beats blind7/shunter.steady
+blind7 toolchanger text holds blind7/toolchanger.steady beats blind7/toolchanger.today
+blind7 vac text holds blind7/vac.steady beats blind7/vac.today
+blind7 weighbridge text close blind7/weighbridge.steady beats blind7/weighbridge.today

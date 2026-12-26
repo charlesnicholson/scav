@@ -23,6 +23,7 @@
 #include <initializer_list>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace scav {
@@ -35,6 +36,7 @@ void layout_test_candidate_memo(bool on, bool verify);
 uint64_t layout_test_candidate_memo_drawn();
 uint64_t layout_test_candidate_memo_mismatches();
 void layout_test_search_memo(bool on);
+void layout_test_unlisted_rows(bool on);
 
 }  // namespace scav
 
@@ -42,12 +44,7 @@ namespace {
 
 using namespace scav;
 
-// The corpus, in the order the layout golden lists it.
-constexpr std::array<char const *, 14> CORPUS{
-  "axis.scav",    "bottler.scav", "brew.scav",        "dock.scav", "elevator.scav",
-  "estop.scav",   "kiln.scav",    "led.scav",         "mill.scav", "ota.scav",
-  "printer.scav", "tcp.scav",     "toolchanger.scav", "vac.scav"
-};
+using scav::test::CORPUS;
 
 Metrics bundled() {
   Metrics m;
@@ -155,8 +152,12 @@ TEST_CASE(
     Restore() = default;
     Restore(Restore const &) = delete;
     Restore &operator=(Restore const &) = delete;
-    ~Restore() { layout_test_label_bound(true, false); }
+    ~Restore() {
+      layout_test_label_bound(true, false);
+      layout_test_unlisted_rows(true);
+    }
   } const restore;
+  layout_test_unlisted_rows(false);  // each row searched with its candidate list alone
   Metrics const m{ bundled() };
   for (char const *name :
        { "brew.scav", "dock.scav", "ota.scav", "vac.scav", "tcp.scav" }) {
@@ -400,8 +401,8 @@ TEST_CASE("drawlist corpus: the cost terms on the rendered scale") {
                                 t.adjacency,
                                 t.label,
                                 t.label_near,
-                                t.aspect,
                                 t.area,
+                                t.canvas,
                                 t.length,
                                 t.transit_bends,
                                 t.whitespace,
@@ -458,6 +459,54 @@ TEST_CASE("drawlist gauntlet: what crowd's tighter packing costs its labels") {
   };
   CHECK(t.label == 0);
   CHECK(t.label_near == 0);
+}
+
+TEST_CASE("drawlist gauntlet: a history held at a corner sits level with its entry") {
+  // Under real text, restored's `Resume` sits level with `Away` and "mains back" runs
+  // straight from `Away` into it.
+  Metrics const m{ bundled() };
+  for (scav_profile const &p : { readable(), compact() }) {
+    CAPTURE(p.profile_id);
+    Run const r{ run_pipeline("gauntlet/restored.scav", m, p, false) };
+    Chart const &c{ r.chart };
+    auto const named = [&c](std::string_view name) {
+      for (uint32_t st = 0; st < c.states.size(); ++st) {
+        if (chart_string(c, c.states[st].name) == name) { return st; }
+      }
+      return INVALID;
+    };
+    uint32_t const resume{ named("Resume") };
+    uint32_t const away{ named("Away") };
+    uint32_t back{ INVALID };
+    for (uint32_t t = 0; t < c.transitions.size(); ++t) {
+      if ((c.transitions[t].src.v == away) && (c.transitions[t].dst.v == resume)) {
+        back = t;
+      }
+    }
+    REQUIRE(back != INVALID);
+    PodVector<scav_rect> const states{ rows<scav_rect>(c, "scav.geom.state") };
+    PodVector<scav_span> const routes{ rows<scav_span>(c, "scav.geom.route") };
+    PodVector<scav_point> const points{ rows<scav_point>(c, "scav.geom.point") };
+    scav_span const route{ routes[back] };
+    REQUIRE(route.len >= 2);
+    scav_point const *const pt{ points.data() + route.off };
+    uint32_t turns{ 0 };
+    for (uint32_t k = 1; (k + 1) < route.len; ++k) {
+      bool const flat_in{ pt[k - 1].y == pt[k].y };
+      bool const flat_out{ pt[k].y == pt[k + 1].y };
+      turns += (flat_in != flat_out) ? 1U : 0U;
+    }
+    CHECK(turns == 0);
+    // Across the route's last leg, `Resume`'s centre lies within `Away`'s span.
+    scav_rect const a{ states[resume] };
+    scav_rect const b{ states[away] };
+    bool const flat{ pt[route.len - 2].y == pt[route.len - 1].y };
+    int32_t const centre{ flat ? (a.y + (a.h / 2)) : (a.x + (a.w / 2)) };
+    int32_t const lo{ flat ? b.y : b.x };
+    int32_t const hi{ flat ? (b.y + b.h) : (b.x + b.w) };
+    CHECK(centre >= lo);
+    CHECK(centre <= hi);
+  }
 }
 
 TEST_CASE("drawlist corpus: the strips the labels landed on, and what fell back") {
@@ -532,7 +581,7 @@ TEST_CASE("drawlist corpus: the strips the labels landed on, and what fell back"
           ", within the leader: ",
           anchored);
   CHECK(anchored == boxes);
-  if (!scav::test::corpus_skipped("mill.scav")) { CHECK(boxes == 267); }
+  if (!scav::test::corpus_skipped("mill.scav")) { CHECK(boxes == 697); }
   CHECK(fell == 0);
 }
 

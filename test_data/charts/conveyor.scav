@@ -1,0 +1,19 @@
+// A belt conveyor drive: four flat states, nine transitions among them, and
+// parallel transitions between the same two states.
+chart conveyor "belt conveyor drive" {
+  state Idle,
+  state Starting,
+  state Running,
+  state Stopping,
+
+  trans * -> Idle,
+  trans Idle -> Starting "BELT_TENSION_PROVEN",
+  trans Starting -> Running "DRIVE_COUPLED",
+  trans Starting -> Idle "TIMEOUT",
+  trans Running -> Stopping "HALT_ORDERED",
+  trans Running -> Starting "TIMEOUT",
+  trans Running -> Idle "JAM_DETECTED",
+  trans Running -> Idle "GUARD_LIFTED",
+  trans Stopping -> Idle "BRAKE_APPLIED",
+  trans Stopping -> Idle "TIMEOUT",
+}

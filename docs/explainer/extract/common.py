@@ -47,7 +47,7 @@ class Scav:
         out = self.run(["dump", "--json", "--layout", *flags, "--trace", "--trace-search",
                         chart_path(name)])
         end = out.index("\n]\n") + 3
-        rounds, outline, cur, last_i = [], [], None, None
+        rounds, outline, cur, last_i, aside = [], [], None, None, False
         for line in out[:end].splitlines():
             if any(f'"kind":"{k}"' in line for k in OUTLINE):
                 e = json.loads(line.strip().rstrip(","))
@@ -62,11 +62,14 @@ class Scav:
                 rounds.append(cur)
             last_i = e["i"]
             if e["kind"] == "candidate_scored":
+                aside = e["verdict"] == "deferred"  # scored for the trace alone; not the round's
+                if aside:
+                    continue
                 e.pop("kind")
                 if e.get("row") == 0xFFFFFFFF:
                     e.pop("row")
                 cur["cands"].append(e)
-            else:
+            elif not aside:
                 cur["cands"][-1]["share"] = e["share"]
         return rounds, outline, json.loads(out[end:])
 

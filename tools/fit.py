@@ -17,9 +17,9 @@ import audit  # noqa: E402
 import candidates  # noqa: E402
 
 TERMS = ("bends", "corridor", "crossings", "excess_len", "adjacency",
-         "label", "label_near", "aspect", "area")
+         "label", "label_near", "area", "canvas")
 # Parallel to TERMS: the em power each term is divided by before weighting.
-EM_POWER = (0, 1, 0, 1, 0, 0, 1, 1, 2)
+EM_POWER = (0, 1, 0, 1, 0, 0, 1, 2, 2)
 WEIGHT_MAX = 1024
 
 

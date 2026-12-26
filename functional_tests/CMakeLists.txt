@@ -37,20 +37,35 @@ endfunction()
 
 # Every corpus chart.
 set(scav_corpus_charts
+  "${PROJECT_SOURCE_DIR}/test_data/charts/autoclave.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/axis.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/bakery.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/bottler.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/brew.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/conveyor.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/crane.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/dairy.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/dock.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/elevator.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/escalator.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/estop.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/ferry.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/foundry.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/fountain.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/kiln.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/led.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/loom.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/mill.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/ota.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/press.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/printer.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/sawmill.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/shunter.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/tcp.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/tollgate.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/toolchanger.scav"
   "${PROJECT_SOURCE_DIR}/test_data/charts/vac.scav"
+  "${PROJECT_SOURCE_DIR}/test_data/charts/weighbridge.scav"
 )
 
 # install_consumer depends on every library and test executable.
@@ -201,6 +216,29 @@ scav_add_functional_test(audit
 # tools/annotate.py's page and report on corpus charts.
 scav_add_functional_test(annotate
   DEPENDS "${PROJECT_SOURCE_DIR}/tools/annotate.py"
+          ${scav_corpus_charts}
+          "$<TARGET_FILE:scav>"
+  TARGETS scav
+)
+# tools/ratchet.py's review checks on the corpus, and the tool on tiny inputs.
+file(GLOB_RECURSE scav_review_pins CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/test_data/review/pairs/*.pins"
+)
+scav_add_functional_test(ratchet
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/ratchet.py"
+          "${PROJECT_SOURCE_DIR}/tools/annotate.py"
+          "${PROJECT_SOURCE_DIR}/tools/pairs.py"
+          "${PROJECT_SOURCE_DIR}/test_data/review/checks.txt"
+          ${scav_review_pins}
+          ${scav_corpus_charts}
+          "$<TARGET_FILE:scav>"
+  TARGETS scav
+)
+# tools/pairs.py's blind verdicts on their pinned drawings, and the tool on tiny inputs.
+scav_add_functional_test(pairs
+  DEPENDS "${PROJECT_SOURCE_DIR}/tools/pairs.py"
+          "${PROJECT_SOURCE_DIR}/test_data/review/pairs.txt"
+          ${scav_review_pins}
           ${scav_corpus_charts}
           "$<TARGET_FILE:scav>"
   TARGETS scav

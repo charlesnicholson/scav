@@ -41,7 +41,9 @@ change, rebuild it and reread the prose against it: the sections quote costs, pi
 and round counts from it. Every chart is laid out under the default `fast` schedule
 unless its field says otherwise (`nosearch`, `culled`). `extract/search.py` narrates
 brew's shipped search from the default run's trace: the start row, the Level 1 moves,
-and each kick round with every kick's warm start. Where one kick wins alone, its moves
+and each kick round with every kick's warm start. `fast` searches its row twice, with
+candidate lists and without, and the trace holds both; the narration follows the one that
+shipped. Where one kick wins alone, its moves
 become steps too: the trace marks no search's start, so they are the shipped pins less
 the kick's warm-start pins, matched to the trace's rounds. Each such step is marked `verified` when laying out its pins again
 reproduces the cost the trace scored; a `false` means the narration needs reading

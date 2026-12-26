@@ -107,6 +107,59 @@ Wide length_of(scav_point a, scav_point b) {
   return static_cast<Wide>(isqrt(static_cast<uint64_t>((dx * dx) + (dy * dy))));
 }
 
+// True where `route` draws nothing: fewer than two points, or every point on its first.
+bool undrawn(Routes const &r, scav_span route) {
+  for (uint32_t k = 1; k < route.len; ++k) {
+    if (!same(r.points[route.off + k], r.points[route.off])) { return false; }
+  }
+  return true;
+}
+
+// The borders transition `tr`'s route crosses: one fewer than its segments.
+Wide borders_of(SplitGraph const &g, uint32_t tr) {
+  return (tr < g.trans_segments.size())
+             ? imax(Wide{ g.trans_segments[tr].len } - 1, Wide{ 0 })
+             : Wide{ 0 };
+}
+
+// The length of segment `a`-`b` inside `r`, borders included, by Liang-Barsky clipping.
+Wide length_within(scav_point a, scav_point b, scav_rect const &r) {
+  Wide const dx{ Wide{ b.x } - a.x };
+  Wide const dy{ Wide{ b.y } - a.y };
+  std::array<Wide, 4> const step{ -dx, dx, -dy, dy };
+  std::array<Wide, 4> const room{ Wide{ a.x } - r.x,
+                                  (Wide{ r.x } + r.w) - a.x,
+                                  Wide{ a.y } - r.y,
+                                  (Wide{ r.y } + r.h) - a.y };
+  // The kept span of the segment's parameter, lo_n / lo_d to hi_n / hi_d.
+  Wide lo_n{ 0 };
+  Wide lo_d{ 1 };
+  Wide hi_n{ 1 };
+  Wide hi_d{ 1 };
+  for (uint32_t k = 0; k < 4; ++k) {
+    if (step[k] == 0) {
+      if (room[k] < 0) { return 0; }
+      continue;
+    }
+    Wide const n{ (step[k] < 0) ? -room[k] : room[k] };
+    Wide const d{ (step[k] < 0) ? -step[k] : step[k] };
+    if ((step[k] < 0) && ((n * lo_d) > (lo_n * d))) {
+      lo_n = n;
+      lo_d = d;
+    }
+    if ((step[k] > 0) && ((n * hi_d) < (hi_n * d))) {
+      hi_n = n;
+      hi_d = d;
+    }
+  }
+  if ((lo_n * hi_d) >= (hi_n * lo_d)) { return 0; }
+  scav_point const from{ .x = a.x + static_cast<int32_t>(floor_div(dx * lo_n, lo_d)),
+                         .y = a.y + static_cast<int32_t>(floor_div(dy * lo_n, lo_d)) };
+  scav_point const to{ .x = a.x + static_cast<int32_t>(floor_div(dx * hi_n, hi_d)),
+                       .y = a.y + static_cast<int32_t>(floor_div(dy * hi_n, hi_d)) };
+  return length_of(from, to);
+}
+
 // Which line a piece can share a run along: 0 the horizontal at `at`, 1 the vertical at
 // it, 2 for a degenerate or diagonal piece.
 uint32_t piece_axis(Piece const &p, int32_t &at) {
@@ -641,6 +694,72 @@ bool in_transit(Chart const &c,
 
 Wide area_of(scav_rect const &r) { return Wide{ r.w } * r.h; }
 
+// The left, top, width and height of the box holding the live states and, where `r`, the
+// routes and placed boxes; zero when nothing is drawn.
+std::array<Wide, 4> drawn_box(Chart const &c, SizedLayout const &z, Routes const *r) {
+  bool any{ false };
+  Wide x0{ 0 };
+  Wide y0{ 0 };
+  Wide x1{ 0 };
+  Wide y1{ 0 };
+  auto const cover = [&](Wide ax, Wide ay, Wide bx, Wide by) {
+    x0 = any ? imin(x0, ax) : ax;
+    y0 = any ? imin(y0, ay) : ay;
+    x1 = any ? imax(x1, bx) : bx;
+    y1 = any ? imax(y1, by) : by;
+    any = true;
+  };
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    if (c.states[st].live == 0) { continue; }
+    scav_rect const &b{ z.state[st] };
+    cover(b.x, b.y, Wide{ b.x } + b.w, Wide{ b.y } + b.h);
+  }
+  if (r != nullptr) {
+    for (scav_span const &span : r->route) {
+      for (uint32_t k = 0; k < span.len; ++k) {
+        scav_point const at{ r->points[span.off + k] };
+        cover(at.x, at.y, at.x, at.y);
+      }
+    }
+    for (scav_rect const &b : r->placed) {
+      cover(b.x, b.y, Wide{ b.x } + b.w, Wide{ b.y } + b.h);
+    }
+  }
+  return { x0, y0, x1 - x0, y1 - y0 };
+}
+
+// The chart's start dot, across plus down from `drawn`'s top-left; zero without one.
+Wide start_offset_of(Chart const &c,
+                     SizedLayout const &z,
+                     std::array<Wide, 4> const &drawn) {
+  for (uint32_t st = 0; st < c.states.size(); ++st) {
+    State const &s{ c.states[st] };
+    if ((s.live != 0) && (s.kind == StateKind::Initial) &&
+        (s.parent.v == c.root_submachine.v)) {
+      return (Wide{ z.state[st].x } - drawn[0]) + (Wide{ z.state[st].y } - drawn[1]);
+    }
+  }
+  return 0;
+}
+
+// The most the lane reclaim can close of `[lo, hi]` on axis `y`: per lane room of `z` on
+// that axis, the smaller of its room and the part of `[lo, hi]` from its gap's start on.
+Wide closable(SizedLayout const &z, bool y, Wide lo, Wide hi) {
+  Wide out{ 0 };
+  for (LaneRoom const &room : z.lanes) {
+    if ((room.down != 0) != y) { continue; }
+    scav_point const at{ z.node[room.anchor] };
+    Wide const from{ imax(lo, Wide{ y ? at.y : at.x } + room.lo) };
+    out += imin(Wide{ room.room }, imax(Wide{ 0 }, hi - from));
+  }
+  return out;
+}
+
+// The area of the smallest box, from square to twice as wide as tall, holding `box`.
+Wide canvas_of(std::array<Wide, 2> const &box) {
+  return imax(imax(box[0] * box[1], (box[0] * box[0]) / 2), box[1] * box[1]);
+}
+
 // Per live leaf `Normal` state, the long side's excess of its box past its box's before
 // seats floored it, floored at zero; nothing where `z` holds no extents before seats.
 Wide leaf_aspect_of(Chart const &c, SizedLayout const &z) {
@@ -662,8 +781,8 @@ Wide leaf_aspect_of(Chart const &c, SizedLayout const &z) {
 }
 
 // Per live composite, the hole between its bands inside its padding less its live
-// children's rects and its loop room, floored at zero; the sum capped at `chart`.
-Wide whitespace_of(Chart const &c, SizedLayout const &z, Wide chart) {
+// children's rects and its loop room, floored at zero.
+Wide whitespace_of(Chart const &c, SizedLayout const &z) {
   Wide total{ 0 };
   for (uint32_t st = 0; st < c.states.size(); ++st) {
     if (c.states[st].live == 0) { continue; }
@@ -692,7 +811,7 @@ Wide whitespace_of(Chart const &c, SizedLayout const &z, Wide chart) {
     if (st < z.loop.size()) { held += area_of(z.loop[st]); }
     total += imax((imax(w, Wide{ 0 }) * imax(h, Wide{ 0 })) - held, Wide{ 0 });
   }
-  return imin(total, chart);
+  return total;
 }
 
 // A grid over the rects' bounds, about one cell per rect.
@@ -900,6 +1019,61 @@ int64_t adjacency_of(Chart const &c,
     if (!adjacent(z.sub[port.sub.v], z.sub[port.into.v], p.sub_sep)) { ++out; }
   }
   return out;
+}
+
+// The face of `r` route end `at` lies on, its leg running to `next`: 0 left, 1 right, 2
+// top, 3 bottom, 4 off the border; a corner takes the face the leg crosses.
+uint32_t end_face(scav_point at, scav_point next, scav_rect const &r) {
+  if ((at.x < r.x) || (at.x > (r.x + r.w)) || (at.y < r.y) || (at.y > (r.y + r.h))) {
+    return 4;
+  }
+  bool const side{ (at.x == r.x) || (at.x == (r.x + r.w)) };
+  bool const cap{ (at.y == r.y) || (at.y == (r.y + r.h)) };
+  if (side && (!cap || (next.y == at.y))) { return (at.x == r.x) ? 0U : 1U; }
+  if (cap) { return (at.y == r.y) ? 2U : 3U; }
+  return 4;
+}
+
+// `CostTerms::bar_side`; `key` and `spare` are the sort's buffers.
+int32_t bar_side_of(Chart const &c,
+                    SizedLayout const &z,
+                    Routes const &r,
+                    PodVector<uint64_t> &key,
+                    PodVector<uint64_t> &spare) {
+  // Per bar end: the bar, its face, 1 inbound, and the transition.
+  key.clear();
+  for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
+    scav_span const route{ r.route[tr] };
+    if (route.len < 2) { continue; }
+    std::array<StateId, 2> const ends{ c.transitions[tr].src, c.transitions[tr].dst };
+    for (uint64_t in = 0; in < 2; ++in) {
+      StateKind const kind{ c.states[ends[in].v].kind };
+      if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+      uint32_t const at{ (in == 0) ? route.off : (route.off + route.len - 1) };
+      uint32_t const next{ (in == 0) ? (at + 1) : (at - 1) };
+      uint64_t const face{ end_face(r.points[at], r.points[next], z.state[ends[in].v]) };
+      if (face == 4) { continue; }
+      key.push_back((uint64_t{ ends[in].v } << 35U) | (face << 33U) | (in << 32U) | tr);
+    }
+  }
+  if (key.empty()) { return 0; }
+  sort_keys(key, spare);
+  int32_t total{ 0 };
+  for (size_t lo = 0; lo < key.size();) {
+    uint64_t const bar{ key[lo] >> 35U };
+    std::array<std::array<int32_t, 2>, 4> n{};  // per face, outbound then inbound
+    size_t hi{ lo };
+    for (; (hi < key.size()) && ((key[hi] >> 35U) == bar); ++hi) {
+      ++n[(key[hi] >> 33U) & 3U][(key[hi] >> 32U) & 1U];
+    }
+    lo = hi;
+    scav_rect const &box{ z.state[bar] };
+    uint32_t const a{ (box.w < box.h) ? 0U : 2U };  // the long faces are `a` and `a + 1`
+    uint32_t const s{ 2U - a };                     // the short faces are `s` and `s + 1`
+    total += imin(n[a][0] + n[a + 1][1], n[a][1] + n[a + 1][0]);
+    total += imin(n[s][0], n[s][1]) + imin(n[s + 1][0], n[s + 1][1]);
+  }
+  return total;
 }
 
 // A closed axis-aligned region: x in [x0, x1], y in [y0, y1].
@@ -1371,11 +1545,12 @@ CostTerms cost_terms(CostContext const &ctx,
                     .any = (party != nullptr) || (charge != nullptr) };
   };
   if (!geometry_complete(c, z, r)) { return t; }
-  t.aspect = (Wide{ z.chart.w } * p.dar_den) - (Wide{ z.chart.h } * p.dar_num);
-  if (t.aspect < 0) { t.aspect = -t.aspect; }
-  t.area = area_of(z.chart);
+  std::array<Wide, 4> const drawn{ drawn_box(c, z, &r) };
+  t.area = drawn[2] * drawn[3];
+  t.canvas = canvas_of({ drawn[2], drawn[3] });
+  t.start_offset = start_offset_of(c, z, drawn);
   Scratch &sc{ scratch() };
-  t.whitespace = whitespace_of(c, z, t.area);
+  t.whitespace = whitespace_of(c, z);
   t.leaf_aspect = leaf_aspect_of(c, z);
   // Every route segment once; transition `tr`'s pieces are `first[tr]..first[tr + 1]`.
   PodVector<Piece> &pieces{ sc.pieces };
@@ -1402,6 +1577,12 @@ CostTerms cost_terms(CostContext const &ctx,
       t.backward_starts += quarters;
       if (quarters > 0) { blame(by(p.w_backward_starts * quarters), tr, INVALID, em); }
     }
+    State const &from{ c.states[c.transitions[tr].src.v] };
+    if ((from.kind == StateKind::Initial) && (from.parent.v == c.root_submachine.v)) {
+      blame(by(p.w_start_offset), tr, INVALID, t.start_offset);  // the chart's start
+    }
+    uint32_t bent{ INVALID };  // the last bend's vertex
+    uint32_t bent_in{ 0 };     // the direction into it
     for (uint32_t k = 0; (k + 1) < route.len; ++k) {
       pieces.push_back({ .a = r.points[route.off + k],
                          .b = r.points[route.off + k + 1],
@@ -1420,9 +1601,34 @@ CostTerms cost_terms(CostContext const &ctx,
             ++t.transit_bends;
             blame(by(p.w_transit_bends), tr, INVALID, em);
           }
+          // A jog: this bend leaves the way the last one was entered, under an em on.
+          if ((bent != INVALID) && (out == bent_in)) {
+            Wide const step{ length_of(r.points[route.off + bent],
+                                       r.points[route.off + k + 1]) };
+            if ((step > 0) && (step < em)) {
+              ++t.jogs;
+              blame(by(p.w_jogs), tr, INVALID, em);
+            }
+          }
+          bent = k + 1;
+          bent_in = in;
         }
         // The reverse of `in` is `8 - in`; odd codes are axis-aligned.
         if (((in % 2) == 1) && (out == (8 - in))) { ++t.retrace; }
+      }
+    }
+    // An end on a fork or join bar's short face.
+    std::array<StateId, 2> const ends{ c.transitions[tr].src, c.transitions[tr].dst };
+    for (uint32_t in = 0; (route.len >= 2) && (in < 2); ++in) {
+      StateKind const kind{ c.states[ends[in].v].kind };
+      if ((kind != StateKind::Fork) && (kind != StateKind::Join)) { continue; }
+      uint32_t const at{ (in == 0) ? route.off : (route.off + route.len - 1) };
+      uint32_t const next{ (in == 0) ? (at + 1) : (at - 1) };
+      scav_rect const &box{ z.state[ends[in].v] };
+      uint32_t const face{ end_face(r.points[at], r.points[next], box) };
+      if ((face < 4) && ((face < 2) == (box.w >= box.h))) {
+        ++t.bar_caps;
+        blame(by(p.w_bar_caps), tr, INVALID, em);
       }
     }
     for (uint32_t i = first[tr]; i < pieces.size(); ++i) {
@@ -1436,7 +1642,7 @@ CostTerms cost_terms(CostContext const &ctx,
   first[c.transitions.size()] = static_cast<uint32_t>(pieces.size());
   for (uint32_t tr = 0; tr < c.transitions.size(); ++tr) {
     if ((tr < g.trans_segments.size()) && (g.trans_segments[tr].len != 0) &&
-        (r.route[tr].len < 2)) {
+        undrawn(r, r.route[tr])) {
       ++t.vanished;
     }
   }
@@ -1447,7 +1653,8 @@ CostTerms cost_terms(CostContext const &ctx,
   t.crowding = crowding_over(pieces, lanes, p.font_size_grid, by(p.w_crowding));
 
   // `excess_len` is what a route runs past the larger of its direct distance and its
-  // carried boxes, times one plus its crossings; `length` sums every route.
+  // carried boxes, times one plus its crossings; `length` sums every route, each once
+  // more per border it crosses.
   PodVector<Wide> &carried{ sc.carried };
   carried.assign(c.transitions.size(), 0);
   if (s.path_box != nullptr) {
@@ -1464,7 +1671,9 @@ CostTerms cost_terms(CostContext const &ctx,
     for (uint32_t k = 0; (k + 1) < route.len; ++k) {
       actual += length_of(r.points[route.off + k], r.points[route.off + k + 1]);
     }
-    t.length += actual;
+    Wide const borders{ borders_of(g, tr) };
+    t.length += actual * (1 + borders);
+    t.crossings += crossings_of[tr] * borders;  // each crossing once more per border
     Wide const direct{ length_of(r.points[route.off],
                                  r.points[route.off + route.len - 1]) };
     Wide const excess{ actual - imax(direct, carried[tr]) };
@@ -1473,14 +1682,35 @@ CostTerms cost_terms(CostContext const &ctx,
       blame(by(p.w_excess_len), tr, INVALID, excess * (1 + crossings_of[tr]));
     }
     if (crossings_of[tr] != 0) {
-      blame(by(p.w_crossings), tr, INVALID, em * crossings_of[tr]);
+      blame(by(p.w_crossings), tr, INVALID, em * crossings_of[tr] * (1 + borders));
     }
+    // `inside_len`: per end, in each region from the end up to the outermost state not
+    // enclosing the other end, the route's length outside the state it reaches next.
+    auto const within = [&](scav_rect const &box) {
+      Wide sum{ 0 };
+      for (uint32_t k = 0; (k + 1) < route.len; ++k) {
+        sum += length_within(r.points[route.off + k], r.points[route.off + k + 1], box);
+      }
+      return sum;
+    };
+    Wide inside{ 0 };
+    for (uint32_t i = 0; (i < 2) && (tr < g.trans_common.size()); ++i) {
+      StateId const top{ g.trans_common[tr].child[i] };
+      StateId st{ (i == 0) ? c.transitions[tr].src : c.transitions[tr].dst };
+      for (size_t step = 0; (step < c.states.size()) && (top.v != INVALID) && (st != top);
+           ++step) {
+        SubmachineId const m{ c.states[st.v].parent };
+        if ((m.v == INVALID) || (m.v >= z.sub.size())) { break; }
+        inside += imax(within(z.sub[m.v]) - within(z.state[st.v]), Wide{ 0 });
+        st = c.submachines[m.v].owner;
+      }
+    }
+    t.inside_len += inside;
+    if (inside > 0) { blame(by(p.w_inside_len), tr, INVALID, inside); }
   }
   t.adjacency = adjacency_of(c, g, z, p);
   if (stop != nullptr) {
-    CostTerms counted{ t };
-    if (!stop->aspect) { counted.aspect = 0; }
-    stop->stopped = cost_of(counted, p).t2 >= stop->t2;
+    stop->stopped = cost_of(t, p).t2 >= stop->t2;
     if (stop->stopped) { return t; }
   }
 
@@ -1657,6 +1887,7 @@ CostTerms cost_terms(CostContext const &ctx,
       ++t.loop_unanchored;
     }
   }
+  t.bar_side = bar_side_of(c, z, r, sc.key, sc.spare);
 
   // Counts each axial piece that runs along a state's border, found through the grid of
   // states grown by `near`.
@@ -1696,8 +1927,29 @@ CostTerms cost_bound(Chart const &c,
                      PodVector<int32_t> *per_trans) {
   CostTerms t;
   if (per_trans != nullptr) { per_trans->assign(c.transitions.size(), 0); }
-  t.area = area_of(z.chart);
-  t.whitespace = (p.w_whitespace != 0) ? whitespace_of(c, z, t.area) : 0;
+  // The lane reclaim may close each lane room off the drawing, the gaps across it and the
+  // start dot's offset.
+  std::array<Wide, 4> const drawn{ drawn_box(c, z, nullptr) };
+  constexpr Wide FAR{ Wide{ 1 } << 40 };
+  std::array<Wide, 2> const extent{
+    imax(drawn[2] - closable(z, false, -FAR, FAR), Wide{ 0 }),
+    imax(drawn[3] - closable(z, true, -FAR, FAR), Wide{ 0 })
+  };
+  t.area = extent[0] * extent[1];
+  t.canvas = canvas_of(extent);
+  t.start_offset = start_offset_of(c, z, drawn);  // routes only widen the box
+  for (uint32_t st = 0; (st < c.states.size()) && !z.lanes.empty(); ++st) {
+    State const &dot{ c.states[st] };
+    if ((dot.live == 0) || (dot.kind != StateKind::Initial) ||
+        (dot.parent.v != c.root_submachine.v)) {
+      continue;
+    }
+    t.start_offset = imax(t.start_offset - closable(z, false, -FAR, z.state[st].x) -
+                              closable(z, true, -FAR, z.state[st].y),
+                          Wide{ 0 });
+    break;
+  }
+  t.whitespace = ((p.w_whitespace != 0) && z.lanes.empty()) ? whitespace_of(c, z) : 0;
   t.leaf_aspect = leaf_aspect_of(c, z);
   t.adjacency = adjacency_of(c, g, z, p);
   bool const rectilinear{ router.rectilinear() };
@@ -1723,7 +1975,25 @@ CostTerms cost_bound(Chart const &c,
                              imax(box[1].x0 - box[0].x1, box[0].x0 - box[1].x1)) };
       Wide const gap_y{ imax(Wide{ 0 },
                              imax(box[1].y0 - box[0].y1, box[0].y0 - box[1].y1)) };
-      t.length += rectilinear ? (gap_x + gap_y) : imax(gap_x, gap_y);
+      // Each gap less what the lane reclaim may close between the two boxes.
+      Wide short_x{ gap_x };
+      Wide short_y{ gap_y };
+      if (!z.lanes.empty() && (gap_x > 0)) {
+        bool const left{ box[0].x1 <= box[1].x0 };
+        short_x -=
+            closable(z, false, left ? box[0].x1 : box[1].x1, left ? box[1].x0 : box[0].x0);
+      }
+      if (!z.lanes.empty() && (gap_y > 0)) {
+        bool const above{ box[0].y1 <= box[1].y0 };
+        short_y -= closable(z,
+                            true,
+                            above ? box[0].y1 : box[1].y1,
+                            above ? box[1].y0 : box[0].y0);
+      }
+      short_x = imax(short_x, Wide{ 0 });
+      short_y = imax(short_y, Wide{ 0 });
+      t.length += (rectilinear ? (short_x + short_y) : imax(short_x, short_y)) *
+                  (1 + borders_of(g, tr));
       Span const segs{ g.trans_segments[tr] };
       SplitSegment const &seg{ g.segments[segs.off] };
       bool const direct{ (segs.len == 1) && (trans.kind != TransKind::External) &&
@@ -1841,14 +2111,18 @@ std::array<Wide, TIER2_TERMS> weighted_terms(CostTerms const &t, scav_profile co
            Wide{ p.w_adjacency } * t.adjacency,
            Wide{ p.w_label } * t.label,
            Wide{ p.w_label_near } * ceil_div(t.label_near, em),
-           Wide{ p.w_aspect } * ceil_div(t.aspect, em),
            Wide{ p.w_area } * ceil_div(t.area, em2),
+           Wide{ p.w_canvas } * ceil_div(t.canvas, em2),
            Wide{ p.w_crowding } * ceil_div(t.crowding, em),
            Wide{ p.w_length } * ceil_div(t.length, em),
            Wide{ p.w_transit_bends } * t.transit_bends,
            Wide{ p.w_whitespace } * ceil_div(t.whitespace, em2),
            Wide{ p.w_backward_starts } * t.backward_starts,
-           Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em) };
+           Wide{ p.w_leaf_aspect } * ceil_div(t.leaf_aspect, em),
+           Wide{ p.w_inside_len } * ceil_div(t.inside_len, em),
+           Wide{ p.w_jogs } * t.jogs,
+           Wide{ p.w_start_offset } * ceil_div(t.start_offset, em),
+           Wide{ p.w_bar_caps } * t.bar_caps };
 }
 
 }  // namespace
@@ -1861,17 +2135,17 @@ SCAV_COLD CostTerms layout_cost(Chart const &c,
 }
 
 std::array<int32_t, TIER0_TERMS> tier0_terms(CostTerms const &t) {
-  return { t.through_box,    t.through_band,   t.box_overlap,      t.vanished,
-           t.flush,          t.through_region, t.retrace,          t.self_crossing,
-           t.shared_run,     t.label_over_box, t.label_over_route, t.label_far,
-           t.loop_unanchored };
+  return { t.through_box,     t.through_band,   t.box_overlap,      t.vanished,
+           t.flush,           t.through_region, t.retrace,          t.self_crossing,
+           t.shared_run,      t.label_over_box, t.label_over_route, t.label_far,
+           t.loop_unanchored, t.bar_side };
 }
 
 Cost cost_of(CostTerms const &t, scav_profile const &p) {
   Cost out;
   out.t0_violations = tier0_of(t);
-  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; fifteen terms under
-  // weights capped at 2^10 sum below 2^54.
+  // Area, the largest term, is below (2 * COORD_MAX)^2 < 2^40; nineteen terms under
+  // weights capped at 2^10 sum below 2^55.
   for (Wide const term : weighted_terms(t, p)) { out.t2 += term; }
   return out;
 }

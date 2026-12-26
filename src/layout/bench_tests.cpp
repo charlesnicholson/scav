@@ -16,7 +16,6 @@
 
 #include "doctest.h"
 
-#include <array>
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -26,11 +25,7 @@ namespace {
 
 using namespace scav;
 
-constexpr std::array<char const *, 14> CORPUS{
-  "axis.scav",    "bottler.scav", "brew.scav",        "dock.scav", "elevator.scav",
-  "estop.scav",   "kiln.scav",    "led.scav",         "mill.scav", "ota.scav",
-  "printer.scav", "tcp.scav",     "toolchanger.scav", "vac.scav"
-};
+using scav::test::CORPUS;
 
 scav_profile readable() {
   scav_profile p{};
@@ -123,8 +118,8 @@ TEST_CASE("bench: every registered router scores the corpus, term by term") {
                                   t.adjacency,
                                   t.label,
                                   t.label_near,
-                                  t.aspect,
                                   t.area,
+                                  t.canvas,
                                   scored.t2,
                                   int64_t{ r.degraded() },
                                   int64_t{ r.reseated } }) {
@@ -255,8 +250,8 @@ TEST_CASE("bench: the cells corpus_routers.txt leaves unscored, term by term") {
                                 t.adjacency,
                                 t.label,
                                 t.label_near,
-                                t.aspect,
                                 t.area,
+                                t.canvas,
                                 t.crowding,
                                 t.length,
                                 t.transit_bends,

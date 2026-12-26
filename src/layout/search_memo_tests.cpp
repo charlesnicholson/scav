@@ -616,7 +616,8 @@ TEST_CASE(
 
 TEST_CASE("search: a search that grows a state is the one run with no memo" *
           doctest::test_suite("full")) {
-  // `gauntlet/hub` takes grow kicks; every memo answer is checked against the run afresh.
+  // `gauntlet/hub` takes grow kicks under the culled search; every memo answer is checked
+  // against the run afresh.
   MemoGuard const guard;
   CandidateGuard const candidates;
   char const *const hub{ "gauntlet/hub.scav" };
@@ -624,14 +625,14 @@ TEST_CASE("search: a search that grows a state is the one run with no memo" *
     CAPTURE(labelled);
     layout_test_search_memo_verify(true);
     layout_test_candidate_memo(true, true);
-    Laid const with{ lay_out(hub, labelled) };
+    Laid const with{ lay_out(hub, labelled, true) };
     REQUIRE(with.ok);
     CHECK(layout_test_search_memo_mismatches() == 0);
     CHECK(layout_test_candidate_memo_mismatches() == 0);
     layout_test_search_memo_verify(false);
     layout_test_search_memo(false);
     layout_test_candidate_memo(false, false);
-    Laid const without{ lay_out(hub, labelled) };
+    Laid const without{ lay_out(hub, labelled, true) };
     layout_test_search_memo(true);
     layout_test_candidate_memo(true, false);
     REQUIRE(without.ok);

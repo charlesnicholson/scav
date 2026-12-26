@@ -14,12 +14,12 @@
     <li><b>Balance</b>: align the four results to the narrowest, and give each node the average of its two median values.</li>
   </ol>
   <div data-fig="size-bk"></div>
-  <p>Then three alignment rules: states joined inside one column share a centre line; a state joined to a port is centred on it; a pseudostate is <b>seated</b> beside the state it joins, level with it. A final sits <code>rank_sep</code> after its state. An initial sits <code>rank_sep</code> before the state it enters, or after it where <a href="#order">ordering</a> ranked it after, which the cost's <a href="#cost"><code>backward_starts</code></a> prices. Where that spot is not clear, the pseudostate is only levelled with its state, or left where it is.</p>
+  <p>Then three alignment rules: states joined inside one column share a centre line; a state joined to a port is centred on it; a pseudostate is <b>seated</b> beside the state it joins, level with it. A final sits <code>rank_sep</code> after its state. An initial sits <code>rank_sep</code> before the state it enters, or after it where <a href="#order">ordering</a> ranked it after, which the cost's <a href="#cost"><code>backward_starts</code></a> prices. Where its state takes other arrivals from the initial's rank, the initial sits off the state's centre on the side away from them, so its arrow never lands between two of theirs. Where an end pin puts its arrow on the state's leading cross face, the initial sits across the ranks instead, <code>node_sep</code> before the state. Where that spot is not clear, the pseudostate is only levelled with its state, or left where it is.</p>
 
   <h3>Along the ranks: gaps</h3>
   <p>Each layer starts where the previous one ends, plus a gap:</p>
   <p><code>gap = sep + max(label charge, lanes)</code></p>
-  <p><code>sep</code> is <code>rank_sep</code>, or only the box clearance next to a layer holding just boundary nodes or seated pseudostates when no label is charged to the gap. The label charge comes from <a href="#order">ordering</a>. <code>lanes</code> is zero when fewer than two edges turn in the gap, otherwise one line height per turning edge. An edge whose ends overlap runs straight and does not turn.</p>
+  <p><code>sep</code> is <code>rank_sep</code>, or only the box clearance next to a layer holding just boundary nodes or seated pseudostates when no label is charged to the gap. The label charge comes from <a href="#order">ordering</a>. <code>lanes</code> is zero when fewer than two edges turn in the gap, otherwise one line height per turning edge. An edge whose ends overlap runs straight and does not turn. Routes may use less of that room; after routing, the <a href="#route">reclaim</a> closes what they leave empty.</p>
   <div data-fig="size-gap"></div>
 
   <h3>Folding long rank runs</h3>
@@ -52,7 +52,7 @@
   <p><code>face_length = (n − 1)·seat_pitch + 2·seat_inset</code></p>
   <p>A plain state with more route ends than its box seats takes <code>ceil(ends / 4)</code> seats per face, and grows to fit them, so a hub's neighbours can ring it. A <b>grow pin</b>, <code>--grow S:W:H</code>, sets the seat counts for the top and bottom faces (<code>W</code>) and the left and right (<code>H</code>) directly, and the <a href="#search">search</a> tries it as a kick. The trace records each growth as <code>state_grown</code>. On the gauntlet chart <code>hub</code>, a state with 17 route ends grows from 896 × 653 to 1,332 × 1,332 at 5 seats per face.</p>
   <div data-fig="size-bottomup"></div>
-  <p>After routing, the chart rectangle grows over every route point and label before scoring, so area and aspect price the canvas that ships.</p>
+  <p>After routing, the chart rectangle grows over every route point and label. <a href="#cost">Area and canvas</a> price the box the drawing occupies, not the chart rectangle, which also holds room reserved and never drawn.</p>
   <div class="callout why"><span class="t">Rejected</span>Top-down sizing (its size estimate is unsolved, and per-level scaling breaks port continuity); constraint-based adjustment (coordinates are generated, not adjusted); network-simplex placement (no fewer visible defects, and slower).</div>
 </section>
 <script>
@@ -600,6 +600,7 @@
   'use strict';
   var F = window.SXF, U = F.su, P = SX.profile(), PAD = P.pad, SEP = P.sub_sep;
   var SEATED = { moved: 'seated beside its state', levelled: 'levelled with its state', declined: 'left in place' };
+  var SEATED_AT = { aside: ', off its centre', across: ', across the ranks' };
   function describe(e, byState) {
     // A pseudostate's name is '#id'; its kind reads better.
     var nm = function (e) { var st = byState[e.state_id]; return /^#\d+$/.test(e.state) && st ? st.kind : e.state; };
@@ -608,7 +609,7 @@
       case 'fold_cut': return 'cut before rank ' + e.rank + (e.refused ? ' (refused)' : '');
       case 'boundary_carried': return 'boundary node of segment ' + e.seg + ' carried into the piece at rank ' + e.rank;
       case 'piece_packed': return 'piece from rank ' + e.rank + ' packed at (' + e.at.join(', ') + '), ' + e.size.join(' × ');
-      case 'pseudostate_seated': return nm(e) + ' ' + (SEATED[e.how] || e.how);
+      case 'pseudostate_seated': return nm(e) + ' ' + (SEATED[e.how] || e.how) + (SEATED_AT[e.at] || '');
       case 'column_centred': return nm(e) + ' centred on its column (moved ' + e.by + ')';
       case 'port_attached': return 'port of segment ' + e.seg + ' attached on ' + e.state + ' at ' + e.at + ' from its centre';
       case 'port_turned': return 'port of segment ' + e.seg + ' turned to side ' + e.side;

@@ -20,21 +20,33 @@ namespace scav { void layout_test_no_search(bool on); }  // namespace scav
 
 namespace scav::test {
 
+// Every chart in test_data/charts, by file name, in the order the corpus goldens list it.
+inline constexpr std::array<char const *, 29> CORPUS{
+  "autoclave.scav", "axis.scav",        "bakery.scav",  "bottler.scav",    "brew.scav",
+  "conveyor.scav",  "crane.scav",       "dairy.scav",   "dock.scav",       "elevator.scav",
+  "escalator.scav", "estop.scav",       "ferry.scav",   "foundry.scav",    "fountain.scav",
+  "kiln.scav",      "led.scav",         "loom.scav",    "mill.scav",       "ota.scav",
+  "press.scav",     "printer.scav",     "sawmill.scav", "shunter.scav",    "tcp.scav",
+  "tollgate.scav",  "toolchanger.scav", "vac.scav",     "weighbridge.scav"
+};
+
 // Every chart in test_data/charts/gauntlet, by file name; test_gauntlet.py checks it
 // against the directory.
-inline constexpr std::array<char const *, 57> GAUNTLET{
-  "above.scav",     "between.scav",   "bypass.scav",    "carried.scav", "chain.scav",
-  "corner.scav",    "crossing.scav",  "crowd.scav",     "detour.scav",  "diagonal.scav",
-  "divider.scav",   "enclosing.scav", "entered.scav",   "fanin.scav",   "fanout.scav",
-  "fanwide.scav",   "flank.scav",     "folded.scav",    "fork.scav",    "headed.scav",
-  "header.scav",    "hub.scav",       "inloop.scav",    "inside.scav",  "inward.scav",
-  "kicked.scav",    "lane.scav",      "level.scav",     "long.scav",    "loop.scav",
-  "marks.scav",     "mixed.scav",     "mutual.scav",    "offset.scav",  "outside.scav",
-  "parted.scav",    "ported.scav",    "pulled.scav",    "rebound.scav", "reentry.scav",
-  "regions.scav",   "resumed.scav",   "ring.scav",      "room.scav",    "rooms.scav",
-  "roundtrip.scav", "seated.scav",    "separator.scav", "side.scav",    "sliced.scav",
-  "stacked.scav",   "stretch.scav",   "through.scav",   "tight.scav",   "transit.scav",
-  "under.scav",     "unfolded.scav"
+inline constexpr std::array<char const *, 68> GAUNTLET{
+  "abreast.scav",   "above.scav",   "across.scav",    "beside.scav",     "between.scav",
+  "bypass.scav",    "carried.scav", "chain.scav",     "concurrent.scav", "corner.scav",
+  "crossing.scav",  "crowd.scav",   "detour.scav",    "diagonal.scav",   "divider.scav",
+  "enclosing.scav", "entered.scav", "fanin.scav",     "fanout.scav",     "fanwide.scav",
+  "flank.scav",     "folded.scav",  "fork.scav",      "grown.scav",      "headed.scav",
+  "header.scav",    "history.scav", "hub.scav",       "inloop.scav",     "inside.scav",
+  "inward.scav",    "kicked.scav",  "labelled.scav",  "lane.scav",       "level.scav",
+  "long.scav",      "loop.scav",    "marks.scav",     "mixed.scav",      "mutual.scav",
+  "offset.scav",    "outside.scav", "parted.scav",    "ported.scav",     "pulled.scav",
+  "rebound.scav",   "reentry.scav", "regions.scav",   "restored.scav",   "resumed.scav",
+  "reversed.scav",  "ring.scav",    "room.scav",      "rooms.scav",      "roundtrip.scav",
+  "sandwich.scav",  "seated.scav",  "separator.scav", "side.scav",       "sliced.scav",
+  "slid.scav",      "stacked.scav", "stretch.scav",   "through.scav",    "tight.scav",
+  "transit.scav",   "under.scav",   "unfolded.scav"
 };
 
 // Whether the corpus is brew, dock, estop, kiln and led: the fast tier, not full or
@@ -124,11 +136,15 @@ inline bool corpus_exhaustive() {
   return (tier != nullptr) && (std::string_view{ tier } == "exhaustive");
 }
 
-// Whether a search-reaches-pins case searches `chart`: never mill, bottler only in the
-// exhaustive tier.
+// Whether a search-reaches-pins case searches `chart`: never mill; kiln from full up;
+// bakery, bottler, crane, dairy, ferry, foundry, printer and sawmill only when exhaustive.
 inline bool corpus_searched(std::string_view chart) {
+  bool const heavy{ (chart == "bakery.scav") || (chart == "bottler.scav") ||
+                    (chart == "crane.scav") || (chart == "dairy.scav") ||
+                    (chart == "ferry.scav") || (chart == "foundry.scav") ||
+                    (chart == "printer.scav") || (chart == "sawmill.scav") };
   return !corpus_skipped(chart) && (chart != "mill.scav") &&
-         (corpus_exhaustive() || (chart != "bottler.scav"));
+         (!corpus_light() || (chart != "kiln.scav")) && (corpus_exhaustive() || !heavy);
 }
 
 // `chart`'s line as `scav dump --layout` would print what a run took.

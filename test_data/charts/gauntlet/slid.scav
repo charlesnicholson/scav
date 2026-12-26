@@ -1,0 +1,10 @@
+// A history held to the face of its composite that its one route enters, beside two
+// stacked states: it slides along that face, level with the state the route comes from.
+chart slid "a history held to a face, level with the state outside" {
+  state Box { state First, state Second, state Resume history, trans First -> Second },
+  state Outside,
+
+  trans * -> Box,
+  trans Box -> Outside,
+  trans Outside -> Box/Resume,
+}

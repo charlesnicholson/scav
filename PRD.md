@@ -353,7 +353,7 @@ A statechart's lines carry meaning: a line crossing a border means entering or l
 - A straight line beats a kinked one. States joined within a column share a centre line.
 - A state sits toward the face its port takes, and an end leaves through the face the flow runs through.
 - A composite's contents face its outside connections.
-- A start dot sits beside the state it enters, on the side that shrinks the drawing.
+- A start dot sits beside the state it enters, on the side that shrinks the drawing, never between two other ends on that face.
 - Hubs grow so their neighbours can form a ring. Long chains fold and snake rather than draw a strip.
 - A move that shortens routes or shrinks the canvas at no other cost is always taken.
 - A drawing is no larger than its content needs, at an aspect a page can take without rotation.
@@ -440,6 +440,10 @@ The *loop room* holds a state's internal self-transitions. It sits at either end
 
 Packing uses LR-rectpacking (Domrös et al., IVAPP 2021) for a frame's components, a fold's pieces and a state's sibling submachines. Each rect goes in one of four places relative to its predecessor, so packing preserves order and the geometry is a function of that choice list. The target width comes from the area and an aspect ratio, either the profile's or the owner's hole. The search tries both, and decides whether compaction runs. A packing that leaves the coordinate domain never displaces one that fits.
 
+A component whose every edge ends on ports of one face is *held* to that face. If the packing leaves it off that face, it moves to the front of the order (leading face) or the back (trailing face), and the frame packs again. If one is still off, the frame packs once more with each held component placed against its face: a leading rank face starts a row or a subrow of the first block, a trailing one ends its row, a leading cross face stays in the first row and a trailing one in the last. Two components held to one face then never share a row along it, so no port is level with a state behind another one. On a trailing face it sits at the far end of its cell, and moves with that face when its region grows to a sibling's size. So a state reached only across its frame's border sits against the face its port is on: flush on a cross border, `box_clearance` away on a rank border, or `rank_sep` plus the label's width when that leg carries a label. Once every frame is placed, a held component slides along its face the least way that levels its ports with the states outside that its routes reach, so those routes can run straight. It keeps `node_sep` from the other nodes on that face; where no level start is free, it takes the free start nearest one.
+
+A start dot takes the rank before the state it enters. Where that state takes other arrivals from the same rank, the dot sits outside them, before all or after all, and off the state's centre on its side. An end pin on the start arrow at the state's leading cross face (the top when ranks run right, the left when they run down) seats the dot across instead: in the state's rank, `node_sep` before it. The search prices the two.
+
 A long rank run grows without bound, and nesting multiplies it. So each frame running across is laid out both whole and *folded*, its run cut into packed pieces, and the one that scales better wins unless a fold pin decides. A cut never separates a pseudostate or port from the state it joins.
 
 Layout is bottom-up rather than top-down. Top-down layout's size approximation is unsolved by its own authors, its per-level scaling breaks segments at ports, and it excludes hierarchy-crossing edges. Deep charts get small on a fixed page; the output is a zoomable canvas.
@@ -477,7 +481,7 @@ The face is chosen by separation: the end leaves on the axis along which the oth
 Along the face an end sits at the other end's projection, kept off the corners. Four passes then adjust seats, in order:
 
 1. Reface: a disc or diamond meets a route only at a face's midpoint, so where an arrival and a departure want one midpoint, one direction moves face.
-2. Align: a net between two parallel faces with overlapping runs is seated on one coordinate, one straight segment rather than a jog.
+2. Align: a net between two parallel faces with overlapping runs is seated on one coordinate, one straight segment rather than a jog. A net between perpendicular faces has its ends moved along their faces until its corner clears both boxes, one bend rather than a jog or a turn back.
 3. Spread: no two ends share a seat, because two arrowheads on one point hide which route is which. Ends are ordered by travel direction through the face, so a round trip is two parallel lines.
 4. Separate: seats sit a line of text apart where the face holds them, evenly where not, repeating until nothing moves.
 
@@ -496,6 +500,12 @@ The only crossing a lane's order controls is a member's leg landing inside anoth
 Members whose nets coincide to an end form a bundle and move as one. Nothing pulls a route toward a trunk: a detour costs length on every glance, for a merge the reader may not notice.
 
 A move is taken only when known good: everything it drags stays in the region and off boxes and bumpers, keeps its direction, and gains no new shared run. A bundle moves whole or not at all. A lane with no room stays stacked, because a drawing that overlaps a box is worth less than one that scores badly.
+
+#### Closing empty lane room
+
+Sizing reserves lane room before any route exists (§8.7), so it reserves for every edge that may turn. After routing, the reclaim closes the part of each lane room the routes left empty. It removes a slab across the frame's owner and moves everything beyond it in: states, route points and port slots. The owner shrinks, and each owner up the chain closes what the one inside it gave up, so a state pushed off its frame's face by unused lanes ends up against it.
+
+A slab is cut only where nothing loses its spacing. The frame's states keep their order and `node_sep`. Lanes keep `box_clearance` from boxes and walls and the lane pitch from each other. An end leg the slab shortens keeps `box_clearance` and its `path_clear`. A route segment that spans the slab runs across it, so it only shortens, and no owner shrinks below its least size. The reclaim runs in every candidate, so the cost (§8.10) scores the drawing that ships, and the search's lower bound counts the room as closable (§8.11). A profile's `lane_reclaim` of 0, `--no-reclaim` on the command line, skips it.
 
 #### The router interface
 
@@ -537,7 +547,7 @@ A transition's label is a path box, a space request (§7.1) that rides the route
 - **Owner.** A label belongs to its transition's lowest common ancestor, the lowest submachine holding both ends. Its width is charged to that frame's rank boundary, and placement uses only the legs (straight pieces of the route) drawn in that frame. Between two regions of one state no such submachine exists, so the middle segment takes the charge and placement may use any leg.
 - **Reservations.** The router has only the space sizing leaves it, so the size stage reserves `lanes × line height` at each rank boundary where routes turn, so lanes can sit a line of text apart, and `leader + box height` beside each end of a labelled leg, for the anchored label. When the fold (§8.5) cuts a rank run and packs the pieces, a label's width charge rides the new piece's leading edge so the packing cannot drop it.
 
-These reservations cost canvas on purpose; the search (§8.11) looks for arrangements that need less.
+These reservations cost canvas on purpose; the search (§8.11) looks for arrangements that need less, and after routing the lane room routes left empty is closed (§8.6).
 
 #### Anchored placement
 
@@ -617,7 +627,7 @@ Tier 0 counts defects a reader cannot recover from, and a drawing with fewer alw
 | `through_box` | a leg entering a state box other than its transition's ends and the states enclosing them (§8.9) |
 | `through_band` | a leg entering a text band of a state it may cross, including the seam two bands share |
 | `box_overlap` | sibling state boxes sharing area |
-| `vanished` | a transition with something to draw and a route of fewer than two points |
+| `vanished` | a transition with something to draw and a route of fewer than two points or of zero length |
 | `flush` | a leg running along a state's border within one `pad`, where it cannot be told from the border |
 | `through_region` | a leg entering a region neither end lies in, or an external route entering both its ends' regions (§8.8) |
 | `retrace` | a route turning straight back along itself |
@@ -627,6 +637,7 @@ Tier 0 counts defects a reader cannot recover from, and a drawing with fewer alw
 | `label_over_route` | a label over any route, its own included |
 | `label_far` | a label farther than the leader (§8.7) from its own route |
 | `loop_unanchored` | an inner loop with an end on neither its state's border nor a ruled band's inner edge |
+| `bar_side` | a fork or join bar end off its side: inbound ends share one long face, outbound ends the other, and no short end holds both |
 
 `vanished` shows why some defects are forbidden rather than priced: every Tier 2 term scores an undrawn route as perfect, so a search that can reach one prefers it.
 
@@ -638,25 +649,29 @@ Tier 2 is the sum of each term times its weight. Weights are integers in `[0, 10
 
 Every term is scored in ems: counts stay counts, lengths are divided by the em and areas by its square, rounding up so a nonzero term stays nonzero. Counts, lengths and areas have degree 0, 1 and 2 in the coordinates. Scored in grid units, area was about 99% of the sum, and no weight inside the cap could bridge quantities seven orders of magnitude apart. In ems a weight reads as an exchange rate: `w_crowding` equal to `w_bends` means an em of lane at zero separation costs one bend. Normalising by `rank_sep × node_sep` was rejected because it ties the objective to spacing knobs.
 
-Area is under 2^40 before division, so fifteen terms at weights up to 2^10 stay below 2^54, inside `int64`; the weight cap exists to keep that true. The em is at least 1, so no valid profile divides by zero.
+Area is under 2^40 before division, so nineteen terms at weights up to 2^10 stay below 2^55, inside `int64`; the weight cap exists to keep that true. The em is at least 1, so no valid profile divides by zero.
 
 | Term | Measures | Unit |
 |---|---|---|
 | `bends` | direction changes at a route's interior vertices | count |
-| `crossings` | pairs of legs that properly cross, over the routed chart | count |
+| `crossings` | pairs of legs that properly cross, over the routed chart, each once more per border either route crosses | count |
 | `corridor` | length two transitions run collinear, per pair, except the last leg two routes share into a common destination | em |
 | `crowding` | per pair of parallel overlapping legs closer than an em but not collinear, `along × (em − apart) / em` | em |
 | `excess_len` | per route, length past `max(end-to-end distance, its labels' summed width)`, times one plus its crossings | em |
-| `length` | every route end to end | em |
+| `length` | every route end to end, once more per border it crosses | em |
 | `adjacency` | legs joining concurrent submachines that are not adjacent, fork and join excluded (§8.8) | count |
 | `label` | overlapping label pairs, and labels over a band or divider of a state enclosing both ends | count |
 | `label_near` | per label, `max(0, own gap + box height − nearest foreign gap)` | em |
-| `aspect` | `|w × dar_den − h × dar_num|` of the chart, against the profile's target aspect | em |
-| `area` | the chart's bounding box | em² |
+| `area` | the box holding the drawn states, routes and labels | em² |
+| `canvas` | that box widened to square, or heightened to 2:1, whichever it lacks | em² |
 | `transit_bends` | bends inside a state the route only passes through | count |
 | `whitespace` | per composite, its interior less its children | em² |
 | `backward_starts` | start arrows against the reading direction, in quarter bends: up 1, left 4 | count |
 | `leaf_aspect` | per leaf, `max(0, long − 2 × short)` beyond what its own content forced | em |
+| `inside_len` | per route end inside a state the other end is not in, the route's length in each region on the way, outside the state it reaches next | em |
+| `jogs` | steps under an em between two bends whose outer legs run the same way | count |
+| `start_offset` | the chart's start dot, across plus down from the drawn box's top-left corner | em |
+| `bar_caps` | route ends on a fork or join bar's short face | count |
 
 Reasons behind the less obvious terms:
 
@@ -664,8 +679,13 @@ Reasons behind the less obvious terms:
 - `label_near` prices a label a reader will attach to the wrong line. A box clear of every line can still sit in the wrong channel. The margin is one line of the label's own text.
 - `transit_bends`: a crossing route's bends belong in its lowest common ancestor or an end's own machine. A jog inside an unrelated state reads as part of it.
 - `backward_starts`: a start dot below its state reads as the start of the flow beneath it; one to its right turns the row to read right to left, so it costs four times as much.
+- `inside_len`: a route leaving its machine should leave it soon, so an end entered across a border sits near the face the route crosses. It is zero when each end on the way sits against that face.
+- `jogs`: a step shorter than an em reads as a kink in a line that could run straight.
+- `start_offset`: reading starts at the top-left, so the chart's start dot belongs there.
+- `bar_caps`: a bar is entered and left through its long faces; an end on its short face reads as a corner.
 - `leaf_aspect` prices only the growth seats add (§8.6). `whitespace` has weight 0: no weight tightened a composite without trading terms a reader sees.
 - `area` has the smallest weight, because minimising it directly gives crammed drawings with snaking edges.
+- `canvas` is the box a reader views the drawing in. A drawing taller than wide, or wider than 2:1, leaves the rest of a screen empty, so that space is priced as area too. Within that range it equals `area`, so both weigh space a reader sees.
 - `excess_len` pulls against area: a compact drawing forces detours, so pricing detours rewards sprawl.
 
 `label` and `label_near` are zero without space requests, since nothing is placed (§8.14). Ordering's crossing count, inversions within one rank gap of one frame (one submachine's drawing area), is not interchangeable with Tier 2's count over the routed chart; a decision taken on the first should be checked against the second.
@@ -719,6 +739,8 @@ Rows are ranked by the cost they end at, not the cost they start at. On one corp
 
 A kick drops the rank, cut, end, fold and loop pins of its frame. It searches that frame, then the enclosing frames, then that frame again, until nothing improves. The surrounding frames had converged on the old extent and port sides, which is why the search moves outward. A round tries every kick in parallel and combines each frame's best improving kick. The combination is taken if it beats the best single kick. Otherwise the best single kick is taken, and each other frame's best is stacked on it where it still improves. Rounds repeat until no kick improves. One whole-chart search then settles the result. A row whose converged drawing repeats an earlier row's is not kicked.
 
+Under a candidate list (Schedules, below), each row is searched twice from its Level 2 drawing: once with the list and once without, each through its own kicks. The row keeps the cheaper result, ties to the listed search. A list makes where a search ends depend on its exact path, so without the second search a small layout change moved which charts drew well.
+
 The **refold pass** is a second Level 1 search from each row's pins, with moves that shift where a folded frame cuts. Each row keeps the cheaper of its two results. The layout's result is the cheapest row, ties to the lower index.
 
 #### The runner-up on a kick's first round
@@ -733,20 +755,20 @@ A schedule is a named set of the profile's search fields (§8.12). Callers choos
 |---|---|---|---|---|
 | `culled` | 8; no compaction rows | every move, less don't-look skips | the 4 cheapest rows | rows repeating no other |
 | `full` | 16 | every move | every row | every row |
-| `fast` (shipped default) | row 0 | each round's most charged tenth, at least 16 | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
+| `fast` (shipped default) | row 0 | each round's most charged tenth, at least 16; then again without the list, the cheaper kept | ≤ 8 rounds of the 16 most charged, each confined to its frame | none |
 | `--no-search` | the schedule's | none | none | none |
 
 **Don't-look bits** (culled and fast). A move is skipped while its last score could not beat its round's incumbent and nothing it reads has changed. A round that takes nothing after skipping moves is followed by a round of just those moves, so a search still stops only at a local optimum of its last enumerated round. The bit is set from the route-only bound, so the offered moves are the same at every thread count.
 
-**Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do.
+**Candidate lists** (fast). A move's charge is the Tier 2 its subject carries in the incumbent. For an end move, a cut or a reversal, the subject is its transition. For a rank or loop move, it is the transitions ending at its state or a descendant. For a fold, it is its frame's segments. Unlisted moves wait for a later round, as don't-look skips do. Each row is also searched without lists (Levels, above).
 
-`fast` is the default. It takes about a twelfth of `culled`'s wall time and a sixteenth of its CPU, and draws most charts dearer. In a blind comparison over the corpus, readers ranked the two alike: a mean rank of 1.29 each, and each first on 10 of the 14 charts. A second comparison, over the 11 charts where they differ, ranked `fast` 1.64 and `culled` 1.82. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). `full` is the reference the culled schedule is checked against.
+`fast` is the default. Over the 14 hand-written charts it takes about a fifth of `culled`'s wall and CPU time, and draws 6 of them dearer by Tier 2 and 4 cheaper. In a blind comparison over the corpus, readers ranked the two alike: a mean rank of 1.29 each, and each first on 10 of the 14 charts. A second comparison, over the 11 charts where they differ, ranked `fast` 1.64 and `culled` 1.82. On bottler, kiln and tcp, where `culled`'s drawing costs much less, `culled` drew clearly better (§15). `full` is the reference the culled schedule is checked against.
 
 The search is chaotic: a different pick between near-equal moves leads elsewhere. A nonzero `jitter_seed` adds a hash of the seed, under 2‰ of Tier 2, to how a round ranks its improving moves and kicks. A move is still taken only on a strict improvement in true cost. Runs under a few seeds measure the noise that search changes are judged against (§8.14).
 
 #### What a result rests on
 
-A result reproduces from its row and pins. `scav dump --layout` prints them after `rests on` as `--portfolio-row R` and the pin flags above. It leads with `--profile`, `--search`, `--jitter-seed` and `--no-text` where the run used them. The same flags with `--no-search` lay the drawing out again byte for byte. The printed pins are the ones the facing pass (§8.4) starts from, so a replay turns the same ports. `layout_run` takes pins as input and returns them. With the run's row and a zero budget it reproduces the run, and with a budget it searches on from those pins.
+A result reproduces from its row and pins. `scav dump --layout` prints them after `rests on` as `--portfolio-row R` and the pin flags above. It leads with `--profile`, `--search`, `--jitter-seed` and `--no-text` where the run used them, and ends with `--no-reclaim` where it did. The same flags with `--no-search` lay the drawing out again byte for byte. The printed pins are the ones the facing pass (§8.4) starts from, so a replay turns the same ports. `layout_run` takes pins as input and returns them. With the run's row and a zero budget it reproduces the run, and with a budget it searches on from those pins.
 
 Replay has three uses:
 - **Counterfactuals.** Edit the pins toward the drawing a reader wants, then score it. A cheaper result means the search lacks a move. A dearer one means the objective is wrong.
@@ -768,8 +790,8 @@ The score memo compares keys whole. The frame and search memos compare a 64-bit 
 An exact cut must draw byte-identical results whether it is on or off. Each one has a test mode that lays out every skipped candidate whole and compares (§13.3). A cut that changes what the search finds is a schedule choice.
 
 - **Parallelism.** Rows, moves, kicks and the rows' kick loops all run on the process's one pool. Each candidate's stages run on one thread. Results reduce in enumeration order, so the thread count never reaches the output (§12). A round keeps a cost per candidate, not a layout. It re-lays only its winner, reusing the routes of frames the move left alone or only shifted.
-- **Moves not offered.** These are a rank move to the rank its state's last pin names, a loop move that leaves the room in place, and a face at a box end the router would seat the same way. Faces are also not offered at ends whose route neither bends nor pays a charged term while Tier 0 is zero. A drawing another thread is routing waits for the memo's answer.
-- **Bounds.** After sizing, a lower bound on Tier 2 counts what any routing must pay. That is area, whitespace and adjacency as sized, plus, per transition, the L1 distance between its end boxes and the fewest turns from seat to seat. Each term holds because weights are non-negative, routing only grows the chart, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring stops term by term, once the count reaches the incumbent. A labelled round routes first and places labels only where the bound can still win.
+- **Moves not offered.** These are a rank move to the rank its state's last pin names, a loop move that leaves the room in place, and a face at a box end the router would seat the same way. Faces are also not offered at ends whose route neither bends nor pays a charged term while Tier 0 is zero, except a start arrow's arrival at its frame's leading cross face, which seats the dot across (§8.5) and so is scored through ordering and sizing. A drawing another thread is routing waits for the memo's answer.
+- **Bounds.** After sizing, a lower bound on Tier 2 counts what any routing must pay. That is area, canvas, whitespace and adjacency as sized, plus, per transition, the L1 distance between its end boxes and the fewest turns from seat to seat. Area, canvas, the start dot's offset and the distances first take off every lane room the reclaim could close (§8.6), and whitespace counts only where there is none. Each term holds because weights are non-negative, routing only grows the drawn box, and an axis-aligned path is at least the L1 distance. A move whose bound cannot beat the incumbent is not routed. Routing stops frame by frame, and scoring stops term by term, once the count reaches the incumbent. A labelled round routes first and places labels only where the bound can still win.
 - **Lean candidates.** A candidate makes almost no heap allocations in steady state, keeps its scratch per thread, and uses compact records.
 
 A chart's size does not shrink its search. Budgets are counts per kind, never a clock or a function of size. The answer to an expensive candidate is a cheaper candidate.
@@ -797,7 +819,7 @@ A profile holds every number layout reads, as a flat block of 32-bit integers. `
 | type | `font_size_grid`, also the em that Tier 2 lengths and area are scored in (§8.10); line height as a ratio |
 | pseudostates | minimum width and height per state kind |
 | packing | the desired aspect ratio `dar_num`/`dar_den`, `trybox`, `sm_tiebreak` (§8.5) |
-| cost | the fifteen Tier 2 weights (§8.10) |
+| cost | the sixteen Tier 2 weights (§8.10) |
 | search | budget and schedule fields, `sweep_count` and `jitter_seed` (§8.11) |
 | retry | how many times, and by how much, layout widens every separation when a route finds no way through (§8.6) |
 
@@ -1031,7 +1053,7 @@ The code is the record of what exists. This section is a short map of it, by are
 
 - **Model** (§5): the columnar chart, with ids as ordinals and tombstones, a source span on every row, extension columns registered from C++, an append-only C++ builder, and structural validation. Multi-document networks load through an iterative loader that resolves includes, aliases and paths the same way on every transport.
 - **Format** (§6): the `.scav` parser, with NFC normalization and a nesting-depth limit, and the comment-preserving canonical printer.
-- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`: in a blind comparison readers ranked its drawings with the deeper `culled` schedule's, at a twelfth of the time. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
+- **Layout** (§8): ranking, ordering, Brandes–Köpf coordinates, bottom-up sizing with rectangle packing, and orthogonal routing with nudging and a seat of its own for every end. Label placement, decorated states, transitions across a region divider, and state growth. Cost (§8.10) and search (§8.11) choose among whole-chart candidates and pinned alternatives. The default search is `fast`: in a blind comparison readers ranked its drawings with the deeper `culled` schedule's, and it takes about a fifth of the time. Two profiles, `readable` and `compact` (§8.12), and a decision trace (§8.13). Output is identical at every thread count (§12).
 - **Drawing** (§9): `DrawList`, the font metrics helper with its bundled font, the reference builder, and the SVG backend.
 - **Highlighting** (§10): only the groundwork. Every draw primitive names the element it came from, and SVG output gives each element its own class.
 - **ABI and bindings** (§11): five handles; the loader, a read-only column accessor, layout, text measurement, `DrawList` and SVG from C; the ABI JSON, extracted and checked against a golden; and a Python binding generated from it over the shared library.
@@ -1052,7 +1074,7 @@ The code is the record of what exists. This section is a short map of it, by are
 ### 14.3 Next
 
 1. **A tool for reporting layout defects.** It shows a rendered chart. The owner highlights flawed regions and annotates each one. The tool writes them out with each region in chart coordinates, the elements under it, and the note, in a form an agent can analyze directly without the image.
-2. **Straight runs by construction.** A route that can run straight does, and a route out of a composite turns at most once into its target, built into the stages rather than left to how far the search reaches. Under `fast`, `unfolded` keeps a run folded, `corner`'s exits turn twice, and `fanwide`'s start dot sits away from its state, where `culled` gets each right; checks under `culled` hold them until then.
+2. **Straight runs by construction.** A route that can run straight does, and a route out of a composite turns at most once into its target, built into the stages rather than left to how far the search reaches. Under `fast`, `unfolded`'s run of three states turns at its middle one, where `culled` lays it on one line; a check under `culled` holds it until then.
 3. **Continued layout quality work**, starting with the layout items above, fork and join bars that take arrivals on one side and departures on the other, and the defects the tool in item 1 reports.
 
 ## 15. Open questions

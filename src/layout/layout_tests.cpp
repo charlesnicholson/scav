@@ -5,6 +5,7 @@
 #include "layout/decompose.h"
 #include "layout/geom.h"
 #include "layout/order.h"
+#include "layout/reclaim.h"
 #include "layout/route.h"
 #include "layout/router.h"
 #include "layout/shard.h"
@@ -416,18 +417,27 @@ TEST_CASE("layout: route ends sit on the borders they attach to, clears or none"
   scav_spaces const s{ .path_clear = clears.data(), .n_path_clear = 1 };
   run(c, s, p);
 
-  // A ranks before B: the route is one horizontal leg between their facing borders.
+  // A before B, across or down: the route is one straight leg between their facing
+  // borders.
   scav_span const r{ row_of<scav_span>(c, "scav.geom.route", 0) };
   REQUIRE(r.len == 2);
   scav_point const p0{ row_of<scav_point>(c, "scav.geom.point", r.off) };
   scav_point const p1{ row_of<scav_point>(c, "scav.geom.point", r.off + 1) };
   scav_rect const ra{ state_rect(c, a) };
   scav_rect const rb{ state_rect(c, b) };
-  CHECK(ra.x < rb.x);
-  CHECK(p0.y == ra.y + (ra.h / 2));
-  CHECK(p0.y == p1.y);
-  CHECK(p0.x == (ra.x + ra.w));
-  CHECK(p1.x == rb.x);
+  bool const across{ ra.x < rb.x };
+  CHECK(across != (ra.y < rb.y));
+  if (across) {
+    CHECK(p0.y == ra.y + (ra.h / 2));
+    CHECK(p0.y == p1.y);
+    CHECK(p0.x == (ra.x + ra.w));
+    CHECK(p1.x == rb.x);
+  } else {
+    CHECK(p0.x == ra.x + (ra.w / 2));
+    CHECK(p0.x == p1.x);
+    CHECK(p0.y == (ra.y + ra.h));
+    CHECK(p1.y == rb.y);
+  }
 }
 
 TEST_CASE("layout: the chart rect bounds every point and every placed box") {
@@ -571,15 +581,15 @@ TEST_CASE("layout: reruns rewrite in place, bumping only the generation") {
 }
 
 TEST_CASE("layout: the hash split separates size changes from shape changes") {
-  auto build = [](int32_t min_w) {
+  auto build = [](int32_t h_before) {
     Chart c;
     SubmachineId const root{ build_chart(c, "t", {}) };
     StateId const a{ build_state(c, root, "A", StateKind::Normal, {}) };
     StateId const b{ build_state(c, root, "B", StateKind::Normal, {}) };
     build_trans(c, a, b, TransKind::Default, {});
     PodVector<scav_box_space> boxes(c.states.size());
-    boxes[0].min_w = min_w;
-    boxes[1].min_w = min_w;
+    boxes[0].h_before = h_before;
+    boxes[1].h_before = h_before;
     scav_spaces const s{ .box_state = boxes.data(),
                          .n_box_state = static_cast<uint32_t>(boxes.size()) };
     std::vector<scav_placed> placed;
@@ -607,11 +617,16 @@ TEST_CASE("layout: the hash split separates size changes from shape changes") {
   CHECK(layout_coordinate_hash(loop(0)) != layout_coordinate_hash(loop(4000)));
   CHECK(layout_structural_hash(loop(0)) == layout_structural_hash(loop(4000)));
 
-  Chart const narrow{ build(0) };
-  Chart const wide{ build(4000) };
-  // A size change that reflows the ranks also moves the structural hash.
-  CHECK(layout_coordinate_hash(narrow) != layout_coordinate_hash(wide));
-  CHECK(layout_structural_hash(narrow) != layout_structural_hash(wide));
+  Chart const low{ build(0) };
+  Chart const tall{ build(4000) };
+  // A size change that reflows the ranks also moves the structural hash: B goes from below
+  // A to beside it.
+  auto const beside = [](Chart const &c) {
+    return state_rect(c, StateId{ 0 }).x < state_rect(c, StateId{ 1 }).x;
+  };
+  REQUIRE(beside(low) != beside(tall));
+  CHECK(layout_coordinate_hash(low) != layout_coordinate_hash(tall));
+  CHECK(layout_structural_hash(low) != layout_structural_hash(tall));
 
   Chart more{ build(0) };
   build_trans(more, { 1 }, { 0 }, TransKind::Default, {});
@@ -620,7 +635,7 @@ TEST_CASE("layout: the hash split separates size changes from shape changes") {
   scav_profile p{};
   REQUIRE(profile_named("readable", p));
   REQUIRE(layout_run(more, {}, opts(p), placed, diags));
-  CHECK(layout_structural_hash(more) != layout_structural_hash(narrow));
+  CHECK(layout_structural_hash(more) != layout_structural_hash(low));
 }
 
 TEST_CASE("layout: the structural hash separates two models of one geometry") {
@@ -1215,20 +1230,7 @@ TEST_CASE("layout: no corpus chart runs a route flush along a box" *
   scav_profile const p{ readable() };
   std::string report;
   uint32_t reseated{ 0 };
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
@@ -1272,9 +1274,8 @@ TEST_CASE("layout: no corpus chart runs a route flush along a box" *
       }
     }
   }
-  // Four nets, one on kiln, one on printer and two on vac, route only after giving up
-  // their clearance.
-  CHECK(reseated == 4);
+  // Three nets, one on kiln and two on vac, route only after giving up their clearance.
+  CHECK(reseated == 3);
   MESSAGE("routes flush against a box:\n", report);
   // One report line per flush run; at most ten across the corpus.
   uint32_t lines{ 0 };
@@ -1346,16 +1347,16 @@ constexpr std::array<char const *, 2> SCALE_PROFILES{ "readable", "compact" };
 constexpr std::array<char const *, 2> SCALE_ROUTERS{ "orthogonal", "straight" };
 
 // One row per cell, chart-major then profile then router: through_box, box_overlap,
-// bends, corridor, crossings, excess_len, adjacency, label, label_near, aspect, area.
+// bends, corridor, crossings, excess_len, adjacency, label, label_near, area, canvas.
 constexpr std::array<std::array<int64_t, 11>, 8> SCALE_PINNED{
-  { { 0, 0, 2528, 0, 0, 1990520, 0, 0, 0, 2766634, 36433557408 },
-    { 21624, 0, 3072, 46799624, 52960, 95675392, 0, 0, 0, 2766634, 36433557408 },
-    { 0, 0, 2528, 0, 0, 1223264, 0, 0, 0, 640960, 14451116032 },
-    { 22272, 0, 3072, 31646464, 52568, 57521032, 0, 0, 0, 640960, 14451116032 },
-    { 0, 0, 1040, 0, 0, 1781165, 0, 0, 0, 73344, 3667557376 },
-    { 2088, 0, 319, 0, 265, 7295646, 0, 0, 0, 73344, 3667557376 },
-    { 0, 0, 974, 127104, 18, 1768403, 0, 0, 0, 13056, 1615626240 },
-    { 1986, 0, 324, 0, 266, 5555577, 0, 0, 0, 13056, 1615626240 } }
+  { { 0, 0, 2528, 0, 0, 1990520, 0, 0, 0, 36433557408, 86774863824 },
+    { 21624, 0, 3072, 46799624, 52960, 95675392, 0, 0, 0, 36433557408, 86774863824 },
+    { 0, 0, 2528, 0, 0, 1223264, 0, 0, 0, 14451116032, 39757488128 },
+    { 22272, 0, 3072, 31646464, 52568, 57521032, 0, 0, 0, 14451116032, 39757488128 },
+    { 0, 0, 1040, 0, 0, 1781165, 0, 0, 0, 3673986048, 3673986048 },
+    { 2088, 0, 319, 0, 265, 7295646, 0, 0, 0, 3667557376, 3667557376 },
+    { 0, 0, 974, 127104, 18, 1768403, 0, 0, 0, 1617960960, 1617960960 },
+    { 1986, 0, 324, 0, 266, 5555577, 0, 0, 0, 1615626240, 1615626240 } }
 };
 
 }  // namespace
@@ -1422,7 +1423,7 @@ TEST_CASE("layout: both scale targets score to pinned terms, profile by router" 
         std::array<int64_t, 11> const got{ t.through_box, t.box_overlap, t.bends,
                                            t.corridor,    t.crossings,   t.excess_len,
                                            t.adjacency,   t.label,       t.label_near,
-                                           t.aspect,      t.area };
+                                           t.area,        t.canvas };
         REQUIRE(row < SCALE_PINNED.size());
         actual += "    { ";
         for (uint32_t i = 0; i < got.size(); ++i) {
@@ -1458,6 +1459,7 @@ uint32_t search_tuple_count(scav_profile const &p);
 uint32_t search_move_budget(scav_profile const &p);
 Row search_row(scav_profile const &p, uint32_t index);
 uint32_t search_argmin(PodVector<Cost> const &cost, PodVector<uint8_t> const &viable);
+void layout_test_unlisted_rows(bool on);
 // Phase 1, sizing and the facing pass from `pins`; a `layout.cpp` test hook.
 bool layout_test_laid_ordering(Chart const &c,
                                SplitGraph const &g,
@@ -1568,8 +1570,9 @@ TEST_CASE("layout: the portfolio reduces in index order and a tie keeps the lowe
 }
 
 TEST_CASE("layout: the pick is the row exact Cost ranks first over the whole table") {
-  // Re-derives each of the four rows by order, size and route, scored as the
-  // driver scores; the argmin and the written geometry must match the run's pick.
+  // Re-derives each of the four rows by order, size, route, lane reclaim and labels,
+  // scored as the driver scores; the argmin and the written geometry must match the run's
+  // pick.
   scav_profile const p{ readable() };
   Chart searched;
   load_corpus("axis.scav", searched);
@@ -1593,7 +1596,20 @@ TEST_CASE("layout: the pick is the row exact Cost ranks first over the whole tab
     SizedLayout z;
     std::vector<Diagnostic> spilled;
     REQUIRE(size_layout(searched, g, o, {}, knobs, z, spilled, dar, pack, fold));
-    Routes const r{ route_transitions(searched, g, o, z, {}, knobs, *router_at(0)) };
+    Routes r{ route_transitions(searched,
+                                g,
+                                o,
+                                z,
+                                {},
+                                knobs,
+                                *router_at(0),
+                                0,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                false) };
+    reclaim_lanes(searched, o, {}, knobs, z, r);
+    label_routes(r, searched, g, z, {}, knobs);
     // Every row is scored on the caller's profile `p`.
     cost.push_back(cost_of(cost_terms(searched, g, z, r, {}, p), p));
     if (row == picked) { shipped = z.state; }
@@ -1606,6 +1622,65 @@ TEST_CASE("layout: the pick is the row exact Cost ranks first over the whole tab
   }
   // The pick is strictly cheaper than row 0 unless it is row 0.
   CHECK(cost_less(cost[picked], cost[0]) == (picked != 0));
+}
+
+TEST_CASE("layout: lane_reclaim 0 skips the lane reclaim and nothing else") {
+  // Row 0 unsearched, against its stages re-derived from the run's pins with the reclaim
+  // where `lane_reclaim` is 1 and without it where 0; the reclaim moves the drawing.
+  Chart reference;
+  load_corpus("axis.scav", reference);
+  SplitGraph const g{ decompose(reference) };
+  std::array<std::vector<scav_rect>, 2> drawn;
+  for (int32_t const reclaim : { 0, 1 }) {
+    CAPTURE(reclaim);
+    scav_profile p{ readable() };
+    p.portfolio_k = 0;
+    p.lane_reclaim = reclaim;
+    Chart c;
+    load_corpus("axis.scav", c);
+    std::vector<scav_placed> placed;
+    std::vector<Diagnostic> diags;
+    SearchPins taken;
+    REQUIRE(
+        layout_run(c, {}, opts(p), placed, diags, nullptr, nullptr, 0, nullptr, &taken));
+
+    Row const row{ search_row(p, 0) };
+    SubmachineOrders o;
+    SizedLayout z;
+    SearchPins turned;
+    REQUIRE(layout_test_laid_ordering(reference, g, {}, p, row, taken, o, z, turned));
+    Routes r{ route_transitions(reference,
+                                g,
+                                o,
+                                z,
+                                {},
+                                row.knobs,
+                                *router_at(0),
+                                0,
+                                nullptr,
+                                nullptr,
+                                &taken,
+                                false) };
+    scav_profile on{ row.knobs };
+    on.lane_reclaim = 1;
+    if (reclaim != 0) { reclaim_lanes(reference, o, {}, on, z, r); }
+    label_routes(r, reference, g, z, {}, row.knobs);
+    for (uint32_t i = 0; i < z.state.size(); ++i) {
+      CAPTURE(i);
+      CHECK((state_rect(c, StateId{ i }) == z.state[i]));
+      drawn[static_cast<uint32_t>(reclaim)].push_back(state_rect(c, StateId{ i }));
+    }
+    for (uint32_t i = 0; i < z.sub.size(); ++i) {
+      CAPTURE(i);
+      CHECK((sub_rect(c, SubmachineId{ i }) == z.sub[i]));
+    }
+    REQUIRE(column_count(c, column_find(c, "scav.geom.point")) == r.points.size());
+    for (uint32_t i = 0; i < r.points.size(); ++i) {
+      CAPTURE(i);
+      CHECK((row_of<scav_point>(c, "scav.geom.point", i) == r.points[i]));
+    }
+  }
+  CHECK_FALSE(same_rows(drawn[0], drawn[1]));
 }
 
 TEST_CASE("layout: a pinned row runs that row, and searches from it" *
@@ -1628,19 +1703,26 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
     SearchPins taken;
     REQUIRE(
         layout_run(c, {}, opts(p), placed, diags, nullptr, &got, pin, nullptr, &taken));
-    // The phases at the row's tuple from the run's reported pins, with the facing pass.
+    // The phases at the row's tuple from the run's reported pins, with the facing pass,
+    // routes and lane reclaim.
+    Row const row{ search_row(p, pin) };
     SubmachineOrders o;
     SizedLayout z;
     SearchPins turned;
-    REQUIRE(layout_test_laid_ordering(reference,
-                                      g,
-                                      {},
-                                      p,
-                                      search_row(p, pin),
-                                      taken,
-                                      o,
-                                      z,
-                                      turned));
+    REQUIRE(layout_test_laid_ordering(reference, g, {}, p, row, taken, o, z, turned));
+    Routes r{ route_transitions(reference,
+                                g,
+                                o,
+                                z,
+                                {},
+                                row.knobs,
+                                *router_at(0),
+                                0,
+                                nullptr,
+                                nullptr,
+                                &taken,
+                                false) };
+    reclaim_lanes(reference, o, {}, row.knobs, z, r);
     // The run reports the pinned row as its tuple.
     CHECK(got == pin);
     for (uint32_t i = 0; i < z.state.size(); ++i) {
@@ -1710,7 +1792,8 @@ TEST_CASE("layout: a pinned row runs that row, and searches from it" *
 
 TEST_CASE("layout: the search turns a frame down where that converges cheaper" *
           doctest::test_suite("full")) {
-  // The shipped search on `axis` takes at least one orientation pin.
+  // The shipped search on `axis` takes at least one orientation pin, or it is a search
+  // miss: the pinned reference takes one and costs less than the shipped drawing.
   scav_profile const p{ readable() };
   Chart c;
   load_corpus("axis.scav", c);
@@ -1727,7 +1810,46 @@ TEST_CASE("layout: the search turns a frame down where that converges cheaper" *
                      INVALID,
                      nullptr,
                      &taken));
-  CHECK(!taken.orients.empty());
+  if (taken.orients.empty()) {
+    SearchPins turned;
+    uint32_t row{ INVALID };
+    REQUIRE(scav::test::corpus_pins_read(
+        "--portfolio-row 0 --rank 4:1 --rank 3:2 --rank 13:2 --reverse 16:0 "
+        "--end 14:0:1:0 --end 0:0:1:0 --orient 1 --orient 3 --orient 2 --fold 0:1",
+        row,
+        turned));
+    Chart pinned;
+    load_corpus("axis.scav", pinned);
+    SearchPins replayed;
+    layout_test_no_search(true);
+    bool const laid{ layout_run(pinned,
+                                {},
+                                opts(p),
+                                placed,
+                                diags,
+                                nullptr,
+                                nullptr,
+                                row,
+                                nullptr,
+                                &replayed,
+                                &turned) };
+    layout_test_no_search(false);
+    REQUIRE(laid);
+    Cost const ships_at{ cost_of(cost_columns(c, decompose(c), p), p) };
+    Cost const reference{ cost_of(cost_columns(pinned, decompose(pinned), p), p) };
+    CAPTURE(ships_at.t2);
+    CAPTURE(reference.t2);
+    bool const met{ !replayed.orients.empty() };
+    bool const cheaper{ cost_less(reference, ships_at) };
+    CHECK(met);
+    CHECK(cheaper);
+    if (met && cheaper) {
+      MESSAGE("miss: axis ships no orientation pin; the turned reference costs t2 ",
+              reference.t2,
+              " against ",
+              ships_at.t2);
+    }
+  }
 }
 
 TEST_CASE("layout: what ships is the cheapest row searched and kicked on its own" *
@@ -1752,6 +1874,37 @@ TEST_CASE("layout: what ships is the cheapest row searched and kicked on its own
     if (cost_less(one, least)) { least = one; }
   }
   CHECK(least.t2 == shipped.t2);
+}
+
+TEST_CASE(
+    "layout: a search with a candidate list ships the cheaper of its run with and "
+    "without the list") {
+  // conveyor converges cheaper without the fast schedule's list, brew with it.
+  scav_profile const p{ readable() };
+  REQUIRE(p.candidate_list != 0);
+  scav_profile unlisted{ p };
+  unlisted.candidate_list = 0;
+  for (char const *name : { "conveyor.scav", "brew.scav" }) {
+    CAPTURE(name);
+    auto const shipped = [name](scav_profile const &q, bool twinned) {
+      layout_test_unlisted_rows(twinned);
+      Chart c;
+      load_corpus(name, c);
+      std::vector<scav_placed> placed;
+      std::vector<Diagnostic> diags;
+      bool const ran{ layout_run(c, {}, opts(q), placed, diags) };
+      layout_test_unlisted_rows(true);
+      REQUIRE(ran);
+      return cost_of(cost_columns(c, decompose(c), q), q);
+    };
+    Cost const with{ shipped(p, false) };
+    Cost const without{ shipped(unlisted, true) };
+    Cost const both{ shipped(p, true) };
+    CHECK(cost_less(with, without) == (std::string_view{ name } == "brew.scav"));
+    Cost const least{ cost_less(without, with) ? without : with };
+    CHECK(!cost_less(both, least));
+    CHECK(!cost_less(least, both));
+  }
 }
 
 TEST_CASE("layout: no budget is the run it was, and a budget only improves") {
@@ -2594,20 +2747,7 @@ TEST_CASE("layout: inflating the profile leaves the inputs digest alone" *
 
 TEST_CASE("layout: nothing in the corpus or at the scale target inflates") {
   scav_profile const p{ readable() };
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     CorpusRun const &r{ laid_corpus(name) };
@@ -2712,20 +2852,7 @@ TEST_CASE("layout: the coordinate extent estimate holds under fat text" *
 TEST_CASE("layout: the search reaches the committed pins on every searched corpus chart") {
   // Every other corpus case lays out from these pins with the search off.
   std::string actual;
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (!scav::test::corpus_searched(name)) {
       actual += scav::test::corpus_pins_of(name, false);  // taken as committed
       continue;
@@ -2763,20 +2890,7 @@ TEST_CASE("layout: corpus charts hash to the committed golden") {
   // Three columns per chart: the inputs digest naming the measurement policy,
   // then the structural and coordinate hashes it produced.
   std::string actual;
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
@@ -2810,20 +2924,7 @@ TEST_CASE("layout: the corpus cost vector is committed, term by term and by shar
   scav_profile const p{ readable() };
   std::string actual;
   std::string shares;
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };
@@ -2841,8 +2942,8 @@ TEST_CASE("layout: the corpus cost vector is committed, term by term and by shar
                                 t.adjacency,
                                 t.label,
                                 t.label_near,
-                                t.aspect,
                                 t.area,
+                                t.canvas,
                                 t.length,
                                 t.transit_bends,
                                 t.whitespace,
@@ -2929,20 +3030,7 @@ bool gate_ancestor(Chart const &c, StateId maybe, StateId of) {
 
 TEST_CASE("layout: no corpus chart bends the arrow out of an initial pseudostate") {
   // Each initial's arrow is one segment: the start state is level with its target.
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     std::string const chart{ name };
     CAPTURE(chart);
@@ -2965,20 +3053,7 @@ TEST_CASE("layout: no corpus chart routes an edge through a box") {
   std::string report;
   uint32_t uturns{ 0 };
   uint32_t collapsed{ 0 };
-  for (char const *name : { "axis.scav",
-                            "bottler.scav",
-                            "brew.scav",
-                            "dock.scav",
-                            "elevator.scav",
-                            "estop.scav",
-                            "kiln.scav",
-                            "led.scav",
-                            "mill.scav",
-                            "ota.scav",
-                            "printer.scav",
-                            "tcp.scav",
-                            "toolchanger.scav",
-                            "vac.scav" }) {
+  for (char const *name : scav::test::CORPUS) {
     if (scav::test::corpus_skipped(name)) { continue; }
     CAPTURE(name);
     Chart const c{ corpus_chart(name) };

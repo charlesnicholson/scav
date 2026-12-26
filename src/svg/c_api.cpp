@@ -61,10 +61,17 @@ scav_result scav_svg_write(scav_drawlist const *list,
   return SCAV_OK;
 }
 
-scav_result scav_svg_bounds(scav_drawlist const *list, scav_rect *out, uint32_t out_size) {
+scav_result scav_svg_bounds(scav_drawlist const *list,
+                            scav_metrics const *metrics,
+                            scav_rect *out,
+                            uint32_t out_size) {
   if (out_size != sizeof(scav_rect)) { return SCAV_E_ABI; }
-  if ((list == nullptr) || (out == nullptr)) { return SCAV_E_INVALID_ARG; }
-  *out = scav::svg_bounds(list->list);
+  if ((list == nullptr) || (metrics == nullptr) || (out == nullptr)) {
+    return SCAV_E_INVALID_ARG;
+  }
+  uint32_t bad{ 0 };
+  if (!scav::drawlist_validate(list->list, bad)) { return SCAV_E_DRAWLIST; }
+  *out = scav::svg_bounds(list->list, metrics->metrics);
   return SCAV_OK;
 }
 

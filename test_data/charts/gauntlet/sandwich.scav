@@ -1,0 +1,10 @@
+// A start arrow into a state that has a round trip with a neighbour: the start arrow
+// does not land between the round trip's two ends.
+chart sandwich "a start arrow beside a round trip" {
+  state Main,
+  state Side,
+
+  trans * -> Main,
+  trans Main -> Side "go",
+  trans Side -> Main "back",
+}

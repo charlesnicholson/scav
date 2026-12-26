@@ -1,0 +1,37 @@
+// A deep history entered only from a sibling of its composite, beside two composites: it
+// sits on the face its route crosses, level with that sibling, so the route is straight.
+chart restored "a history held at a corner of its composite" {
+  state Main "the machine in normal service" {
+    state Idle "waiting, nothing queued",
+    state Busy "between two steps" {
+      state Start,
+      state Middle,
+      state Finish,
+      trans * -> Start,
+      trans Start -> Middle "at speed",
+      trans Middle -> Finish "step near",
+    },
+    state Cycle "an open cycle" {
+      state Opening,
+      state Open "dwell",
+      state Closing,
+      trans * -> Opening,
+      trans Opening -> Open "open limit",
+      trans Open -> Closing "dwell over",
+    },
+    state Resume deephistory,
+    trans * -> Idle,
+    trans Idle -> Busy "call",
+    trans Busy/Finish -> Cycle "level",
+    trans Cycle/Closing -> Idle "closed, idle",
+  },
+  state Away "on backup, brakes set",
+  state Manual "manual control from the outside",
+
+  trans * -> Main,
+  trans Main -> Away "mains lost",
+  trans Away -> Main/Resume "mains back",
+  trans Main -> Manual "key on",
+  trans Manual -> Main "key off",
+  trans Main/Cycle/Open -> Manual "override",
+}

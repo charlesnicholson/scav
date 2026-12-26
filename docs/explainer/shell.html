@@ -605,10 +605,10 @@ table.sx-table tr.hl td { background: color-mix(in srgb, var(--series-2) 12%, tr
     // Every term this figure can draw, with the marks that earn it.
     function measure(g) {
       var EM = d().EM;
-      var R = {}, pieces = [], m = { bends: [], crossings: [], corridor: [], crowding: [], excess: [], lor: [] };
+      var R = {}, B = {}, pieces = [], m = { bends: [], crossings: [], corridor: [], crowding: [], excess: [], lor: [] };
       var T = { bends: 0, crossings: 0, corridor: 0, crowding: 0, length: 0, excess_len: 0, label_over_route: 0 };
       (g.trans || []).forEach(function (t) {
-        var P = t.points || []; R[t.id] = P;
+        var P = t.points || []; R[t.id] = P; B[t.id] = (t.ports || []).length;   // a port per border the route crosses
         for (var k = 0; k + 1 < P.length; k++) {
           pieces.push({ a: P[k], b: P[k + 1], t: t.id, k: k });
           if (k + 2 < P.length && dir(P[k], P[k + 1]) !== dir(P[k + 1], P[k + 2])) { T.bends++; m.bends.push({ p: P[k + 1], t: t }); }
@@ -619,9 +619,9 @@ table.sx-table tr.hl td { background: color-mix(in srgb, var(--series-2) 12%, tr
         var u = pieces[i], v = pieces[j];
         if (u.t === v.t) continue;
         if (crosses(u.a, u.b, v.a, v.b)) {
-          T.crossings++; crossOf[u.t] = (crossOf[u.t] || 0) + 1; crossOf[v.t] = (crossOf[v.t] || 0) + 1;
+          T.crossings += 1 + B[u.t] + B[v.t]; crossOf[u.t] = (crossOf[u.t] || 0) + 1; crossOf[v.t] = (crossOf[v.t] || 0) + 1;
           var s = orient(u.a, u.b, v.a) / (orient(u.a, u.b, v.a) - orient(u.a, u.b, v.b));
-          m.crossings.push({ p: [v.a[0] + (v.b[0] - v.a[0]) * s, v.a[1] + (v.b[1] - v.a[1]) * s], u: u.t, v: v.t });
+          m.crossings.push({ p: [v.a[0] + (v.b[0] - v.a[0]) * s, v.a[1] + (v.b[1] - v.a[1]) * s], u: u.t, v: v.t, borders: B[u.t] + B[v.t] });
         }
         var sh = shared(u.a, u.b, v.a, v.b);
         if (sh) {
@@ -659,8 +659,17 @@ table.sx-table tr.hl td { background: color-mix(in srgb, var(--series-2) 12%, tr
           if (lb[0] < x + w && x < lb[0] + lb[2] && lb[1] < y + h && y < lb[1] + lb[3]) { T.label_over_route++; m.lor.push({ t: t, p: p }); }
         });
       });
-      var bx = g.box; T.area = bx[2] * bx[3]; T.aspect = Math.abs(bx[2] * 10 - bx[3] * 16);
-      return { T: T, marks: m, crossOf: crossOf };
+      // The drawn box: live states, route points and placed labels.
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      function grow(x, y) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      (g.states || []).forEach(function (st) { if (st.live) { grow(st.rect[0], st.rect[1]); grow(st.rect[0] + st.rect[2], st.rect[1] + st.rect[3]); } });
+      (g.trans || []).forEach(function (t) {
+        (t.points || []).forEach(function (q) { grow(q[0], q[1]); });
+        if (t.label_box) { grow(t.label_box[0], t.label_box[1]); grow(t.label_box[0] + t.label_box[2], t.label_box[1] + t.label_box[3]); }
+      });
+      var bw = x1 - x0, bh = y1 - y0;
+      T.area = bw * bh; T.canvas = Math.max(bw * bh, Math.floor(bw * bw / 2), bh * bh);
+      return { T: T, marks: m, crossOf: crossOf, box: [x0, y0, bw, bh] };
     }
     return { get TERMS() { return d().TERMS; }, get W() { return d().W; }, get EM() { return d().EM; }, get UNIT() { return d().UNIT; },
              get UNAME() { return d().UNAME; }, cdiv: cdiv, weighted: weighted, measure: measure };

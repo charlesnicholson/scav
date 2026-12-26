@@ -1,0 +1,62 @@
+// A yard shunting locomotive that couples to wagons and hauls them to an overhaul bay:
+// composites nested four tiers, a choice, wordy descriptions, notes on transitions, and
+// transitions that exit a composite from a state within it.
+chart shunter "yard shunting locomotive" {
+  state Idle "Enter: the engine stands on a yard road with its brakes applied,\nno wagons on the hook, and waits for the driver to start a new move.\nExit: release brakes.",
+  state Coupled "The engine has a wagon on its hook or is closing on one.\nIf the wagon comes uncoupled or the hook slips at any point, the move ends and the\nengine returns to rest; a stalled or barred shunt drops back to withdrawing first." {
+    state Shunting "Covers the whole shunt, from the first approach to the\nwagon through coupling and hauling. A timeout, a barred move, a halt\nfrom the yardmaster or a coupler fault pulls back out." {
+      state Approaching "Enter: creep toward the wagon at walking pace with\nthe horn sounded and the sander ready, until the buffers touch and the\nwagon is felt to be abutted.",
+      state Inspecting "The shunter walks round the wagon to check its brakes,\nwheels, buffers and coupling gear before it is moved.",
+      state DigitSighting "The shunter reads the number painted on the wagon\nand checks it against the list; if it cannot be read in time the coupler check runs.",
+      state CouplerChoice choice,
+      state CentreCoupling "The wagon has a buckeye, so the knuckles are set\nopen and the engine eases in until the jaws lock; the lock pin is checked by hand\nbefore the wagon is taken on as coupled through the centre.",
+      state ScrewHook "The wagon has no buckeye, so the engine stops buffer to buffer\nand the shunter steps between to drop the link on the hook.\nEnter: the screw is turned until the buffers are just touching and tight.",
+      state Rostered "The wagon is now booked to this engine for the move to the bay.\nIt holds the warrant for the move, the haul itself and the booking of a road at the depot." {
+        state ShuntWarrant "Enter: ask the signal box for a warrant to move the wagon\nacross the yard and wait with brakes on until permission is granted.\nExit: note the warrant number in the log before moving.",
+        state Hauling "Enter: release the brakes and take up the slack in the\ncouplings gently, then open the regulator a notch at a time so the\nwagon does not snatch. Keep to walking pace over points and to a\nsteady crawl on plain track, and watch the wagon from the cab window or through\nthe shunter, who walks ahead with a lamp or flag to give signals.\nSound the horn before each crossing of a walkway and stop\nshort of any road that is not set, waiting for the signal box to clear\nit. On a falling grade hold the train on the engine brake and\nkeep the wagon brakes in reserve. If the shunter shows a stop or\nthe lamp goes out, stop at once and wait for a fresh signal before moving.\nThe move is done when the head of the train reaches the overhaul bay and the bay is\nreported free; the engine then halts and asks for a depot booking.",
+        state DepotBooking "Enter: tell the depot office the wagon number and its defects\nand ask for a bay road. Wait at the bay entry signal until the depot confirms\nthe booking and the shunter calls the engine on into the bay.",
+
+        trans * -> ShuntWarrant,
+        trans ShuntWarrant -> Hauling "MOVE_PERMIT",
+        trans Hauling -> DepotBooking "BAY_FREE",
+      },
+
+      trans * -> Approaching,
+      trans Approaching -> Inspecting "WAGON_ABUTTED",
+      trans Inspecting -> DigitSighting "INSPECTION_DONE",
+      trans DigitSighting -> CouplerChoice "NUMBER_SIGHTED, SHUNT_TIMER",
+      trans CouplerChoice -> CentreCoupling { @hsm:name = "HasBuckeye" },
+      trans CouplerChoice -> ScrewHook { @hsm:default },
+      trans CentreCoupling -> Rostered "CENTRE_COUPLED",
+      trans ScrewHook -> Rostered "SCREW_TIGHT",
+    },
+    state Withdrawing "The shunt has been given up because it ran out of time, the\nmove was barred, the yardmaster called a halt or the coupler gave a fault.\nEnter: ease back clear of the wagon and wait for it to be uncoupled by hand.",
+
+    trans * -> Shunting,
+    trans Shunting -> Withdrawing "SHUNT_TIMER, MOVE_BARRED, YARDMASTER_HALT, COUPLER_ERROR",
+  },
+  state Bay "The engine pushes the wagon into the overhaul bay and stays with it while\nthe brake blocks are relined, then proves the brakes before leaving. A\nfailed job or a timeout sends the engine back to rest; a wagon that comes loose\nduring the work is found again and recoupled before carrying on." {
+    state BayShove "Enter: shove the wagon slowly down the bay road to\nthe stop block and set its hand brake. The shunter then lifts\nthe coupling off the hook so the wagon stands alone over the inspection\npit, ready for the fitters, while the engine waits close behind it.",
+    state BaySeek "The engine looks for the wagon on the bay road after it has come off\nthe hook, moving at a crawl with the shunter walking ahead and watching\nfor the wagon number. When the wagon is seen, the engine\nstops short of it so the fitters can set the jacks before recoupling.",
+    state BayRecouple "Enter: couple back on to the wagon once the jacks are\nset under it, so the engine can hold it steady while it is lifted\nfor work.",
+    state BayRelining "The fitters reline the brake blocks while the engine holds the\nwagon still. At each timed check the driver asks the fitters how far they are.\nIf the wagon comes loose, the engine goes back to finding it on the bay road.\nExit: lower the jacks.",
+    state BayProving "Enter: apply and release the wagon brakes several times and run\na short test move along the bay road to prove the new linings hold.\nExit: the engine uncouples to rest.",
+
+    trans * -> BayShove,
+    trans BayShove -> BaySeek "WAGON_UNCOUPLED, HOOK_SLIPPED",
+    trans BaySeek -> BayRecouple "BAY_WAGON_SEEN",
+    trans BayRecouple -> BayRelining "BAY_JACKS_SET",
+    trans BayRecouple -> BaySeek "WAGON_UNCOUPLED, HOOK_SLIPPED" { @hsm:handler },
+    trans internal BayRelining -> BayRelining "SHUNT_TIMER" { @hsm:handler },
+    trans BayRelining -> BayProving "BAY_RELINING_DONE",
+    trans BayRelining -> BaySeek "WAGON_UNCOUPLED, HOOK_SLIPPED" { @hsm:handler },
+    trans BayProving -> Idle "BAY_PROVEN",
+  },
+
+  trans Coupled -> Idle "WAGON_UNCOUPLED, HOOK_SLIPPED",
+  trans Bay -> Idle "BAY_FAILED",
+  trans Bay -> Idle "SHUNT_TIMER",
+  trans * -> Idle,
+  trans Idle -> Coupled "START",
+  trans Coupled/Shunting/Rostered/DepotBooking -> Bay "START_BAY",
+}

@@ -1,0 +1,10 @@
+// A state reached only across its composite's border, its route back out reversed in
+// the composite: it sits against the face both routes cross.
+chart reversed "a held state with a reversed route" {
+  state Outside,
+  state Box { state Held },
+
+  trans * -> Outside,
+  trans Outside -> Box/Held "in",
+  trans Box/Held -> Outside "out",
+}

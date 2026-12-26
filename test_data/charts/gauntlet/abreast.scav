@@ -1,0 +1,11 @@
+// Two transitions from one state into two unconnected children of a composite. Each
+// child is held to the face its port is on and packed against it, so each route
+// enters on its own line, straight to its child.
+chart abreast "two arrivals into unconnected children of a composite" {
+  state Source,
+  state Box { state A, state B },
+
+  trans * -> Source,
+  trans Source -> Box/A,
+  trans Source -> Box/B,
+}

@@ -62,92 +62,96 @@ chart vac "robot vacuum" (test_data/charts/vac.scav:3)
   include dock "dock.scav" -> test_data/charts/dock.scav (test_data/charts/vac.scav:4)
   include lamp "./led.scav" -> test_data/charts/led.scav (test_data/charts/vac.scav:7)
   include lamp "led.scav" -> test_data/charts/led.scav (test_data/charts/dock.scav:4)
-geometry structural b2e61ee6 coordinate 6db6d66d
-  chart 0,0 15510x9142
-  rests on --portfolio-row 0 --rank 10:1 --rank 19:3 --rank 1:1 --rank 17:0 --rank 4:1 --rank 14:3 --end 19:0:1:3 --end 4:0:1:1 --end 13:0:0:2 --orient 1 --orient 5
-  cost t0 0 t2 7167
-    tier0 through_box 0 through_band 0 box_overlap 0 vanished 0 flush 0 through_region 0 retrace 0 self_crossing 0 shared_run 0 label_over_box 0 label_over_route 0 label_far 0 loop_unanchored 0
-    bends 4 em_power 0 share 2857bp
+geometry structural 5a4f194a coordinate 5b9f547b
+  chart 0,0 15030x9142
+  rests on --portfolio-row 0 --rank 2:0 --rank 7:1 --rank 18:2 --rank 14:3 --rank 11:1 --cut 1:0 --reverse 11:0 --end 2:0:1:2 --end 5:0:1:0 --end 13:0:0:2 --end 19:0:0:3 --orient 2 --orient 5 --fold 6:1 --fold 4:1
+  cost t0 0 t2 11236
+    tier0 through_box 0 through_band 0 box_overlap 0 vanished 0 flush 0 through_region 0 retrace 0 self_crossing 0 shared_run 0 label_over_box 0 label_over_route 0 label_far 0 loop_unanchored 0 bar_side 0
+    bends 4 em_power 0 share 1822bp
     corridor 0 em_power 1 share 0bp
     crossings 0 em_power 0 share 0bp
-    excess_len 1254 em_power 1 share 39bp
+    excess_len 1260 em_power 1 share 24bp
     adjacency 0 em_power 0 share 0bp
     label 0 em_power 0 share 0bp
-    label_near 13 em_power 1 share 66bp
-    aspect 8828 em_power 1 share 128bp
-    area 141792420 em_power 2 share 5367bp
+    label_near 13 em_power 1 share 42bp
+    area 134668800 em_power 2 share 3252bp
+    canvas 134668800 em_power 2 share 3252bp
     crowding 0 em_power 1 share 0bp
-    length 26368 em_power 1 share 1540bp
+    length 38204 em_power 1 share 1416bp
     transit_bends 0 em_power 0 share 0bp
-    whitespace 51535172 em_power 2 share 0bp
+    whitespace 49854701 em_power 2 share 0bp
     backward_starts 0 em_power 0 share 0bp
     leaf_aspect 0 em_power 1 share 0bp
-  profile em 192 line_height 269 pad 128 rank_sep 576 node_sep 288 sub_sep 192 dar_num 16 dar_den 10 route_clearance 96 border_band 128 box_clearance 128 bend_penalty 576 label_leader 96 loop_gap 64 loop_reach 128 loop_lane 269 w_bends 512 w_corridor 48 w_crossings 512 w_excess_len 4 w_adjacency 16 w_label 768 w_label_near 48 w_aspect 2 w_area 1 w_crowding 512 w_length 8 w_transit_bends 768 w_whitespace 0 w_backward_starts 128 w_leaf_aspect 64 portfolio_m 1 lane_pitch 192 portfolio_k 0 search_cull 1 kick_rows 4 refold_pass 0 candidate_list 100 kick_outward 0 kick_rounds 8 kicks_per_round 16 jitter_seed 0 sweep_count 8 spacing_inflation_cap 8 spacing_inflation_increment 32 min_w.normal 640 min_h.normal 384 min_w.initial 224 min_h.initial 224 min_w.final 224 min_h.final 224 min_w.choice 320 min_h.choice 320 min_w.junction 192 min_h.junction 192 min_w.fork 64 min_h.fork 960 min_w.join 64 min_h.join 960 min_w.history 256 min_h.history 256 min_w.deephistory 256 min_h.deephistory 256
-  placed t1 1949,7486 1050x269
-  placed t3 1517,3767 1280x269
-  placed t4 3523,3607 1396x269
-  placed t7 6731,3986 1856x269
-  placed t8 9369,4793 589x269
-  placed t10 5578,1844 1626x269
-  placed t11 7473,1844 1396x269
-  placed t13 7688,7420 1050x269
-  placed t14 6799,7821 935x269
-  placed t15 7537,8687 1050x269
-  placed t17 12500,3487 1050x269
-  placed t18 13602,3986 935x269
-  placed t19 12098,4254 1050x269
-  state dock 5217,183 10293x5557 before 5345,311 10037x333 after 5345,5612 10037x0 corner 128 ruled 1
-  state lamp 5381,6210 4993x2932 before 5509,6338 4737x333 after 5509,9014 4737x0 corner 128 ruled 1
-  state Off 2196,6392 1895x922 before 2324,6520 1639x666 after 2324,7186 1639x0 corner 115
-  state Booting 2196,7968 1319x653 before 2324,8096 1063x397 after 2324,8493 1063x0 corner 81
-  state PreConfig 11665,6210 2842x1050 before 11793,6338 2586x794 after 11793,7132 2586x0
-  state On 0,2301 3245x3079 before 128,2429 2989x333 after 128,5252 2989x0 corner 128 ruled 1
-  state On:main/Idle 128,3754 973x653 before 256,3882 717x397 after 256,4279 717x0 corner 81
-  state On:main/Ready 1389,2954 1728x1306 before 1517,3082 1472x397 after 1517,4132 1472x0 corner 128 loop 1517,3671 1472x461 face 1 end 1
-  state On:aux/Idle 928,4599 973x653 before 1056,4727 717x397 after 1056,5124 717x0 corner 81
-  state dock/lamp 10370,2325 5012x3105 before 10498,2453 4756x333 after 10498,5302 4756x0 corner 128 ruled 1
-  state dock/Empty 6795,1019 1088x653 before 6923,1147 832x397 after 6923,1544 832x0 corner 81
-  state dock/On 5722,2325 3233x3105 before 5850,2453 2977x333 after 5850,5302 2977x0 corner 128 ruled 1
-  state dock/On/Seated 6650,3161 1204x653 before 6778,3289 948x397 after 6778,3686 948x0 corner 81
-  state dock/On/Charging 6650,4467 1434x653 before 6778,4595 1178x397 after 6778,4992 1178x0 corner 81
-  state lamp/Off 8777,8361 896x653 before 8905,8489 640x397 after 8905,8886 640x0 corner 81
-  state lamp/Blinking 6082,6863 1434x653 before 6210,6991 1178x397 after 6210,7388 1178x0 corner 81
-  state lamp/Solid 6255,8361 1088x653 before 6383,8489 832x397 after 6383,8886 832x0 corner 81
-  state dock/lamp/Off 11298,3161 896x653 before 11426,3289 640x397 after 11426,3686 640x0 corner 81
-  state dock/lamp/Blinking 13820,3161 1434x653 before 13948,3289 1178x397 after 13948,3686 1178x0 corner 81
-  state dock/lamp/Solid 13993,4467 1088x653 before 14121,4595 832x397 after 14121,4992 832x0 corner 81
-  state $initial 1396,6741 224x224 before 1396,6741 224x0 after 1396,6741 224x0
-  state On:main/$initial 502,2954 224x224 before 502,2954 224x0 after 502,2954 224x0
-  state On:aux/$initial 128,4813 224x224 before 128,4813 224x0 after 128,4813 224x0
-  state dock/On/$initial 5850,3255 224x224 before 5850,3255 224x0 after 5850,3255 224x0
-  state dock/$initial 5995,1233 224x224 before 5995,1233 224x0 after 5995,1233 224x0
-  state lamp/$initial 9233,7561 224x224 before 9233,7561 224x0 after 9233,7561 224x0
-  state dock/lamp/$initial 10498,3375 224x224 before 10498,3375 224x0 after 10498,3375 224x0
-  occupied On:main/Ready face 1 3671..4132
-  sub 0 0,0 15510x9142
-  sub 1 128,2954 2989x1453
-  sub 2 128,4599 2989x653
-  sub 3 5345,836 10037x4776
-  sub 4 5850,2978 2977x2324
-  sub 5 5509,6863 4737x2151
-  sub 6 10498,2978 4756x2324
-  route $initial -> Off (1620,6853) (2196,6853) clear 0 96
-  route Off -> Booting (2999,7314) (2999,7968) clear 0 96
-  route On:main/$initial -> On:main/Idle (614,3178) (614,3754) clear 0 96
-  route On:main/Ready -> On:main/Ready (3117,3767) (2861,3767) (2861,4036) (3117,4036) clear 0 96
-  route On:main/Ready -> dock/On/Seated (3117,3607) (3245,3607) (5217,3607) (5722,3607) (6650,3607) clear 0 96 port s1 d0 (3245,3607) port s0 d0 (5217,3607) port s0 d1 (5722,3607)
-  route On:aux/$initial -> On:aux/Idle (352,4925) (928,4925) clear 0 96
-  route dock/On/$initial -> dock/On/Seated (6074,3367) (6650,3367) clear 0 96
-  route dock/On/Seated -> dock/On/Charging (6731,3814) (6731,4467) clear 0 96
-  route dock/On/Charging -> dock/lamp/Solid (8084,4793) (8955,4793) (10370,4793) (13993,4793) clear 0 96 port s1 d1 (8955,4793) port s0 d1 (10370,4793)
-  route dock/$initial -> dock/Empty (6219,1345) (6795,1345) clear 0 96
-  route dock/Empty -> dock/On (7204,1672) (7204,2325) clear 0 96
-  route dock/On -> dock/Empty (7473,2325) (7473,1672) clear 0 96
-  route lamp/$initial -> lamp/Off (9345,7785) (9345,8361) clear 0 96
-  route lamp/Off -> lamp/Blinking (8873,8361) (8873,7420) (7516,7420) clear 0 96
-  route lamp/Blinking -> lamp/Solid (6799,7516) (6799,8361) clear 0 96
-  route lamp/Solid -> lamp/Off (7343,8687) (8777,8687) clear 0 96
-  route dock/lamp/$initial -> dock/lamp/Off (10722,3487) (11298,3487) clear 0 96
-  route dock/lamp/Off -> dock/lamp/Blinking (12194,3487) (13820,3487) clear 0 96
-  route dock/lamp/Blinking -> dock/lamp/Solid (14537,3814) (14537,4467) clear 0 96
-  route dock/lamp/Solid -> dock/lamp/Off (13993,4563) (12098,4563) (12098,3814) clear 0 96
+    inside_len 2048 em_power 1 share 156bp
+    jogs 0 em_power 0 share 0bp
+    start_offset 531 em_power 1 share 32bp
+    bar_caps 0 em_power 0 share 0bp
+  profile em 192 line_height 269 pad 128 rank_sep 576 node_sep 288 sub_sep 192 dar_num 16 dar_den 10 route_clearance 96 border_band 128 box_clearance 128 bend_penalty 576 label_leader 96 loop_gap 64 loop_reach 128 loop_lane 269 w_bends 512 w_corridor 48 w_crossings 512 w_excess_len 4 w_adjacency 16 w_label 768 w_label_near 48 w_area 1 w_canvas 1 w_crowding 512 w_length 8 w_transit_bends 768 w_whitespace 0 w_backward_starts 128 w_leaf_aspect 64 w_inside_len 16 w_jogs 768 w_start_offset 12 w_bar_caps 256 portfolio_m 1 lane_pitch 192 portfolio_k 0 search_cull 1 kick_rows 4 refold_pass 0 candidate_list 100 kick_outward 0 kick_rounds 8 kicks_per_round 16 jitter_seed 0 sweep_count 8 spacing_inflation_cap 8 spacing_inflation_increment 32 lane_reclaim 1 min_w.normal 640 min_h.normal 384 min_w.initial 224 min_h.initial 224 min_w.final 224 min_h.final 224 min_w.choice 320 min_h.choice 320 min_w.junction 192 min_h.junction 192 min_w.fork 64 min_h.fork 960 min_w.join 64 min_h.join 960 min_w.history 256 min_h.history 256 min_w.deephistory 256 min_h.deephistory 256
+  placed t1 553,1276 1050x269
+  placed t3 1517,5156 1280x269
+  placed t4 3523,5521 1396x269
+  placed t7 6731,5900 1856x269
+  placed t8 9369,6707 589x269
+  placed t10 7473,7516 1626x269
+  placed t11 5808,7516 1396x269
+  placed t13 6598,1210 1050x269
+  placed t14 5709,1611 935x269
+  placed t15 6447,2477 1050x269
+  placed t17 13007,7206 1050x269
+  placed t18 12078,6707 935x269
+  placed t19 12080,7514 1050x269
+  state dock 5217,3403 9813x5557 before 5345,3531 9557x333 after 5345,8832 9557x0 corner 128 ruled 1
+  state lamp 4291,0 4993x2932 before 4419,128 4737x333 after 4419,2804 4737x0 corner 128 ruled 1
+  state Off 800,182 1895x922 before 928,310 1639x666 after 928,976 1639x0 corner 115
+  state Booting 800,1758 1319x653 before 928,1886 1063x397 after 928,2283 1063x0 corner 81
+  state PreConfig 10880,0 2842x1050 before 11008,128 2586x794 after 11008,922 2586x0
+  state On 0,3690 3245x3220 before 128,3818 2989x333 after 128,6782 2989x0 corner 128 ruled 1
+  state On:main/Idle 128,4856 973x653 before 256,4984 717x397 after 256,5381 717x0 corner 81
+  state On:main/Ready 1389,4343 1728x1306 before 1517,4471 1472x397 after 1517,5521 1472x0 corner 128 loop 1517,5060 1472x461 face 1 end 1
+  state On:aux/Idle 641,6129 973x653 before 769,6257 717x397 after 769,6654 717x0 corner 81
+  state dock/lamp 10370,5545 4532x3105 before 10498,5673 4276x333 after 10498,8522 4276x0 corner 128 ruled 1
+  state dock/Empty 6795,7997 1088x653 before 6923,8125 832x397 after 6923,8522 832x0 corner 81
+  state dock/On 5722,4239 3233x3105 before 5850,4367 2977x333 after 5850,7216 2977x0 corner 128 ruled 1
+  state dock/On/Seated 6650,5075 1204x653 before 6778,5203 948x397 after 6778,5600 948x0 corner 81
+  state dock/On/Charging 6650,6381 1434x653 before 6778,6509 1178x397 after 6778,6906 1178x0 corner 81
+  state lamp/Off 7687,2151 896x653 before 7815,2279 640x397 after 7815,2676 640x0 corner 81
+  state lamp/Blinking 4992,653 1434x653 before 5120,781 1178x397 after 5120,1178 1178x0 corner 81
+  state lamp/Solid 5165,2151 1088x653 before 5293,2279 832x397 after 5293,2676 832x0 corner 81
+  state dock/lamp/Off 13609,7687 896x653 before 13737,7815 640x397 after 13737,8212 640x0 corner 81
+  state dock/lamp/Blinking 13340,6381 1434x653 before 13468,6509 1178x397 after 13468,6906 1178x0 corner 81
+  state dock/lamp/Solid 10626,6381 1088x653 before 10754,6509 832x397 after 10754,6906 832x0 corner 81
+  state $initial 0,531 224x224 before 0,531 224x0 after 0,531 224x0
+  state On:main/$initial 502,4344 224x224 before 502,4344 224x0 after 502,4344 224x0
+  state On:aux/$initial 129,6343 224x224 before 129,6343 224x0 after 129,6343 224x0
+  state dock/On/$initial 5850,5169 224x224 before 5850,5169 224x0 after 5850,5169 224x0
+  state dock/$initial 5995,8211 224x224 before 5995,8211 224x0 after 5995,8211 224x0
+  state lamp/$initial 8143,1351 224x224 before 8143,1351 224x0 after 8143,1351 224x0
+  state dock/lamp/$initial 12809,8021 224x224 before 12809,8021 224x0 after 12809,8021 224x0
+  occupied On:main/Ready face 1 5060..5521
+  sub 0 0,0 15030x9142
+  sub 1 128,4343 2989x1594
+  sub 2 128,6129 2989x653
+  sub 3 5345,4056 9557x4776
+  sub 4 5850,4892 2977x2324
+  sub 5 4419,653 4737x2151
+  sub 6 10498,6198 4276x2324
+  route $initial -> Off (224,643) (800,643) clear 0 96
+  route Off -> Booting (1603,1104) (1603,1758) clear 0 96
+  route On:main/$initial -> On:main/Idle (614,4568) (614,4856) clear 0 96
+  route On:main/Ready -> On:main/Ready (3117,5156) (2861,5156) (2861,5425) (3117,5425) clear 0 96
+  route On:main/Ready -> dock/On/Seated (3117,5521) (3245,5521) (5217,5521) (5722,5521) (6650,5521) clear 0 96 port s1 d0 (3245,5521) port s0 d0 (5217,5521) port s0 d1 (5722,5521)
+  route On:aux/$initial -> On:aux/Idle (353,6455) (641,6455) clear 0 96
+  route dock/On/$initial -> dock/On/Seated (6074,5281) (6650,5281) clear 0 96
+  route dock/On/Seated -> dock/On/Charging (6731,5728) (6731,6381) clear 0 96
+  route dock/On/Charging -> dock/lamp/Solid (8084,6707) (8955,6707) (10370,6707) (10626,6707) clear 0 96 port s1 d1 (8955,6707) port s0 d1 (10370,6707)
+  route dock/$initial -> dock/Empty (6219,8323) (6795,8323) clear 0 96
+  route dock/Empty -> dock/On (7473,7997) (7473,7344) clear 0 96
+  route dock/On -> dock/Empty (7204,7344) (7204,7997) clear 0 96
+  route lamp/$initial -> lamp/Off (8255,1575) (8255,2151) clear 0 96
+  route lamp/Off -> lamp/Blinking (7783,2151) (7783,1210) (6426,1210) clear 0 96
+  route lamp/Blinking -> lamp/Solid (5709,1306) (5709,2151) clear 0 96
+  route lamp/Solid -> lamp/Off (6253,2477) (7687,2477) clear 0 96
+  route dock/lamp/$initial -> dock/lamp/Off (13033,8133) (13609,8133) clear 0 96
+  route dock/lamp/Off -> dock/lamp/Blinking (14057,7687) (14057,7034) clear 0 96
+  route dock/lamp/Blinking -> dock/lamp/Solid (13340,6707) (11714,6707) clear 0 96
+  route dock/lamp/Solid -> dock/lamp/Off (11618,7034) (11618,7783) (13609,7783) clear 0 96

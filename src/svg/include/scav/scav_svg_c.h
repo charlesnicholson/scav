@@ -41,9 +41,13 @@ scav_result scav_svg_write(scav_drawlist const *list,
                            uint32_t cap,
                            uint32_t *out_count);
 
-/* The tight bounding box of every primitive's points, circles grown by their radius, in
- * grid units. */
-scav_result scav_svg_bounds(scav_drawlist const *list, scav_rect *out, uint32_t out_size);
+/* The tight bounding box of every primitive's points, circles grown by their radius and
+ * texts by their advance and size above the baseline, in grid units. An invalid list is
+ * SCAV_E_DRAWLIST. */
+scav_result scav_svg_bounds(scav_drawlist const *list,
+                            scav_metrics const *metrics,
+                            scav_rect *out,
+                            uint32_t out_size);
 
 #ifdef __cplusplus
 } /* extern "C" */

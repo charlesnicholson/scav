@@ -34,9 +34,12 @@ void each_field(Event &e, F &&f) {
     case TraceKind::None: break;
     case TraceKind::RankAssigned:
     case TraceKind::RankPinned:
-    case TraceKind::PseudostateSeated:
       f("state", e.rank.state);
       f("rank", e.rank.rank);
+      break;
+    case TraceKind::PseudostateSeated:
+      f("state", e.seated.state);
+      f("at", e.seated.at);
       break;
     case TraceKind::EdgeReversed:
     case TraceKind::RouteDegraded:
@@ -143,6 +146,34 @@ void each_field(Event &e, F &&f) {
       f("w", e.piece.w);
       f("h", e.piece.h);
       f("carried", e.piece.carried);
+      break;
+    case TraceKind::ComponentPacked:
+      f("state", e.component.state);
+      f("side", e.component.side);
+      f("moved", e.component.moved);
+      f("off", e.component.off);
+      f("x", e.component.x);
+      f("y", e.component.y);
+      f("w", e.component.w);
+      f("h", e.component.h);
+      break;
+    case TraceKind::ComponentSlid:
+      f("state", e.slide.state);
+      f("side", e.slide.side);
+      f("at", e.slide.at);
+      f("to", e.slide.to);
+      f("lo", e.slide.lo);
+      f("hi", e.slide.hi);
+      f("far_lo", e.slide.far_lo);
+      f("far_hi", e.slide.far_hi);
+      break;
+    case TraceKind::LanesRouted:
+      f("boundary", e.lanes.boundary);
+      f("lanes", e.lanes.lanes);
+      f("room", e.lanes.room);
+      f("lo", e.lanes.lo);
+      f("hi", e.lanes.hi);
+      f("closed", e.lanes.closed);
       break;
     case TraceKind::GapCharged:
       f("boundary", e.gap.boundary);

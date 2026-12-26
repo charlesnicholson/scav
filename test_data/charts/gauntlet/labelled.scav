@@ -1,0 +1,17 @@
+// A state entered only from its own composite, by a labelled transition, beside a chain:
+// it sits against the face its route crosses, with the label's room between.
+chart labelled "a labelled entry from a composite into its child" {
+  state Box {
+    state First,
+    state Second,
+    state Third,
+    state Reset,
+    trans First -> Second,
+    trans Second -> Third,
+  },
+  state Outside,
+
+  trans Box -> Outside,
+  trans Outside -> Box,
+  trans internal Box -> Box/Reset "reset",
+}
