@@ -1,10 +1,9 @@
 -- scav's toolchain and package manifest, and envy's root marker.
 
 -- @envy schema "1"
--- @envy version "0.9.1"
+-- @envy version "0.10.0"
 -- @envy bin "bin"
 -- @envy cache-local "out/.envy"
--- @envy deploy "true"
 -- @envy platforms "all"
 
 BUNDLES = {
